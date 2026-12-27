@@ -1,0 +1,10 @@
+target
+.git
+.github
+.githooks
+tests
+tools
+*.md
+*.log
+install.sh
+install.ps1

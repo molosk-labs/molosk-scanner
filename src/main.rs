@@ -4,12 +4,14 @@
 //! O envio de métricas ao painel é opcional (`--upload`).
 
 mod analyze;
+mod banner;
 mod config;
 mod engine;
 mod http;
 mod i18n;
 mod manifest;
 mod osv;
+mod readme;
 mod report;
 mod rules;
 mod rules_data;
@@ -87,6 +89,51 @@ enum Cmd {
     },
     /// Remove o acesso guardado
     Logout,
+    /// Gera os banners SVG a partir de um relatório JSON do scan
+    Banner {
+        /// Relatório gerado por `molosk scan --format json`
+        #[arg(long, value_name = "ARQUIVO")]
+        from: Option<PathBuf>,
+        /// Modelos, separados por vírgula, ou `all` (padrão: todos)
+        #[arg(long, value_name = "MODELOS")]
+        model: Vec<String>,
+        /// Pasta onde gravar os SVGs
+        #[arg(long, value_name = "PASTA", default_value = banner::DEFAULT_DIR)]
+        dir: PathBuf,
+        /// Tema: dark, light ou both
+        #[arg(long, value_name = "TEMA", default_value = "dark")]
+        theme: String,
+        /// Não põe a data da análise nos banners
+        #[arg(long)]
+        no_date: bool,
+        /// Grava também o resumo em Markdown, para o resumo da pipeline
+        #[arg(long, value_name = "ARQUIVO")]
+        summary: Option<PathBuf>,
+        /// Lista os modelos disponíveis
+        #[arg(long)]
+        list: bool,
+    },
+    /// Põe ou atualiza os banners no README, entre os marcadores do Molosk
+    Readme {
+        /// Pasta do projeto
+        #[arg(default_value = ".")]
+        path: PathBuf,
+        /// Arquivo README, a partir da pasta do projeto
+        #[arg(long, value_name = "ARQUIVO", default_value = "README.md")]
+        file: PathBuf,
+        /// Pasta dos banners, a partir da pasta do projeto
+        #[arg(long, value_name = "PASTA", default_value = banner::DEFAULT_DIR)]
+        dir: PathBuf,
+        /// Modelos a mostrar, separados por vírgula (padrão: os que estão na pasta)
+        #[arg(long, value_name = "MODELOS")]
+        model: Vec<String>,
+        /// Endereço aberto ao clicar nos banners
+        #[arg(long, value_name = "URL")]
+        link: Option<String>,
+        /// Não grava: sai com código 1 se o README precisar mudar
+        #[arg(long)]
+        check: bool,
+    },
     /// Mostra a versão
     Version,
 }
@@ -152,6 +199,21 @@ struct ScanArgs {
     /// Desliga as cores na saída de texto
     #[arg(long)]
     no_color: bool,
+    /// Gera banners SVG: modelos separados por vírgula, ou `all`
+    #[arg(long, value_name = "MODELOS")]
+    banner: Vec<String>,
+    /// Pasta dos banners (padrão: .molosk/banners na pasta analisada)
+    #[arg(long, value_name = "PASTA", requires = "banner")]
+    banner_dir: Option<PathBuf>,
+    /// Tema dos banners: dark, light ou both
+    #[arg(long, value_name = "TEMA", default_value = "dark", requires = "banner")]
+    banner_theme: String,
+    /// Não põe a data da análise nos banners
+    #[arg(long, requires = "banner")]
+    banner_no_date: bool,
+    /// Grava o resumo em Markdown, para o resumo da pipeline
+    #[arg(long, value_name = "ARQUIVO")]
+    summary: Option<PathBuf>,
 }
 
 /// Põe a ajuda no idioma da saída: descrições dos comandos e das opções
@@ -310,10 +372,112 @@ fn main() -> ExitCode {
             }
             Err(e) => fail(exit::SCAN, &e),
         },
+        Cmd::Banner { from, model, dir, theme, no_date, summary, list } => cmd_banner(from, &model, &dir, &theme, no_date, summary, list),
+        Cmd::Readme { path, file, dir, model, link, check } => cmd_readme(&path, &file, &dir, &model, link.as_deref(), check),
         Cmd::Version => {
             println!("molosk {} ({} {})", env!("CARGO_PKG_VERSION"), std::env::consts::OS, std::env::consts::ARCH);
             ExitCode::from(exit::OK)
         }
+    }
+}
+
+/// Grava os banners e o resumo em Markdown de um relatório. Devolve a mensagem de erro.
+fn write_banners(report: &serde_json::Value, models: &[banner::Model], dir: &std::path::Path, theme: banner::Theme, with_date: bool, summary: Option<&PathBuf>) -> Result<(), String> {
+    let data = banner::Data::from_report(report, with_date)?;
+    if !models.is_empty() {
+        let (files, changed) = banner::write_all(dir, models, theme, &data)?;
+        eprintln!("molosk: {}", t!("banner.written", n = files.len(), dir = dir.display(), changed = changed));
+    }
+    if let Some(path) = summary {
+        std::fs::write(path, banner::summary_markdown(&data)).map_err(|e| t!("err.write", path = path.display(), err = e))?;
+        eprintln!("molosk: {}", t!("banner.summary_written", path = path.display()));
+    }
+    Ok(())
+}
+
+fn cmd_banner(from: Option<PathBuf>, model: &[String], dir: &std::path::Path, theme: &str, no_date: bool, summary: Option<PathBuf>, list: bool) -> ExitCode {
+    if list {
+        for m in banner::MODELS {
+            println!("{:<9} {}", m.name(), m.about());
+        }
+        return ExitCode::from(exit::OK);
+    }
+    let Some(from) = from else {
+        return fail(exit::USAGE, t!("banner.err.from"));
+    };
+    let models = if model.is_empty() { Ok(banner::MODELS.to_vec()) } else { banner::parse_models(model) };
+    let (models, theme) = match (models, banner::Theme::parse(theme)) {
+        (Ok(m), Ok(t)) => (m, t),
+        (Err(e), _) | (_, Err(e)) => return fail(exit::USAGE, &e),
+    };
+    let text = match std::fs::read_to_string(&from) {
+        Ok(t) => t,
+        Err(e) => return fail(exit::SCAN, &t!("err.read", path = from.display(), err = e)),
+    };
+    let report: serde_json::Value = match serde_json::from_str(text.trim_start_matches('\u{feff}')) {
+        Ok(v) => v,
+        Err(e) => return fail(exit::USAGE, &t!("banner.err.json", path = from.display(), err = e)),
+    };
+    match write_banners(&report, &models, dir, theme, !no_date, summary.as_ref()) {
+        Ok(()) => ExitCode::from(exit::OK),
+        Err(e) => fail(if e.contains(report::REPORT_SCHEMA) { exit::USAGE } else { exit::SCAN }, &e),
+    }
+}
+
+fn cmd_readme(path: &std::path::Path, file: &std::path::Path, dir: &std::path::Path, model: &[String], link: Option<&str>, check: bool) -> ExitCode {
+    if !path.is_dir() {
+        return fail(exit::SCAN, &t!("err.not_dir", path = path.display()));
+    }
+    if let Some(Err(e)) = link.map(readme::check_link) {
+        return fail(exit::USAGE, &e);
+    }
+    let wanted = match model.is_empty() {
+        true => None,
+        false => match banner::parse_models(model) {
+            Ok(m) => Some(m),
+            Err(e) => return fail(exit::USAGE, &e),
+        },
+    };
+    let target = path.join(file);
+    let banners = path.join(dir);
+    let mut found = readme::detect(&banners);
+    if let Some(wanted) = &wanted {
+        if let Some(missing) = wanted.iter().find(|m| !found.iter().any(|(f, _, _)| f == *m)) {
+            return fail(exit::SCAN, &t!("readme.err.missing", model = missing.name(), dir = banners.display()));
+        }
+        found.retain(|(m, _, _)| wanted.contains(m));
+    }
+    if found.is_empty() {
+        return fail(exit::SCAN, &t!("readme.err.empty", dir = banners.display()));
+    }
+    let base = match readme::relative_dir(file, dir) {
+        Ok(b) => b,
+        Err(e) => return fail(exit::USAGE, &e),
+    };
+    let current = match std::fs::read_to_string(&target) {
+        Ok(t) => t,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(e) => return fail(exit::SCAN, &t!("err.read", path = target.display(), err = e)),
+    };
+    let project = config::load_project(path).ok().and_then(|c| c.project).or_else(|| std::fs::canonicalize(path).ok().and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()))).unwrap_or_else(|| "README".into());
+    let next = match readme::apply(&current, &readme::block(&base, &found, link), &project) {
+        Ok(n) => n,
+        Err(e) => return fail(exit::USAGE, &e),
+    };
+    if next == current {
+        println!("{}", t!("readme.unchanged", path = target.display()));
+        return ExitCode::from(exit::OK);
+    }
+    if check {
+        println!("{}", t!("readme.outdated", path = target.display()));
+        return ExitCode::from(exit::GATE);
+    }
+    match std::fs::write(&target, next.as_bytes()) {
+        Ok(()) => {
+            println!("{}", t!("readme.updated", path = target.display(), n = found.len()));
+            ExitCode::from(exit::OK)
+        }
+        Err(e) => fail(exit::SCAN, &t!("err.write", path = target.display(), err = e)),
     }
 }
 
@@ -376,6 +540,19 @@ fn cmd_scan(args: ScanArgs, mut lang: i18n::Sources) -> ExitCode {
     };
     let fail_on_rating = match args.fail_on_rating.as_deref().or(project_cfg.gate.fail_on_rating.as_deref()).map(config::parse_rating).transpose() {
         Ok(v) => v,
+        Err(e) => return fail(exit::USAGE, &e),
+    };
+
+    // banners: modelos e tema conferidos antes da análise, para falhar cedo
+    let banner_models = match args.banner.is_empty() {
+        true => Vec::new(),
+        false => match banner::parse_models(&args.banner) {
+            Ok(m) => m,
+            Err(e) => return fail(exit::USAGE, &e),
+        },
+    };
+    let banner_theme = match banner::Theme::parse(&args.banner_theme) {
+        Ok(t) => t,
         Err(e) => return fail(exit::USAGE, &e),
     };
 
@@ -452,6 +629,14 @@ fn cmd_scan(args: ScanArgs, mut lang: i18n::Sources) -> ExitCode {
     }
 
     let mut code = exit::OK;
+    if !banner_models.is_empty() || args.summary.is_some() {
+        let dir = args.banner_dir.clone().unwrap_or_else(|| args.path.join(banner::DEFAULT_DIR));
+        let value = serde_json::to_value(&rep).unwrap_or_default();
+        if let Err(e) = write_banners(&value, &banner_models, &dir, banner_theme, !args.banner_no_date, args.summary.as_ref()) {
+            eprintln!("molosk: {}: {e}", t!("label.error"));
+            code = exit::SCAN;
+        }
+    }
     if let Some((server, token)) = target {
         let (payload, dropped) = upload::build_payload(&rep, args.with_locations);
         if dropped > 0 {

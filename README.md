@@ -9,6 +9,7 @@ O scanner **nunca envia código-fonte**. Se você quiser, ele envia só as métr
 - [Instalação](#instalação)
 - [Uso](#uso)
 - [Formatos de saída](#formatos-de-saída)
+- [Banners no README](#banners-no-readme)
 - [Uso em CI](#uso-em-ci)
 - [Tipos de regra, gravidades e notas](#tipos-de-regra-gravidades-e-notas)
 - [Dependências e vulnerabilidades](#dependências-e-vulnerabilidades)
@@ -19,6 +20,62 @@ O scanner **nunca envia código-fonte**. Se você quiser, ele envia só as métr
 - [Desenvolvimento](#desenvolvimento)
 
 ## Instalação
+
+### Instalador de uma linha
+
+Linux e macOS (x86_64 e ARM64):
+
+```sh
+curl -fsSL https://app.molosk.com/install.sh | sh
+```
+
+Windows (PowerShell):
+
+```powershell
+irm https://app.molosk.com/install.ps1 | iex
+```
+
+Os dois scripts ([`install.sh`](install.sh) e [`install.ps1`](install.ps1)) fazem o mesmo: leem o `manifest.json` do endereço de download, baixam o arquivo da plataforma, **conferem o SHA-256** e só então instalam. Não pedem `sudo` nem administrador.
+
+| | `install.sh` | `install.ps1` |
+| --- | --- | --- |
+| Destino padrão | `/usr/local/bin` se der para gravar nela (contêiner, CI como root); senão `~/.local/bin` | `%LOCALAPPDATA%\Molosk\bin` |
+| Trocar o destino | `MOLOSK_INSTALL_DIR` | `-InstallDir` ou `MOLOSK_INSTALL_DIR` |
+| PATH | não mexe; avisa se a pasta não estiver no PATH | acrescenta a pasta ao PATH do usuário (`-NoPath` ou `MOLOSK_NO_PATH=1` para não mexer) |
+| Trocar a origem | `MOLOSK_DOWNLOAD_URL` | `-DownloadUrl` ou `MOLOSK_DOWNLOAD_URL` |
+| Precisa de | `curl` ou `wget`; `sha256sum`, `shasum` ou `openssl`; `tar` | Windows PowerShell 5.1 ou PowerShell 7 |
+
+Se o hash não confere, ou se ainda não há binário publicado para a plataforma, o script para com uma mensagem e não instala nada.
+
+#### O endereço de download
+
+`MOLOSK_DOWNLOAD_URL` (padrão `https://app.molosk.com/download`) é uma pasta com `manifest.json` e os arquivos. Quem publica é o `molosk-web` (`scripts/fetch-scanner.sh`). Formato do manifest (`molosk.download/1`):
+
+```json
+{
+  "schema": "molosk.download/1",
+  "version": "0.2.0",
+  "files": {
+    "linux-x86_64": { "file": "molosk-v0.2.0-x86_64-unknown-linux-musl.tar.gz", "sha256": "…", "size": 3141592 },
+    "windows-x86_64": { "file": "molosk-v0.2.0-x86_64-pc-windows-msvc.zip", "sha256": "…", "size": 2718281 }
+  },
+  "docker": { "image": "ghcr.io/molosk-labs/molosk-scanner", "tag": "0.2.0", "published": true }
+}
+```
+
+Chaves de `files`: `linux-x86_64`, `linux-aarch64`, `macos-x86_64`, `macos-aarch64`, `windows-x86_64`. Uma plataforma sem entrada é uma plataforma sem binário publicado. Os arquivos `.tar.gz` e `.zip` trazem uma pasta com o `molosk` (ou `molosk.exe`), o README e a licença.
+
+### Docker
+
+```sh
+docker run --rm -v "$PWD:/src" ghcr.io/molosk-labs/molosk-scanner:0.2.0 scan .
+```
+
+A imagem ([`Dockerfile`](Dockerfile)) é o binário estático numa base Alpine, roda sem root (usuário 10001), na pasta `/src`, e existe para `linux/amd64` e `linux/arm64`. O comando padrão é `scan .`.
+
+- Para o scanner gravar na pasta montada (relatório, banners, README), rode com o seu usuário: `--user "$(id -u):$(id -g)"`.
+- Para enviar ao painel: `-e MOLOSK_SERVER -e MOLOSK_TOKEN` (sem o valor na linha de comando, o Docker repassa as variáveis do ambiente).
+- Para compilar a imagem: `docker buildx build --platform linux/amd64,linux/arm64 -t molosk-scanner .`. Só o binário de uma arquitetura: `docker buildx build --target binary --platform linux/arm64 --output type=local,dest=out .`.
 
 ### Binário pronto
 
@@ -85,6 +142,11 @@ Opções do `scan`:
 | `--no-deps` | Não lê os arquivos de dependências. |
 | `--no-code` | Não analisa o código, só as dependências. |
 | `--no-color` | Desliga as cores do relatório de texto. A variável `NO_COLOR` faz o mesmo. |
+| `--banner MODELOS` | Grava banners SVG do resultado: modelos separados por vírgula, ou `all`. Veja [Banners no README](#banners-no-readme). |
+| `--banner-dir PASTA` | Pasta dos banners. Padrão: `.molosk/banners` dentro da pasta analisada. |
+| `--banner-theme TEMA` | `dark` (padrão), `light` ou `both`. |
+| `--banner-no-date` | Não põe a data da análise nos banners. |
+| `--summary ARQUIVO` | Grava o resumo em Markdown, para o resumo da execução da pipeline. |
 | `--lang IDIOMA` | Idioma da saída: `pt-BR`, `en` ou `es`. Vale para todos os comandos. Veja [Idiomas](#idiomas). |
 
 Outros comandos:
@@ -95,6 +157,8 @@ molosk rules --format json   # o mesmo catálogo, em JSON
 molosk init                  # cria um molosk.toml comentado
 molosk login --server https://molosk.exemplo.com.br --token mlk_...
 molosk logout
+molosk banner --from molosk.json   # banners SVG a partir de um relatório JSON
+molosk readme                      # põe ou atualiza os banners no README
 molosk version
 ```
 
@@ -171,44 +235,119 @@ SARIF 2.1.0, para o GitHub code scanning e outras ferramentas. Cada achado vira 
 
 Um arquivo único, sem recursos externos, com o mesmo conteúdo do relatório de texto e filtro por tipo de achado.
 
+## Banners no README
+
+O scanner desenha banners SVG com o resultado da análise e mantém um bloco com eles no README do projeto. Tudo é feito **na máquina (ou no runner) onde o scan rodou**: os banners levam só números agregados, o nome do projeto, a data e a versão do scanner. Nenhum nome de arquivo, de biblioteca ou trecho de código entra neles.
+
+```sh
+molosk scan --banner summary,vulns     # grava .molosk/banners/molosk-summary.svg e molosk-vulns.svg
+molosk readme                          # cria ou atualiza o bloco no README.md
+```
+
+### Modelos
+
+Os nomes são estáveis (entram na linha de comando e no nome do arquivo, `molosk-<modelo>.svg`). `molosk banner --list` mostra a lista.
+
+| Modelo | O que mostra | Tamanho |
+| --- | --- | --- |
+| `hero` | Faixa larga para o topo do README: o cão, o nome do projeto, as quatro notas e os totais de vulnerabilidades, bibliotecas e achados. | 1200×300 |
+| `summary` | Cartão resumo: as quatro notas com os achados de cada uma, vulnerabilidades por gravidade, bibliotecas (diretas e transitivas) e achados no código. | 880×270 |
+| `grade` | Selo compacto com a nota geral, que é a pior das quatro notas (A a E). | altura 34 |
+| `ratings` | Selo compacto com as quatro notas: suspeita, segurança, confiabilidade e manutenibilidade. | altura 34 |
+| `vulns` | Selo compacto com as vulnerabilidades conhecidas das bibliotecas: críticas, altas, médias e baixas. | altura 34 |
+| `libs` | Cartão de bibliotecas: total, com vulnerabilidade, sem falha conhecida, não consultadas, diretas, transitivas e privadas. | 432×244 |
+| `code` | Cartão de análise de código: achados por gravidade, as quatro notas, linhas de código e duplicação. | 432×244 |
+
+- Só entra o que o scanner mede. A nota de reputação de 0 a 100 é calculada pela plataforma depois do envio e **não** aparece nos banners. "Desatualizada" também não é medido: o cartão de bibliotecas mostra as que têm vulnerabilidade conhecida.
+- Sem consulta ao OSV (`--offline`), as vulnerabilidades aparecem como "não consultadas", nunca como zero. Com `--no-code` ou `--no-deps`, a parte que não foi analisada aparece como não analisada.
+- **Tema.** `--banner-theme dark` (padrão) grava `molosk-<modelo>.svg`; `light` grava `molosk-<modelo>-light.svg`; `both` grava os dois, e o README passa a usar `<picture>` para o GitHub mostrar o claro ou o escuro conforme o tema de quem lê.
+- **Idioma.** Os textos seguem `--lang` (pt-BR, en, es).
+- **Arquivos.** SVG autocontido: sem fonte externa, sem script, sem CSS externo, sem `foreignObject`. Aparece como imagem no GitHub e no Azure Repos. Um arquivo com o mesmo conteúdo não é regravado.
+- **Data.** A data da análise (dia, em UTC) aparece no `hero` e no `summary`. Com ela, o arquivo muda uma vez por dia mesmo sem mudança no resultado; `--banner-no-date` tira a data e o mesmo resultado dá sempre o mesmo arquivo.
+
+`molosk banner --from molosk.json` gera os mesmos banners a partir de um relatório `molosk scan --format json` já gravado, sem analisar de novo (`--model`, `--dir`, `--theme`, `--no-date`, `--summary`).
+
+### O bloco no README
+
+`molosk readme [PASTA]` escreve os banners entre dois marcadores:
+
+```html
+<!-- molosk:start -->
+<!-- Bloco gerado pelo Molosk Scanner (molosk readme). Não edite à mão: ele é reescrito a cada execução. -->
+<p align="center"><img src=".molosk/banners/molosk-summary.svg" alt="Molosk: resumo da análise"></p>
+<!-- molosk:end -->
+```
+
+- Sem os marcadores, o bloco é criado logo depois do título do README (ou no começo, se não houver título). Sem README, ele é criado. Para escolher o lugar, ponha os dois marcadores onde quiser: daí em diante só o que está entre eles muda.
+- **O resto do arquivo não é tocado**, e as quebras de linha (LF ou CRLF) são mantidas.
+- **Idempotente:** se o bloco já está certo, o arquivo não é regravado.
+- Marcadores incompletos ou repetidos são erro (código 2); o scanner não adivinha.
+
+| Opção | O que faz |
+| --- | --- |
+| `--file ARQUIVO` | README a alterar, a partir da pasta do projeto. Padrão: `README.md`. |
+| `--dir PASTA` | Pasta dos banners, a partir da pasta do projeto. Padrão: `.molosk/banners`. Precisa ficar dentro do projeto. |
+| `--model MODELOS` | Quais mostrar. Padrão: todos os que estão na pasta. |
+| `--link URL` | Endereço aberto ao clicar nos banners (por exemplo, o projeto no painel). |
+| `--check` | Não grava: sai com código 1 se o README precisar mudar. |
+
+Os modelos largos (`hero`, `summary`) ficam um por linha; os selos, lado a lado; os cartões (`libs`, `code`), em duas colunas.
+
+### Resumo da pipeline
+
+`--summary ARQUIVO` grava um resumo em Markdown (notas, achados por gravidade, bibliotecas, vulnerabilidades). É ele que vai para o resumo da execução: `$GITHUB_STEP_SUMMARY` no GitHub Actions e `##vso[task.uploadsummary]` no Azure Pipelines. Os SVGs não servem para isso, porque o resumo da execução não mostra imagens do repositório.
+
 ## Uso em CI
+
+O painel do Molosk (`/painel/instalar`) monta estes arquivos a partir de caixas de opção: plataformas, envio ao painel, portões, banners e nome do segredo.
 
 ### GitHub Actions
 
 ```yaml
 name: Molosk
-on: [push, pull_request]
+on:
+  push:
+    branches: [main]
+  pull_request:
 
 permissions:
   contents: read
-  security-events: write   # para enviar o SARIF ao code scanning
 
 jobs:
   molosk:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write          # só para gravar os banners e o README; sem banners, use read
     steps:
       - uses: actions/checkout@v4
       - name: Instalar o Molosk Scanner
-        run: |
-          # troque pelo endereço do release da sua organização
-          curl -sSfL "$MOLOSK_RELEASE_URL" | tar -xz --strip-components=1 -C /usr/local/bin --wildcards '*/molosk'
-        env:
-          MOLOSK_RELEASE_URL: ${{ vars.MOLOSK_RELEASE_URL }}
+        run: curl -fsSL https://app.molosk.com/install.sh | sh
       - name: Analisar
-        run: molosk scan --format sarif --output molosk.sarif --fail-on critical
-      - name: Enviar o SARIF ao GitHub
-        if: always()
-        uses: github/codeql-action/upload-sarif@v3
-        with:
-          sarif_file: molosk.sarif
+        run: molosk scan . --fail-on critical --banner summary,vulns --summary molosk-summary.md
+        env:
+          MOLOSK_LANG: pt-BR
+      - name: Resumo da execução
+        if: ${{ !cancelled() }}
+        run: cat molosk-summary.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Atualizar os banners no README
+        # só na branch principal: nunca em pull request (o de um fork não tem permissão de escrita)
+        if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+        run: |
+          molosk readme .
+          git add README.md .molosk/banners
+          if git diff --cached --quiet; then echo "Banners sem mudança."; exit 0; fi
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "docs(readme): atualiza banners do Molosk [skip ci]"
+          git push
       # opcional: métricas no painel Molosk (nunca o código)
       - name: Enviar métricas ao painel
-        if: github.ref == 'refs/heads/main'
-        run: molosk scan --upload
+        if: github.event_name == 'push'
+        run: molosk scan . --upload
         env:
-          MOLOSK_SERVER: ${{ vars.MOLOSK_SERVER }}
+          MOLOSK_SERVER: https://app.molosk.com
           MOLOSK_TOKEN: ${{ secrets.MOLOSK_TOKEN }}
 ```
+
+O commit dos banners leva `[skip ci]` e é feito com o token da própria execução, que não dispara outra pipeline: não há laço. Para o SARIF no code scanning, acrescente `--format sarif --output molosk.sarif`, a permissão `security-events: write` e o passo `github/codeql-action/upload-sarif@v3`.
 
 ### GitLab CI
 
@@ -216,11 +355,9 @@ jobs:
 molosk:
   stage: test
   image: alpine:3
-  variables:
-    # MOLOSK_SERVER e MOLOSK_TOKEN ficam nas variáveis protegidas do projeto
-    MOLOSK_RELEASE_URL: "troque-pelo-endereco-do-release"
+  # MOLOSK_SERVER e MOLOSK_TOKEN ficam nas variáveis protegidas do projeto
   before_script:
-    - wget -qO- "$MOLOSK_RELEASE_URL" | tar -xz --strip-components=1 -C /usr/local/bin
+    - wget -qO- https://app.molosk.com/install.sh | sh
   script:
     - molosk scan --format html --output molosk.html --fail-on critical --fail-on-rating D
   after_script:
@@ -346,7 +483,7 @@ Ordem de busca do endereço: `--server`, `MOLOSK_SERVER`, `molosk.toml`, `molosk
 | Código | Significado |
 | --- | --- |
 | 0 | Análise concluída. Portões de qualidade aprovados ou não configurados. |
-| 1 | Portão de qualidade reprovado (`--fail-on`, `--fail-on-rating` ou `[gate]` do `molosk.toml`). |
+| 1 | Portão de qualidade reprovado (`--fail-on`, `--fail-on-rating` ou `[gate]` do `molosk.toml`). No `molosk readme --check`: o README precisa mudar. |
 | 2 | Erro de uso ou de configuração: argumento inválido, `molosk.toml` inválido, idioma desconhecido, `--upload` sem servidor ou token. |
 | 3 | Falha na análise: pasta não encontrada, erro ao gravar o relatório. |
 | 4 | Falha no envio ao painel ou na validação do token. O relatório local sai mesmo assim. |
@@ -389,6 +526,10 @@ Organização do código:
 | `src/osv.rs` | Consulta de vulnerabilidades. |
 | `src/upload.rs` | Corpo `molosk.scan/1` e chamadas ao painel. |
 | `src/report/` | Saídas `text`, `json`, `sarif` e `html`. |
+| `src/banner.rs` | Banners SVG (modelos, temas) e o resumo em Markdown da pipeline. |
+| `src/readme.rs` | Bloco dos banners no README, entre os marcadores. |
+| `install.sh`, `install.ps1` | Instaladores de uma linha (Linux/macOS e Windows). |
+| `Dockerfile` | Imagem do scanner, `linux/amd64` e `linux/arm64`. |
 | `src/config.rs` | `molosk.toml` e credenciais do usuário. |
 | `src/i18n/` | Idiomas: escolha do idioma (`mod.rs`), mensagens (`pt_br.rs`, `en.rs`, `es.rs`) e traduções do catálogo de regras (`rules.en.json`, `rules.es.json`). |
 

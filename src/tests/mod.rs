@@ -640,3 +640,155 @@ fn payload_passes_api_ingest_validation() {
     let d = v["metrics"]["duplication"].as_f64().unwrap();
     assert!((0.0..=100.0).contains(&d));
 }
+
+// ---------- banners e README ----------
+
+fn banner_report(project: &str) -> serde_json::Value {
+    serde_json::json!({
+        "schema": "molosk.report/1",
+        "project": { "name": project },
+        "scanner": { "version": "9.8.7" },
+        "scannedAt": "2026-03-04T05:06:07Z",
+        "codeAnalyzed": true,
+        "depsAnalyzed": true,
+        "ratings": { "suspicion": "D", "security": "A", "reliability": "C", "maintainability": "B" },
+        "metrics": { "codeLines": 12345, "duplication": 3.25 },
+        "counts": { "byType": { "suspeita": 6, "vuln": 0, "hotspot": 1, "bug": 2, "smell": 3 }, "bySeverity": { "blocker": 0, "critical": 3, "major": 6, "minor": 2, "info": 1 } },
+        "dependencies": [
+            { "direct": true, "private": false, "checked": true, "vulns": [{ "id": "X" }] },
+            { "direct": true, "private": true, "checked": false, "vulns": [] },
+            { "direct": false, "private": false, "checked": true, "vulns": [] }
+        ],
+        "vulnerabilities": { "checked": true, "total": 4, "bySeverity": { "CRITICAL": 1, "HIGH": 3 } }
+    })
+}
+
+#[test]
+fn banner_data_comes_only_from_report_numbers() {
+    use crate::banner::Data;
+    let d = Data::from_report(&banner_report("loja"), true).unwrap();
+    assert_eq!(d.ratings, ['D', 'A', 'C', 'B']);
+    assert_eq!(d.worst(), 'D');
+    assert_eq!(d.severities, [0, 3, 6, 2, 1]);
+    assert_eq!(d.types, [6, 0, 1, 2, 3]);
+    assert_eq!(d.findings(), 12);
+    assert_eq!((d.libs, d.libs_direct, d.libs_private, d.libs_checked, d.libs_affected), (3, 2, 1, 2, 1));
+    assert_eq!((d.vulns, d.vuln_severities), (4, [1, 3, 0, 0]));
+    assert_eq!((d.date.as_str(), d.version.as_str(), d.code_lines), ("2026-03-04", "9.8.7", 12345));
+    assert_eq!(Data::from_report(&banner_report("loja"), false).unwrap().date, "");
+    // outro esquema não é aceito
+    assert!(Data::from_report(&serde_json::json!({ "schema": "outro/1" }), true).is_err());
+}
+
+#[test]
+fn banners_are_self_contained_svg_in_every_model_and_theme() {
+    use crate::banner::{render, Data, MODELS};
+    // o idioma do processo não é trocado aqui (os testes rodam juntos): en e es são conferidos em tests/cli.rs
+    let d = Data::from_report(&banner_report("loja <b>&\"x\""), true).unwrap();
+    {
+        for model in MODELS {
+            for light in [false, true] {
+                let svg = render(model, &d, light);
+                let ctx = format!("{} light={light}", model.name());
+                assert!(svg.starts_with("<svg xmlns=\"http://www.w3.org/2000/svg\"") && svg.trim_end().ends_with("</svg>"), "{ctx}");
+                // nada que o GitHub ou o Azure Repos barrem, e nada buscado de fora
+                for banned in ["<script", "foreignObject", "<style", "href", "@import", "url(http", "<image", "javascript:", "onload"] {
+                    assert!(!svg.contains(banned), "{ctx}: contém {banned}");
+                }
+                assert_eq!(svg.matches("http").count(), 1, "{ctx}: só o namespace do SVG pode ter endereço");
+                assert_eq!(svg.matches("<text").count(), svg.matches("</text>").count(), "{ctx}");
+                assert_eq!(svg.matches("<g ").count() + svg.matches("<g>").count(), svg.matches("</g>").count(), "{ctx}");
+                assert!(svg.contains("role=\"img\"") && svg.contains("<title>"), "{ctx}");
+                // o nome do projeto entra escapado
+                assert!(svg.contains("loja &lt;b&gt;&amp;&quot;x&quot;") && !svg.contains("<b>"), "{ctx}");
+                assert!(!svg.contains("NaN") && !svg.contains("inf"), "{ctx}");
+            }
+        }
+        // tema claro e escuro têm cores diferentes
+        assert_ne!(render(MODELS[0], &d, false), render(MODELS[0], &d, true));
+    }
+    let summary = render(crate::banner::Model::Summary, &d, false);
+    assert!(summary.contains("04/03/2026") && summary.contains("scanner v9.8.7") && summary.contains("12.345"));
+    // sem a data, o mesmo resultado dá sempre o mesmo arquivo
+    let undated = Data::from_report(&banner_report("loja"), false).unwrap();
+    assert!(!render(crate::banner::Model::Summary, &undated, false).contains("2026"));
+    // análise sem código ou sem dependências não inventa número
+    let mut partial = banner_report("loja");
+    partial["codeAnalyzed"] = false.into();
+    partial["vulnerabilities"]["checked"] = false.into();
+    let p = Data::from_report(&partial, true).unwrap();
+    assert!(render(crate::banner::Model::Code, &p, false).contains("código não analisado"));
+    assert!(render(crate::banner::Model::Vulns, &p, false).contains("não consultadas"));
+    let md = crate::banner::summary_markdown(&d);
+    assert!(md.contains("| Suspeita |") && md.contains("**D**") && md.contains("scanner v9.8.7"));
+}
+
+#[test]
+fn banner_models_and_themes_are_parsed() {
+    use crate::banner::{parse_models, Model, Theme, MODELS};
+    let list = |v: &[&str]| parse_models(&v.iter().map(|s| s.to_string()).collect::<Vec<_>>());
+    assert_eq!(list(&["vulns,summary", "vulns"]).unwrap(), vec![Model::Summary, Model::Vulns]);
+    assert_eq!(list(&["ALL"]).unwrap(), MODELS.to_vec());
+    assert!(list(&["reputacao"]).is_err() && list(&[" , "]).is_err());
+    assert_eq!(Theme::parse("Both"), Ok(Theme::Both));
+    assert!(Theme::parse("rosa").is_err());
+    assert_eq!(crate::banner::file_name(Model::Hero, false), "molosk-hero.svg");
+    assert_eq!(crate::banner::file_name(Model::Hero, true), "molosk-hero-light.svg");
+    // nomes estáveis: fazem parte da linha de comando e dos arquivos
+    assert_eq!(crate::banner::model_names(), "hero, summary, grade, ratings, vulns, libs, code");
+}
+
+#[test]
+fn readme_block_is_created_replaced_and_idempotent() {
+    use crate::banner::Model;
+    use crate::readme::{apply, block, END, START};
+    let one = block(".molosk/banners", &[(Model::Summary, true, false), (Model::Vulns, true, false)], None);
+    assert!(one.starts_with(START) && one.ends_with(END));
+    assert!(one.contains(r#"<img src=".molosk/banners/molosk-summary.svg" alt="Molosk: resumo da análise">"#));
+    let two = block("docs/b", &[(Model::Hero, true, true), (Model::Libs, true, false), (Model::Code, true, false)], Some("https://app.molosk.com/painel?a=1&b=2"));
+    assert!(two.contains(r#"<source media="(prefers-color-scheme: light)" srcset="docs/b/molosk-hero-light.svg">"#));
+    assert!(two.contains(r#"<a href="https://app.molosk.com/painel?a=1&amp;b=2">"#) && two.contains(r#"width="49%""#));
+
+    // arquivo vazio: título com o nome do projeto e o bloco
+    assert_eq!(apply("", &one, "loja").unwrap(), format!("# loja\n\n{one}\n"));
+    // depois do título, sem mexer no resto
+    let readme = "# Loja\n\nTexto da loja.\n\n## Uso\n\n```sh\nmake\n```\n";
+    let first = apply(readme, &one, "loja").unwrap();
+    assert_eq!(first, format!("# Loja\n\n{one}\n\nTexto da loja.\n\n## Uso\n\n```sh\nmake\n```\n"));
+    // rodar de novo não muda nada
+    assert_eq!(apply(&first, &one, "loja").unwrap(), first);
+    // outro conjunto de banners troca só o bloco
+    let second = apply(&first, &two, "loja").unwrap();
+    assert_eq!(second, first.replace(&one, &two));
+    assert_eq!(second.matches(START).count(), 1);
+    // sem título no começo: o bloco vai para o topo
+    assert_eq!(apply("Texto.\n", &one, "loja").unwrap(), format!("{one}\n\nTexto.\n"));
+    // título sublinhado (setext)
+    assert_eq!(apply("Loja\n====\n\nTexto.\n", &one, "loja").unwrap(), format!("Loja\n====\n\n{one}\n\nTexto.\n"));
+    // quebras de linha do Windows e BOM são mantidos
+    let crlf = apply("\u{feff}# Loja\r\n\r\nTexto.\r\n", &one, "loja").unwrap();
+    assert!(crlf.starts_with("\u{feff}# Loja\r\n\r\n<!-- molosk:start -->\r\n") && crlf.ends_with("<!-- molosk:end -->\r\n\r\nTexto.\r\n"));
+    assert!(!crlf.replace("\r\n", "").contains('\n'));
+    assert_eq!(apply(&crlf, &one, "loja").unwrap(), crlf);
+    // o que o usuário escreveu em volta dos marcadores fica
+    let custom = format!("# Loja\n\nAntes\n{START}\nvelho\n{END}\nDepois\n");
+    assert_eq!(apply(&custom, &one, "loja").unwrap(), format!("# Loja\n\nAntes\n{one}\nDepois\n"));
+    // marcadores quebrados: erro, sem adivinhar
+    for broken in [format!("{START}\nsem fim\n"), format!("{END}\n{START}\n"), format!("{START}\n{START}\n{END}\n"), format!("{START}\n{END}\n{END}\n")] {
+        assert!(apply(&broken, &one, "loja").is_err(), "{broken:?}");
+    }
+}
+
+#[test]
+fn readme_points_to_the_banner_folder_with_a_relative_path() {
+    use crate::readme::{check_link, relative_dir};
+    use std::path::Path;
+    assert_eq!(relative_dir(Path::new("README.md"), Path::new(".molosk/banners")).unwrap(), ".molosk/banners");
+    assert_eq!(relative_dir(Path::new("./README.md"), Path::new("./.molosk/banners/")).unwrap(), ".molosk/banners");
+    assert_eq!(relative_dir(Path::new("docs/README.md"), Path::new(".molosk/banners")).unwrap(), "../.molosk/banners");
+    assert_eq!(relative_dir(Path::new("docs/README.md"), Path::new("docs/img")).unwrap(), "img");
+    assert_eq!(relative_dir(Path::new("README.md"), Path::new("a/../b")).unwrap(), "b");
+    assert!(relative_dir(Path::new("README.md"), Path::new(if cfg!(windows) { "C:\\fora" } else { "/fora" })).is_err());
+    assert!(check_link("https://app.molosk.com/painel").is_ok());
+    assert!(check_link("javascript:alert(1)").is_err() && check_link("https://a b").is_err());
+}

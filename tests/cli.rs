@@ -825,3 +825,113 @@ fn upload_payload_does_not_depend_on_language() {
     assert!(bodies[0]["counts"]["byType"]["suspeita"].as_u64().unwrap() > 0);
     assert!(!bodies[0]["findings"].as_array().unwrap().is_empty());
 }
+
+// ---------- banners e README ----------
+
+#[test]
+fn banners_and_readme_block() {
+    let cfg = tmp("banners");
+    let project = cfg.join("projeto");
+    std::fs::create_dir_all(&project).unwrap();
+    let dir = project.join(".molosk").join("banners");
+    let summary = cfg.join("resumo.md");
+    let report = cfg.join("molosk.json");
+
+    // o scan grava os banners e o resumo, além do relatório
+    let (code, _, err) = run(molosk(&cfg).args(["scan", "--offline", "--format", "json", "--banner", "summary,vulns", "--banner", "code", "--banner-theme", "both"]).arg("--banner-dir").arg(&dir).arg("--summary").arg(&summary).arg("-o").arg(&report).arg(fixture("node-suspeito")));
+    assert_eq!(code, 0, "{err}");
+    assert!(err.contains("6 banner(s)"), "{err}");
+    let mut names: Vec<String> = std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
+    names.sort();
+    assert_eq!(names, ["molosk-code-light.svg", "molosk-code.svg", "molosk-summary-light.svg", "molosk-summary.svg", "molosk-vulns-light.svg", "molosk-vulns.svg"]);
+    let card = std::fs::read_to_string(dir.join("molosk-summary.svg")).unwrap();
+    assert!(card.starts_with("<svg ") && card.contains("node-suspeito") && card.contains("Suspeita") && !card.contains("<script"));
+    // os banners não levam nada do código: nem nome de arquivo, nem de biblioteca, nem trecho
+    let r: Value = serde_json::from_str(&std::fs::read_to_string(&report).unwrap()).unwrap();
+    for svg in names.iter().map(|n| std::fs::read_to_string(dir.join(n)).unwrap()) {
+        for f in r["findings"].as_array().unwrap() {
+            assert!(!svg.contains(f["file"].as_str().unwrap()), "arquivo do projeto no banner");
+        }
+        for d in r["dependencies"].as_array().unwrap() {
+            assert!(!svg.contains(&format!(">{}<", d["name"].as_str().unwrap())), "nome de biblioteca no banner");
+        }
+    }
+    let md = std::fs::read_to_string(&summary).unwrap();
+    assert!(md.starts_with("## Molosk · node-suspeito") && md.contains("| Suspeita |"), "{md}");
+    // o portão reprovado não impede os banners: eles mostram o resultado como está
+    let (code, _, _) = run(molosk(&cfg).args(["scan", "--offline", "--fail-on", "minor", "--banner", "grade"]).arg("--banner-dir").arg(cfg.join("gate")).arg(fixture("node-suspeito")));
+    assert_eq!(code, 1);
+    assert!(cfg.join("gate").join("molosk-grade.svg").is_file());
+
+    // README: a primeira execução cria o bloco, a segunda não muda nada
+    std::fs::write(project.join("README.md"), "# Projeto\n\nTexto que já existia.\n").unwrap();
+    let (code, out, err) = run(molosk(&cfg).arg("readme").arg(&project));
+    assert_eq!(code, 0, "{err}");
+    assert!(out.contains("bloco do Molosk atualizado (3 banner(s))"), "{out}");
+    let first = std::fs::read_to_string(project.join("README.md")).unwrap();
+    assert!(first.starts_with("# Projeto\n\n<!-- molosk:start -->\n") && first.ends_with("<!-- molosk:end -->\n\nTexto que já existia.\n"), "{first}");
+    assert!(first.contains(r#"<source media="(prefers-color-scheme: light)" srcset=".molosk/banners/molosk-summary-light.svg"><img src=".molosk/banners/molosk-summary.svg""#), "{first}");
+    assert!(!first.contains('\\'), "caminho com barra invertida no README");
+    let stamp = std::fs::metadata(project.join("README.md")).unwrap().modified().unwrap();
+    let (code, out, _) = run(molosk(&cfg).arg("readme").arg(&project));
+    assert_eq!(code, 0);
+    assert!(out.contains("nada a gravar"), "{out}");
+    assert_eq!(std::fs::read_to_string(project.join("README.md")).unwrap(), first);
+    assert_eq!(std::fs::metadata(project.join("README.md")).unwrap().modified().unwrap(), stamp, "o arquivo foi regravado sem mudança");
+    let (code, _, _) = run(molosk(&cfg).arg("readme").arg(&project).arg("--check"));
+    assert_eq!(code, 0);
+
+    // escolher modelos e o endereço do clique muda só o bloco; --check avisa sem gravar
+    let (code, out, _) = run(molosk(&cfg).arg("readme").arg(&project).args(["--model", "vulns", "--link", "https://app.molosk.com/painel", "--check"]));
+    assert_eq!(code, 1, "{out}");
+    assert_eq!(std::fs::read_to_string(project.join("README.md")).unwrap(), first);
+    let (code, _, _) = run(molosk(&cfg).arg("readme").arg(&project).args(["--model", "vulns", "--link", "https://app.molosk.com/painel"]));
+    assert_eq!(code, 0);
+    let second = std::fs::read_to_string(project.join("README.md")).unwrap();
+    assert!(second.contains(r#"<a href="https://app.molosk.com/painel">"#) && !second.contains("molosk-summary") && second.ends_with("\n\nTexto que já existia.\n"));
+    // sem README, ele é criado
+    std::fs::remove_file(project.join("README.md")).unwrap();
+    let (code, _, _) = run(molosk(&cfg).arg("readme").arg(&project));
+    assert_eq!(code, 0);
+    assert!(std::fs::read_to_string(project.join("README.md")).unwrap().starts_with("# projeto\n\n<!-- molosk:start -->"));
+
+    // erros de uso
+    let (code, _, err) = run(molosk(&cfg).arg("readme").arg(&project).args(["--model", "hero"]));
+    assert_eq!(code, 3, "{err}");
+    assert!(err.contains("hero"));
+    let (code, _, _) = run(molosk(&cfg).arg("readme").arg(&project).args(["--link", "javascript:alert(1)"]));
+    assert_eq!(code, 2);
+    let (code, _, err) = run(molosk(&cfg).args(["scan", "--offline", "--banner", "reputacao"]).arg(fixture("limpo")));
+    assert_eq!(code, 2);
+    assert!(err.contains("modelo de banner desconhecido"), "{err}");
+    let (code, _, _) = run(molosk(&cfg).args(["scan", "--offline", "--banner", "grade", "--banner-theme", "rosa"]).arg(fixture("limpo")));
+    assert_eq!(code, 2);
+
+    // molosk banner: os mesmos banners a partir do relatório JSON, em outro idioma
+    let again = cfg.join("de-novo");
+    let (code, _, err) = run(molosk(&cfg).args(["--lang", "en", "banner", "--model", "all", "--no-date"]).arg("--from").arg(&report).arg("--dir").arg(&again));
+    assert_eq!(code, 0, "{err}");
+    assert!(err.contains("7 banner(s)"), "{err}");
+    let en = std::fs::read_to_string(again.join("molosk-vulns.svg")).unwrap();
+    assert!(en.contains("Vulnerabilities") && en.contains("not checked"), "{en}");
+    let hero = std::fs::read_to_string(again.join("molosk-hero.svg")).unwrap();
+    let day: String = r["scannedAt"].as_str().unwrap().chars().take(10).collect();
+    assert!(hero.contains("GUARDED BY MOLOSK") && !hero.contains(&day), "sem data com --no-date");
+    assert!(std::fs::read_to_string(dir.join("molosk-summary.svg")).unwrap().contains(&format!("{}/{}/{}", &day[8..], &day[5..7], &day[..4])), "com data por padrão");
+    // o mesmo relatório dá os mesmos arquivos: nada é regravado
+    let (_, _, err) = run(molosk(&cfg).args(["--lang", "en", "banner", "--no-date"]).arg("--from").arg(&report).arg("--dir").arg(&again));
+    assert!(err.contains("(0 changed)"), "{err}");
+    let (code, _, _) = run(molosk(&cfg).args(["--lang", "es", "banner", "--model", "libs"]).arg("--from").arg(&report).arg("--dir").arg(&again));
+    assert_eq!(code, 0);
+    assert!(std::fs::read_to_string(again.join("molosk-libs.svg")).unwrap().contains("Bibliotecas"));
+    let (code, out, _) = run(molosk(&cfg).args(["banner", "--list"]));
+    assert_eq!(code, 0);
+    for name in ["hero", "summary", "grade", "ratings", "vulns", "libs", "code"] {
+        assert!(out.lines().any(|l| l.starts_with(name)), "{name} fora da lista");
+    }
+    let (code, _, _) = run(molosk(&cfg).arg("banner"));
+    assert_eq!(code, 2);
+    std::fs::write(cfg.join("outro.json"), "{\"schema\":\"x\"}").unwrap();
+    let (code, _, _) = run(molosk(&cfg).arg("banner").arg("--from").arg(cfg.join("outro.json")));
+    assert_eq!(code, 2);
+}
