@@ -11,6 +11,7 @@ use serde::Serialize;
 use serde_json::{json, Value};
 
 use crate::http;
+use crate::i18n::t;
 use crate::manifest::{norm_name, osv_ecosystem};
 use crate::util::cmp_versions;
 
@@ -50,11 +51,11 @@ pub fn sev_rank(sev: &str) -> u8 {
 
 pub fn sev_label(sev: &str) -> &'static str {
     match sev {
-        "CRITICAL" => "Crítica",
-        "HIGH" => "Alta",
-        "MODERATE" => "Média",
-        "LOW" => "Baixa",
-        _ => "Desconhecida",
+        "CRITICAL" => t!("osv.sev.critical"),
+        "HIGH" => t!("osv.sev.high"),
+        "MODERATE" => t!("osv.sev.moderate"),
+        "LOW" => t!("osv.sev.low"),
+        _ => t!("osv.sev.unknown"),
     }
 }
 

@@ -9,7 +9,13 @@
 //   - "\uXXXX" vira "\x{XXXX}";
 //   - a flag "i" vira o prefixo "(?i)";
 //   - "\\w", "\\d" e "\\b" viram as formas ASCII (como no JavaScript).
-import { pathToFileURL } from 'node:url';
+//
+// O pt-BR (títulos, descrições, grupos e rótulos) sai deste catálogo. As traduções ficam
+// em src/i18n/rules.en.json e src/i18n/rules.es.json, indexadas pelo id da regra; este
+// script só confere se estão completas e avisa na saída de erro (o `cargo test` falha
+// enquanto faltar alguma).
+import { pathToFileURL, fileURLToPath } from 'node:url';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
 const src = process.argv[2];
@@ -108,3 +114,30 @@ for (const r of RULES) {
 }
 o += '];\n';
 process.stdout.write(o);
+
+// traduções: tudo o que existe no catálogo precisa existir em cada idioma, e nada além disso
+const i18nDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src', 'i18n');
+const expected = {
+  rules: RULES.map((r) => r.id),
+  groups: [...new Set(RULES.map((r) => r.group))],
+  types: Object.keys(TYPES),
+  severities: Object.keys(SEVERITIES),
+  ratings: Object.keys(RATINGS),
+};
+for (const lang of ['en', 'es']) {
+  const file = path.join(i18nDir, `rules.${lang}.json`);
+  let tr;
+  try {
+    tr = JSON.parse(readFileSync(file, 'utf8'));
+  } catch (e) {
+    console.error(`aviso: não foi possível ler ${file}: ${e.message}`);
+    continue;
+  }
+  for (const [section, ids] of Object.entries(expected)) {
+    const have = Object.keys(tr[section] || {});
+    const missing = ids.filter((id) => !have.includes(id));
+    const extra = have.filter((id) => !ids.includes(id));
+    if (missing.length) console.error(`aviso: rules.${lang}.json sem tradução em "${section}": ${missing.join(', ')}`);
+    if (extra.length) console.error(`aviso: rules.${lang}.json tem em "${section}" o que não existe no catálogo: ${extra.join(', ')}`);
+  }
+}

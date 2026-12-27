@@ -2,8 +2,9 @@
 
 use serde_json::{json, Value};
 
+use crate::i18n::t;
 use crate::report::Report;
-use crate::rules::{self, sev_label, type_def};
+use crate::rules::{self, group_label, sev_label, type_label};
 
 /// Regra extra para vulnerabilidades conhecidas em dependências.
 pub const DEP_RULE: &str = "D001";
@@ -56,21 +57,21 @@ pub fn render(r: &Report) -> Value {
         .map(|d| {
             let security = matches!(d.kind, "suspeita" | "vuln" | "hotspot");
             let mut props = json!({
-                "tags": [type_def(d.kind).label, d.group],
+                "tags": [type_label(d.kind), group_label(d.group)],
                 "molosk/type": d.kind,
                 "molosk/severity": d.sev,
                 "problem.severity": match level(d.sev) { "error" => "error", "warning" => "warning", _ => "recommendation" },
             });
             if security {
-                props["tags"] = json!(["security", type_def(d.kind).label, d.group]);
+                props["tags"] = json!(["security", type_label(d.kind), group_label(d.group)]);
                 props["security-severity"] = json!(security_severity(d.sev));
             }
             json!({
                 "id": d.id,
                 "name": d.id,
-                "shortDescription": { "text": d.title },
-                "fullDescription": { "text": d.why },
-                "help": { "text": format!("{} Tipo: {}. Gravidade: {}.", d.why, type_def(d.kind).label, sev_label(d.sev)) },
+                "shortDescription": { "text": rules::title(d) },
+                "fullDescription": { "text": rules::why(d) },
+                "help": { "text": t!("sarif.help", why = rules::why(d), kind = type_label(d.kind), severity = sev_label(d.sev)) },
                 "defaultConfiguration": { "level": level(d.sev) },
                 "properties": props,
             })
@@ -110,16 +111,16 @@ pub fn render(r: &Report) -> Value {
         rule_defs.push(json!({
             "id": DEP_RULE,
             "name": DEP_RULE,
-            "shortDescription": { "text": "Dependência com vulnerabilidade conhecida" },
-            "fullDescription": { "text": "A versão em uso desta biblioteca tem uma vulnerabilidade pública registrada no OSV." },
-            "help": { "text": "Atualize a biblioteca para a versão corrigida indicada na mensagem." },
+            "shortDescription": { "text": t!("sarif.dep.short") },
+            "fullDescription": { "text": t!("sarif.dep.full") },
+            "help": { "text": t!("sarif.dep.help") },
             "defaultConfiguration": { "level": "warning" },
-            "properties": { "tags": ["security", "Dependências"], "security-severity": "7.0" },
+            "properties": { "tags": ["security", t!("sarif.dep.tag")], "security-severity": "7.0" },
         }));
         for d in &r.dependencies {
             for v in &d.vulns {
                 let (lvl, score) = vuln_level(&v.severity);
-                let fix = v.fixed.as_deref().map(|f| format!("Corrigida em {f}.")).unwrap_or_else(|| "Sem versão corrigida informada.".into());
+                let fix = v.fixed.as_deref().map(|f| t!("sarif.fixed_in", version = f)).unwrap_or_else(|| t!("sarif.no_fix").into());
                 let id = v.cve.as_deref().unwrap_or(&v.id);
                 results.push(json!({
                         "ruleId": DEP_RULE,
@@ -152,7 +153,7 @@ pub fn render(r: &Report) -> Value {
                 }
             },
             "columnKind": "utf16CodeUnits",
-            "originalUriBaseIds": { "%SRCROOT%": { "description": { "text": "Raiz do projeto analisado" } } },
+            "originalUriBaseIds": { "%SRCROOT%": { "description": { "text": t!("sarif.srcroot") } } },
             "invocations": [{ "executionSuccessful": true, "endTimeUtc": r.scanned_at }],
             "results": results,
         }]

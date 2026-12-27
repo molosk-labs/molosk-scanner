@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use crate::engine::{self, CodeReport, Counts, Inputs, Metrics, Ratings};
+use crate::i18n::t;
 use crate::manifest::{self, Dep};
 use crate::osv;
 use crate::report::{DepEntry, GateResult, ManifestInfo, Project, Report, ScannerInfo, VulnSummary, REPORT_SCHEMA};
@@ -77,7 +78,7 @@ fn empty_code() -> CodeReport {
         findings: Vec::new(),
         capabilities: Vec::new(),
         install_files: Vec::new(),
-        verdict: "Código não analisado (--no-code).".into(),
+        verdict: t!("code.not_analyzed").into(),
         worst_suspicion: None,
         note: None,
     }
@@ -122,7 +123,7 @@ pub fn run(opts: &Options) -> Result<(Report, Vec<String>), String> {
         crate::analyze::timing::report();
         let n = unreadable.into_inner();
         if n > 0 {
-            warnings.push(format!("{n} arquivo(s) não puderam ser lidos (permissão negada, antivírus ou arquivo em uso) e ficaram fora da análise."));
+            warnings.push(t!("warn.unreadable", n = n));
         }
         report
     };
@@ -134,12 +135,12 @@ pub fn run(opts: &Options) -> Result<(Report, Vec<String>), String> {
         let mut paths = tree.manifests.clone();
         paths.sort_by(|a, b| a.split('/').count().cmp(&b.split('/').count()).then_with(|| a.cmp(b)));
         if paths.len() > MAX_MANIFESTS {
-            warnings.push(format!("{} arquivos de dependências ficaram de fora (limite de {MAX_MANIFESTS}).", paths.len() - MAX_MANIFESTS));
+            warnings.push(t!("warn.manifests_limit", n = paths.len() - MAX_MANIFESTS, max = MAX_MANIFESTS));
             paths.truncate(MAX_MANIFESTS);
         }
         for rel in paths {
             let Some(text) = walk::read_text(&root.join(&rel)) else {
-                manifests.push(ManifestInfo { path: rel, count: 0, lock: None, error: Some("não foi possível ler o arquivo".into()) });
+                manifests.push(ManifestInfo { path: rel, count: 0, lock: None, error: Some(t!("manifest.unreadable").into()) });
                 continue;
             };
             let lock = find_lock(&root, &rel);
@@ -173,9 +174,9 @@ pub fn run(opts: &Options) -> Result<(Report, Vec<String>), String> {
     // ---------- vulnerabilidades conhecidas ----------
     let mut vs = VulnSummary::default();
     if opts.no_deps {
-        vs.reason = Some("dependências não analisadas (--no-deps)".into());
+        vs.reason = Some(t!("vuln.reason.no_deps").into());
     } else if opts.offline {
-        vs.reason = Some("modo offline: nenhuma consulta de rede foi feita".into());
+        vs.reason = Some(t!("vuln.reason.offline").into());
     } else {
         // só ecossistema, nome e versão de dependências públicas saem da máquina
         let mut index = Vec::new();
@@ -203,8 +204,8 @@ pub fn run(opts: &Options) -> Result<(Report, Vec<String>), String> {
                 }
             }
             Err(e) => {
-                vs.reason = Some(format!("a consulta ao OSV falhou: {e}"));
-                warnings.push(format!("Não foi possível consultar vulnerabilidades no OSV: {e}"));
+                vs.reason = Some(t!("vuln.reason.failed", err = e));
+                warnings.push(t!("warn.osv_failed", err = e));
             }
         }
     }
@@ -219,7 +220,7 @@ pub fn run(opts: &Options) -> Result<(Report, Vec<String>), String> {
         }
     }
     if vs.truncated {
-        warnings.push("A lista de vulnerabilidades pode estar incompleta (limite de consulta atingido).".into());
+        warnings.push(t!("warn.truncated").into());
     }
 
     let report = Report {

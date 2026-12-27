@@ -1,11 +1,12 @@
-//! Relatório de terminal, em português. Colorido quando a saída é um terminal.
+//! Relatório de terminal, no idioma da saída. Colorido quando a saída é um terminal.
 
 use std::fmt::Write;
 
+use crate::i18n::{decimal, t, thousands};
 use crate::manifest::eco_label;
 use crate::osv;
 use crate::report::Report;
-use crate::rules::{self, sev_label, type_def, RATINGS, TYPE_ORDER};
+use crate::rules::{self, sev_label, TYPE_ORDER};
 
 /// Máximo de achados listados por tipo no relatório de texto.
 const MAX_PER_TYPE: usize = 40;
@@ -61,98 +62,81 @@ impl Style {
     }
 }
 
-fn thousands(n: u64) -> String {
-    let s = n.to_string();
-    let mut out = String::new();
-    for (i, c) in s.chars().enumerate() {
-        if i > 0 && (s.len() - i) % 3 == 0 {
-            out.push('.');
-        }
-        out.push(c);
-    }
-    out
-}
-
-fn decimal(v: f64) -> String {
-    format!("{v:.1}").replace('.', ",")
-}
-
 pub fn render(r: &Report, st: &Style) -> String {
     let mut o = String::new();
     let rule = "─".repeat(72);
-    let _ = writeln!(o, "{}", st.bold(&format!("Molosk Scanner {} · o cão de guarda das suas bibliotecas", r.scanner.version)));
+    let _ = writeln!(o, "{}", st.bold(&t!("text.header", version = r.scanner.version)));
     let _ = writeln!(o, "{}", st.dim(&rule));
-    let _ = writeln!(o, "Projeto:  {}", st.bold(&r.project.name));
-    let _ = writeln!(o, "Pasta:    {}", r.root);
+    let _ = writeln!(o, "{}{}", t!("text.project"), st.bold(&r.project.name));
+    let _ = writeln!(o, "{}{}", t!("text.folder"), r.root);
     if let Some(b) = &r.project.branch {
         let commit = r.project.commit.as_deref().map(|c| format!(" @ {}", &c[..c.len().min(10)])).unwrap_or_default();
-        let _ = writeln!(o, "Git:      {b}{commit}");
+        let _ = writeln!(o, "{}{b}{commit}", t!("text.git"));
     }
-    let _ = writeln!(o, "Data:     {} · {} ms", r.scanned_at, thousands(r.duration_ms));
+    let _ = writeln!(o, "{}{} · {} ms", t!("text.date"), r.scanned_at, thousands(r.duration_ms));
 
     if r.code_analyzed {
         // ----- notas -----
-        let _ = writeln!(o, "\n{}", st.bold("NOTAS (A é a melhor, E a pior)"));
+        let _ = writeln!(o, "\n{}", st.bold(t!("text.ratings_title")));
         for (id, value) in r.ratings.all() {
-            let label = RATINGS.iter().find(|x| x.id == id).map(|x| x.label).unwrap_or(id);
-            let _ = writeln!(o, "  {} {}", st.rating(value), label);
+            let _ = writeln!(o, "  {} {}", st.rating(value), rules::rating_label(id));
         }
 
         // ----- métricas -----
         let m = &r.metrics;
-        let _ = writeln!(o, "\n{}", st.bold("MÉTRICAS"));
+        let _ = writeln!(o, "\n{}", st.bold(t!("text.metrics_title")));
         let _ = writeln!(
             o,
-            "  Arquivos analisados: {} · Linhas: {} ({} de código) · Funções: {}",
-            thousands(m.files),
-            thousands(m.lines),
-            thousands(m.code_lines),
-            thousands(m.functions)
+            "  {}",
+            t!("text.metrics_size", files = thousands(m.files), lines = thousands(m.lines), code_lines = thousands(m.code_lines), functions = thousands(m.functions))
         );
         let _ = writeln!(
             o,
-            "  Complexidade: {} ({} por função) · Duplicação: {}% · Dívida técnica: {} min ({}%)",
-            thousands(m.complexity),
-            decimal(m.complexity_per_function),
-            decimal(m.duplication),
-            thousands(m.debt_minutes),
-            decimal(m.debt_ratio)
+            "  {}",
+            t!(
+                "text.metrics_quality",
+                complexity = thousands(m.complexity),
+                per_function = decimal(m.complexity_per_function),
+                duplication = decimal(m.duplication),
+                debt = thousands(m.debt_minutes),
+                ratio = decimal(m.debt_ratio)
+            )
         );
         if !m.languages.is_empty() {
             let mut langs: Vec<(&String, &u64)> = m.languages.iter().collect();
             langs.sort_by(|a, b| b.1.cmp(a.1));
             let list: Vec<String> = langs.iter().map(|(k, v)| format!("{k} {}", thousands(**v))).collect();
-            let _ = writeln!(o, "  Linguagens (linhas): {}", list.join(" · "));
+            let _ = writeln!(o, "  {}", t!("report.languages", list = list.join(" · ")));
         }
         if m.minified + m.binaries + m.skipped > 0 {
-            let _ = writeln!(o, "  Minificados: {} · Binários: {} · Fora da análise (tamanho/limite): {}", m.minified, m.binaries, m.skipped);
+            let _ = writeln!(o, "  {}", t!("text.metrics_skipped", minified = m.minified, binaries = m.binaries, skipped = m.skipped));
         }
         if !r.capabilities.is_empty() {
-            let _ = writeln!(o, "  Capacidades vistas no código: {}", r.capabilities.join("; "));
+            let _ = writeln!(o, "  {}", t!("report.capabilities", list = r.capabilities.join("; ")));
         }
         if !r.install_files.is_empty() {
-            let _ = writeln!(o, "  Rodam na instalação ou no build: {}", r.install_files.join(", "));
+            let _ = writeln!(o, "  {}", t!("report.install_files", list = r.install_files.join(", ")));
         }
 
         // ----- achados -----
         let total = r.findings.len();
-        let _ = writeln!(o, "\n{}", st.bold(&format!("ACHADOS ({total})")));
+        let _ = writeln!(o, "\n{}", st.bold(&t!("text.findings_title", n = total)));
         if total == 0 {
-            let _ = writeln!(o, "  Nenhum achado.");
+            let _ = writeln!(o, "  {}", t!("report.no_findings"));
         }
         for kind in TYPE_ORDER {
             let list: Vec<_> = r.findings.iter().filter(|f| f.kind == kind).collect();
             if list.is_empty() {
                 continue;
             }
-            let _ = writeln!(o, "\n  {} ({})", st.bold(type_def(kind).plural), list.len());
+            let _ = writeln!(o, "\n  {} ({})", st.bold(rules::type_plural(kind)), list.len());
             for f in list.iter().take(MAX_PER_TYPE) {
                 let mut tags = String::new();
                 if f.install {
-                    tags.push_str(" [instalação]");
+                    tags.push_str(&format!(" [{}]", t!("tag.install")));
                 }
                 if f.test {
-                    tags.push_str(" [teste/exemplo]");
+                    tags.push_str(&format!(" [{}]", t!("tag.test")));
                 }
                 let _ = writeln!(o, "    {} {} {}{}", st.sev(f.severity), st.bold(f.rule), f.title, st.dim(&tags));
                 let _ = writeln!(o, "    {:<11} {}", "", st.paint("4", &format!("{}:{}", f.file, f.line)));
@@ -167,20 +151,20 @@ pub fn render(r: &Report, st: &Style) -> String {
                 }
             }
             if list.len() > MAX_PER_TYPE {
-                let _ = writeln!(o, "    {}", st.dim(&format!("... e mais {} (use --format json ou html para ver todos)", list.len() - MAX_PER_TYPE)));
+                let _ = writeln!(o, "    {}", st.dim(&t!("text.more_findings", n = list.len() - MAX_PER_TYPE)));
             }
         }
     } else {
-        let _ = writeln!(o, "\n{}", st.dim("Código não analisado (--no-code)."));
+        let _ = writeln!(o, "\n{}", st.dim(t!("code.not_analyzed")));
     }
 
     // ----- dependências -----
     if r.deps_analyzed {
         let deps = &r.dependencies;
         let direct = deps.iter().filter(|d| d.direct).count();
-        let _ = writeln!(o, "\n{}", st.bold(&format!("DEPENDÊNCIAS ({} diretas, {} transitivas)", direct, deps.len() - direct)));
+        let _ = writeln!(o, "\n{}", st.bold(&t!("text.deps_title", direct = direct, transitive = deps.len() - direct)));
         if r.manifests.is_empty() {
-            let _ = writeln!(o, "  Nenhum arquivo de dependências dos stacks cobertos foi encontrado.");
+            let _ = writeln!(o, "  {}", t!("text.no_manifests"));
         }
         for m in &r.manifests {
             match (&m.error, &m.lock) {
@@ -188,26 +172,26 @@ pub fn render(r: &Report, st: &Style) -> String {
                     let _ = writeln!(o, "  {} {}: {e}", st.paint("33", "!"), m.path);
                 }
                 (None, Some(l)) => {
-                    let _ = writeln!(o, "  {} ({} declaradas, versões de {l})", m.path, m.count);
+                    let _ = writeln!(o, "  {}", t!("text.manifest_lock", path = m.path, n = m.count, lock = l));
                 }
                 (None, None) => {
-                    let _ = writeln!(o, "  {} ({} declaradas)", m.path, m.count);
+                    let _ = writeln!(o, "  {}", t!("text.manifest", path = m.path, n = m.count));
                 }
             }
         }
         let v = &r.vulnerabilities;
         if v.checked {
-            let _ = writeln!(o, "  Vulnerabilidades conhecidas: {} em {} dependência(s) · {} consultadas no OSV", v.total, v.deps_affected, v.queried);
+            let _ = writeln!(o, "  {}", t!("text.vulns_known", total = v.total, deps = v.deps_affected, queried = v.queried));
         } else if let Some(reason) = &v.reason {
-            let _ = writeln!(o, "  {}", st.paint("33", &format!("Vulnerabilidades não consultadas: {reason}")));
+            let _ = writeln!(o, "  {}", st.paint("33", &t!("report.vulns_not_checked", reason = reason)));
         }
         let private = deps.iter().filter(|d| d.private).count();
         let unpinned = deps.iter().filter(|d| d.version.is_none() && !d.local).count();
         if private > 0 {
-            let _ = writeln!(o, "  {private} biblioteca(s) privada(s): nunca consultadas fora desta máquina.");
+            let _ = writeln!(o, "  {}", t!("text.private_count", n = private));
         }
         if unpinned > 0 {
-            let _ = writeln!(o, "  {unpinned} sem versão fixada: não dá para consultar falhas sem a versão exata (use um arquivo de trava).");
+            let _ = writeln!(o, "  {}", t!("text.unpinned_count", n = unpinned));
         }
 
         // linhas: primeiro as que têm falhas, depois as diretas
@@ -217,89 +201,83 @@ pub fn render(r: &Report, st: &Style) -> String {
             worst(b).cmp(&worst(a)).then_with(|| b.direct.cmp(&a.direct)).then_with(|| a.eco.cmp(b.eco)).then_with(|| a.name.cmp(&b.name))
         });
         if !rows.is_empty() {
-            let _ = writeln!(o, "\n  {:<10} {:<38} {:<16} {:<5} Situação", "Stack", "Biblioteca", "Versão", "Uso");
+            let _ = writeln!(o, "\n  {:<10} {:<38} {:<16} {:<5} {}", t!("col.stack"), t!("col.library"), t!("col.version"), t!("col.use"), t!("col.status"));
         }
         for d in rows.iter().take(MAX_DEP_ROWS) {
             let name: String = if d.name.chars().count() > 38 { d.name.chars().take(37).chain(['…']).collect() } else { d.name.clone() };
             let version: String = d.version.clone().unwrap_or_else(|| "?".into()).chars().take(16).collect();
             let status = if d.local {
-                st.dim("local (caminho ou git)")
+                st.dim(t!("dep.local"))
             } else if d.private {
-                st.paint("35", "privada (não consultada)")
+                st.paint("35", t!("text.dep_private"))
             } else if !d.vulns.is_empty() {
                 let worst = d.vulns.iter().map(|v| v.severity.as_str()).max_by_key(|s| osv::sev_rank(s)).unwrap_or("UNKNOWN");
-                format!("{} falha(s) aberta(s), pior: {}", d.vulns.len(), st.vuln_sev(worst))
+                t!("text.dep_vulns", n = d.vulns.len(), worst = st.vuln_sev(worst))
             } else if d.checked {
-                st.paint("32", "sem falhas conhecidas")
+                st.paint("32", t!("dep.clean"))
             } else if d.version.is_none() {
-                st.dim("versão não fixada")
+                st.dim(t!("dep.unpinned"))
             } else {
-                st.dim("não consultada")
+                st.dim(t!("dep.unchecked"))
             };
             let scope = if d.scope == "dev" { "dev" } else { "prod" };
-            let trans = if d.direct { "" } else { " (transitiva)" };
+            let trans = if d.direct { "" } else { t!("text.transitive") };
             let _ = writeln!(o, "  {:<10} {:<38} {:<16} {:<5} {}{}", eco_label(d.eco), name, version, scope, status, st.dim(trans));
             for v in d.vulns.iter().take(5) {
                 let id = v.cve.as_deref().unwrap_or(&v.id);
-                let fix = v.fixed.as_deref().map(|f| format!("corrigida em {f}")).unwrap_or_else(|| "sem correção informada".into());
+                let fix = v.fixed.as_deref().map(|f| t!("vuln.fixed_in", version = f)).unwrap_or_else(|| t!("vuln.no_fix").into());
                 let _ = writeln!(o, "  {:<10}   {} {} · {} · {}", "", st.vuln_sev(&v.severity), id, fix, st.dim(&v.summary.chars().take(70).collect::<String>()));
             }
             if d.vulns.len() > 5 {
-                let _ = writeln!(o, "  {:<10}   {}", "", st.dim(&format!("... e mais {}", d.vulns.len() - 5)));
+                let _ = writeln!(o, "  {:<10}   {}", "", st.dim(&t!("text.more", n = d.vulns.len() - 5)));
             }
         }
         if rows.len() > MAX_DEP_ROWS {
-            let _ = writeln!(o, "  {}", st.dim(&format!("... e mais {} (use --format json ou html para ver todas)", rows.len() - MAX_DEP_ROWS)));
+            let _ = writeln!(o, "  {}", st.dim(&t!("text.more_deps", n = rows.len() - MAX_DEP_ROWS)));
         }
     }
 
     // ----- veredito -----
-    let _ = writeln!(o, "\n{}", st.bold("VEREDITO"));
+    let _ = writeln!(o, "\n{}", st.bold(t!("text.verdict_title")));
     let _ = writeln!(o, "  {}", r.verdict);
     if let Some(n) = &r.note {
         let _ = writeln!(o, "  {n}");
     }
     if r.vulnerabilities.total > 0 {
         let worst = r.worst_dep_vuln().unwrap_or("UNKNOWN");
-        let _ = writeln!(
-            o,
-            "  {} vulnerabilidade(s) conhecida(s) em dependências; a mais grave: {}.",
-            r.vulnerabilities.total,
-            osv::sev_label(worst).to_lowercase()
-        );
+        let _ = writeln!(o, "  {}", t!("text.vulns_summary", n = r.vulnerabilities.total, worst = osv::sev_label(worst).to_lowercase()));
     }
     if r.gate.failed {
-        let _ = writeln!(o, "  {}", st.paint("1;31", "PORTÃO DE QUALIDADE: REPROVADO"));
+        let _ = writeln!(o, "  {}", st.paint("1;31", t!("text.gate_failed")));
         for reason in &r.gate.reasons {
             let _ = writeln!(o, "    - {reason}");
         }
     }
     let _ = writeln!(o, "{}", st.dim(&rule));
-    let _ = writeln!(o, "{}", st.dim("Análise estática por heurísticas: pode haver falsos positivos. Nenhum código saiu desta máquina."));
+    let _ = writeln!(o, "{}", st.dim(t!("text.footer")));
     o
 }
 
 /// Lista o catálogo de regras (`molosk rules`).
 pub fn render_rules(st: &Style) -> String {
     let mut o = String::new();
-    let _ = writeln!(o, "{}", st.bold(&format!("Catálogo de regras do Molosk ({} regras)", rules::RULES.len())));
+    let _ = writeln!(o, "{}", st.bold(&t!("rules.title", n = rules::RULES.len())));
     for kind in TYPE_ORDER {
-        let t = type_def(kind);
         let list: Vec<_> = rules::RULES.iter().filter(|r| r.kind == kind).collect();
-        let _ = writeln!(o, "\n{} ({})", st.bold(t.plural), list.len());
-        let _ = writeln!(o, "{}", st.dim(t.about));
+        let _ = writeln!(o, "\n{} ({})", st.bold(rules::type_plural(kind)), list.len());
+        let _ = writeln!(o, "{}", st.dim(rules::type_about(kind)));
         for r in list {
-            let _ = writeln!(o, "  {} {} {} {}", st.bold(r.id), st.sev(r.sev), r.title, st.dim(&format!("[{}]", r.group)));
-            let _ = writeln!(o, "       {}", st.dim(r.why));
+            let _ = writeln!(o, "  {} {} {} {}", st.bold(r.id), st.sev(r.sev), rules::title(r), st.dim(&format!("[{}]", rules::group_label(r.group))));
+            let _ = writeln!(o, "       {}", st.dim(rules::why(r)));
         }
     }
-    let _ = writeln!(o, "\n{}", st.bold("Gravidades"));
+    let _ = writeln!(o, "\n{}", st.bold(t!("rules.severities")));
     for s in rules::SEVERITIES {
-        let _ = writeln!(o, "  {:<9} {} (Qodana: {})", s.id, s.label, s.qodana);
+        let _ = writeln!(o, "  {:<9} {} (Qodana: {})", s.id, sev_label(s.id), s.qodana);
     }
-    let _ = writeln!(o, "\n{}", st.bold("Notas"));
-    for r in RATINGS {
-        let _ = writeln!(o, "  {:<17} {}", r.label, r.about);
+    let _ = writeln!(o, "\n{}", st.bold(t!("rules.ratings")));
+    for r in rules::RATINGS {
+        let _ = writeln!(o, "  {:<17} {}", rules::rating_label(r.id), rules::rating_about(r.id));
     }
     o
 }

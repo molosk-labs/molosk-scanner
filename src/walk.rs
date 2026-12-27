@@ -10,6 +10,7 @@ use ignore::WalkBuilder;
 
 use crate::analyze;
 use crate::engine::Binary;
+use crate::i18n::t;
 use crate::manifest;
 
 /// Pastas sempre ignoradas, em qualquer nível.
@@ -61,9 +62,9 @@ fn skip_dir(path: &Path) -> bool {
 }
 
 pub fn walk(root: &Path, excludes: &[String]) -> Result<Tree, String> {
-    let root = root.canonicalize().map_err(|e| format!("pasta não encontrada: {} ({e})", root.display()))?;
+    let root = root.canonicalize().map_err(|e| t!("walk.not_found", path = root.display(), err = e))?;
     if !root.is_dir() {
-        return Err(format!("{} não é uma pasta", root.display()));
+        return Err(t!("err.not_dir", path = root.display()));
     }
     let mut ov = OverrideBuilder::new(&root);
     for g in excludes {
@@ -71,9 +72,9 @@ pub fn walk(root: &Path, excludes: &[String]) -> Result<Tree, String> {
         if g.is_empty() {
             continue;
         }
-        ov.add(&format!("!{g}")).map_err(|e| format!("padrão de exclusão inválido \"{g}\": {e}"))?;
+        ov.add(&format!("!{g}")).map_err(|e| t!("walk.bad_exclude", glob = g, err = e))?;
     }
-    let overrides = ov.build().map_err(|e| format!("padrões de exclusão inválidos: {e}"))?;
+    let overrides = ov.build().map_err(|e| t!("walk.bad_excludes", err = e))?;
 
     let mut tree = Tree {
         root: root.clone(),

@@ -8,6 +8,7 @@ use std::sync::Mutex;
 use serde::Serialize;
 
 use crate::analyze::{self, effective_sev, Extra, FileResult, RawFinding};
+use crate::i18n::t;
 use crate::rules::{self, grade, maintainability_grade, sev_rank, type_rank};
 
 /// Limite de arquivos de código analisados numa execução.
@@ -132,13 +133,13 @@ pub struct Inputs<'a> {
 
 fn cap_label(cap: &str) -> Option<&'static str> {
     Some(match cap {
-        "net" => "Acessa a rede",
-        "shell" => "Executa comandos do sistema",
-        "eval" => "Executa código montado em tempo de execução",
-        "dynload" => "Carrega módulos por nome calculado",
-        "envall" => "Lê todas as variáveis de ambiente",
-        "secretfile" => "Lê arquivos de credenciais",
-        "blob" => "Traz blocos grandes de dados codificados",
+        "net" => t!("cap.net"),
+        "shell" => t!("cap.shell"),
+        "eval" => t!("cap.eval"),
+        "dynload" => t!("cap.dynload"),
+        "envall" => t!("cap.envall"),
+        "secretfile" => t!("cap.secretfile"),
+        "blob" => t!("cap.blob"),
         _ => return None,
     })
 }
@@ -262,7 +263,7 @@ pub fn analyze(inp: Inputs) -> CodeReport {
                 RawFinding {
                     rule: rules::by_id("C014").index,
                     line: 1,
-                    snippet: format!("cerca de {dup} linhas repetidas"),
+                    snippet: t!("detail.dup", n = dup),
                     extra: Extra { install: install.contains(&r.file), test: r.is_test, ..Default::default() },
                 },
             ));
@@ -300,7 +301,7 @@ pub fn analyze(inp: Inputs) -> CodeReport {
             RawFinding {
                 rule: rules::by_id("S060").index,
                 line: 1,
-                snippet: "build.rs roda ao compilar o projeto".into(),
+                snippet: t!("detail.build_rs").into(),
                 extra: Extra::default(),
             },
         ));
@@ -315,8 +316,8 @@ pub fn analyze(inp: Inputs) -> CodeReport {
                 rule: rule.def.id,
                 kind: rule.def.kind,
                 severity,
-                title: rule.def.title,
-                group: rule.def.group,
+                title: rules::title(rule.def),
+                group: rules::group_label(rule.def.group),
                 file,
                 line: f.line,
                 snippet: f.snippet,
@@ -388,8 +389,8 @@ pub fn analyze(inp: Inputs) -> CodeReport {
 
     let suspicious: Vec<&Finding> = findings.iter().filter(|f| f.kind == "suspeita" && f.severity != "info").collect();
     let verdict = match suspicious.first() {
-        None => "Nenhuma técnica suspeita encontrada.".to_string(),
-        Some(first) => format!("{} sinal(is) suspeito(s); o mais grave: {}.", suspicious.len(), first.title.to_lowercase()),
+        None => t!("verdict.none").to_string(),
+        Some(first) => t!("verdict.some", n = suspicious.len(), title = first.title.to_lowercase()),
     };
 
     let round1 = |v: f64| (v * 10.0).round() / 10.0;
@@ -399,9 +400,9 @@ pub fn analyze(inp: Inputs) -> CodeReport {
     m.debt_ratio = round1(ratio * 100.0);
 
     let note = if m.files == 0 && m.binaries > 0 {
-        Some("O projeto traz só binários compilados: não há código-fonte para ler.".to_string())
+        Some(t!("note.only_binaries").to_string())
     } else if m.skipped > 0 {
-        Some(format!("{} arquivo(s) grandes demais ou além do limite ficaram de fora.", m.skipped))
+        Some(t!("note.skipped", n = m.skipped))
     } else {
         None
     };

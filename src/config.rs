@@ -5,6 +5,8 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use crate::i18n::t;
+
 pub const PROJECT_FILE: &str = "molosk.toml";
 
 #[derive(Debug, Default, Deserialize)]
@@ -12,6 +14,8 @@ pub const PROJECT_FILE: &str = "molosk.toml";
 pub struct ProjectConfig {
     pub server: Option<String>,
     pub project: Option<String>,
+    /// Idioma da saída: pt-BR, en ou es.
+    pub lang: Option<String>,
     pub exclude: Vec<String>,
     pub private: Vec<String>,
     pub gate: Gate,
@@ -31,49 +35,26 @@ pub struct UserConfig {
     pub token: Option<String>,
 }
 
-pub const TEMPLATE: &str = r#"# Configuração do Molosk Scanner para este projeto.
-# Este arquivo pode ir para o repositório. O token NUNCA fica aqui:
-# use `molosk login` ou a variável de ambiente MOLOSK_TOKEN.
-
-# Endereço do painel Molosk (usado só com --upload).
-# server = "https://molosk.exemplo.com.br"
-
-# Nome do projeto no painel. Padrão: nome da pasta.
-# project = "meu-projeto"
-
-# Pastas e arquivos fora da análise (padrões no estilo .gitignore).
-# O .gitignore do projeto já é respeitado, e pastas como node_modules,
-# target, vendor, dist, build e .venv são sempre ignoradas.
-exclude = [
-    # "legacy/**",
-    # "**/*.generated.cs",
-]
-
-# Bibliotecas privadas (internas da empresa). Os nomes que casam com estes
-# padrões NUNCA são consultados no OSV nem em outro serviço externo, e
-# aparecem marcados como "privada" no relatório. Aceita * e ?.
-# Para limitar a um stack, use o prefixo: npm:, pypi:, cargo:, nuget:, php:, go:, maven:, gem:
-private = [
-    # "@minha-empresa/*",
-    # "nuget:MinhaEmpresa.*",
-]
-
-# Portão de qualidade para CI: o comando termina com código 1 quando falha.
-[gate]
-# Falha se houver achado com esta gravidade ou pior: blocker, critical, major, minor.
-# fail_on = "critical"
-# Falha se alguma nota (suspeita, segurança, confiabilidade, manutenibilidade)
-# for esta ou pior: A, B, C, D ou E.
-# fail_on_rating = "D"
-"#;
+/// Modelo comentado de `molosk.toml`, no idioma da saída (`molosk init`).
+pub fn template() -> &'static str {
+    t!("init.template")
+}
 
 pub fn load_project(root: &Path) -> Result<ProjectConfig, String> {
     let path = root.join(PROJECT_FILE);
     match std::fs::read_to_string(&path) {
-        Ok(text) => toml::from_str(&text).map_err(|e| format!("{} inválido: {}", path.display(), e.message())),
+        Ok(text) => toml::from_str(&text).map_err(|e| t!("config.invalid", path = path.display(), err = e.message())),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(ProjectConfig::default()),
-        Err(e) => Err(format!("não foi possível ler {}: {e}", path.display())),
+        Err(e) => Err(t!("err.read", path = path.display(), err = e)),
     }
+}
+
+/// Só a chave `lang` do molosk.toml de uma pasta, sem validar o resto do
+/// arquivo. Serve para escolher o idioma antes de interpretar os argumentos.
+pub fn peek_lang(root: &Path) -> Option<String> {
+    let text = std::fs::read_to_string(root.join(PROJECT_FILE)).ok()?;
+    let table: toml::Table = text.parse().ok()?;
+    table.get("lang")?.as_str().map(str::to_string)
 }
 
 /// Pasta de configuração do usuário. `MOLOSK_CONFIG_DIR` tem prioridade.
@@ -103,12 +84,12 @@ pub fn load_user() -> UserConfig {
 }
 
 pub fn save_user(cfg: &UserConfig) -> Result<PathBuf, String> {
-    let path = user_file().ok_or("não foi possível localizar a pasta de configuração do usuário")?;
+    let path = user_file().ok_or_else(|| t!("config.no_user_dir").to_string())?;
     if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir).map_err(|e| format!("não foi possível criar {}: {e}", dir.display()))?;
+        std::fs::create_dir_all(dir).map_err(|e| t!("err.create_dir", path = dir.display(), err = e))?;
     }
     let text = toml::to_string(cfg).map_err(|e| e.to_string())?;
-    write_private(&path, &text).map_err(|e| format!("não foi possível gravar {}: {e}", path.display()))?;
+    write_private(&path, &text).map_err(|e| t!("err.write", path = path.display(), err = e))?;
     Ok(path)
 }
 
@@ -131,14 +112,14 @@ pub fn clear_user() -> Result<bool, String> {
     match std::fs::remove_file(&path) {
         Ok(()) => Ok(true),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
-        Err(e) => Err(format!("não foi possível remover {}: {e}", path.display())),
+        Err(e) => Err(t!("err.remove", path = path.display(), err = e)),
     }
 }
 
 pub fn normalize_server(url: &str) -> Result<String, String> {
     let u = url.trim().trim_end_matches('/');
     if !(u.starts_with("https://") || u.starts_with("http://")) {
-        return Err(format!("endereço do servidor inválido: \"{url}\" (use https://...)"));
+        return Err(t!("config.bad_server", url = url));
     }
     Ok(u.to_string())
 }
@@ -148,8 +129,8 @@ pub fn parse_severity(s: &str) -> Result<&'static str, String> {
         "blocker" | "bloqueante" => Ok("blocker"),
         "critical" | "critica" | "crítica" => Ok("critical"),
         "major" | "alta" => Ok("major"),
-        "minor" | "baixa" => Ok("minor"),
-        other => Err(format!("gravidade inválida: \"{other}\" (use blocker, critical, major ou minor)")),
+        "minor" | "baixa" | "baja" => Ok("minor"),
+        other => Err(t!("config.bad_severity", value = other)),
     }
 }
 
@@ -160,7 +141,7 @@ pub fn parse_rating(s: &str) -> Result<char, String> {
         "C" => Ok('C'),
         "D" => Ok('D'),
         "E" => Ok('E'),
-        other => Err(format!("nota inválida: \"{other}\" (use A, B, C, D ou E)")),
+        other => Err(t!("config.bad_rating", value = other)),
     }
 }
 
@@ -170,19 +151,21 @@ mod tests {
 
     #[test]
     fn template_is_valid_toml() {
-        let cfg: ProjectConfig = toml::from_str(TEMPLATE).expect("o modelo de molosk.toml precisa ser válido");
+        let cfg: ProjectConfig = toml::from_str(template()).expect("o modelo de molosk.toml precisa ser válido");
         assert!(cfg.exclude.is_empty() && cfg.private.is_empty());
-        assert!(cfg.gate.fail_on.is_none());
+        assert!(cfg.gate.fail_on.is_none() && cfg.lang.is_none());
+        assert!(template().starts_with("# Configuração do Molosk Scanner"));
     }
 
     #[test]
     fn project_config_parses() {
         let cfg: ProjectConfig = toml::from_str(
-            "server = \"https://m.example\"\nproject = \"p\"\nexclude = [\"a/**\"]\nprivate = [\"@x/*\"]\n[gate]\nfail_on = \"major\"\nfail_on_rating = \"C\"\n",
+            "server = \"https://m.example\"\nproject = \"p\"\nlang = \"es\"\nexclude = [\"a/**\"]\nprivate = [\"@x/*\"]\n[gate]\nfail_on = \"major\"\nfail_on_rating = \"C\"\n",
         )
         .unwrap();
         assert_eq!(cfg.server.as_deref(), Some("https://m.example"));
         assert_eq!(cfg.private, vec!["@x/*"]);
+        assert_eq!(cfg.lang.as_deref(), Some("es"));
         assert_eq!(cfg.gate.fail_on_rating.as_deref(), Some("C"));
         assert!(toml::from_str::<ProjectConfig>("token = \"mlk_x\"").is_err(), "o token não pode ficar no projeto");
     }
@@ -190,6 +173,7 @@ mod tests {
     #[test]
     fn severity_and_rating_parsing() {
         assert_eq!(parse_severity("Critical").unwrap(), "critical");
+        assert_eq!(parse_severity("baja").unwrap(), "minor");
         assert!(parse_severity("info").is_err());
         assert_eq!(parse_rating("c").unwrap(), 'C');
         assert!(parse_rating("F").is_err());

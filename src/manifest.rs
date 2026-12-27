@@ -12,6 +12,8 @@ use regex::Regex;
 use serde::Serialize;
 use serde_json::Value;
 
+use crate::i18n::t;
+
 macro_rules! re {
     ($name:ident, $pat:expr) => {
         fn $name() -> &'static Regex {
@@ -153,7 +155,7 @@ pub fn parse_manifest(file: &str, text: &str, lock: Option<&str>) -> Result<Vec<
     let base = base_lower(file);
     let mut out: Vec<Dep> = Vec::new();
     if base == "composer.json" {
-        let j: Value = serde_json::from_str(text).map_err(|e| format!("JSON inválido: {e}"))?;
+        let j: Value = serde_json::from_str(text).map_err(|e| t!("manifest.bad_json", err = e))?;
         for (key, dev) in [("require", false), ("require-dev", true)] {
             let Some(deps) = j.get(key).and_then(Value::as_object) else { continue };
             for (name, range) in deps {
@@ -215,7 +217,7 @@ pub fn parse_manifest(file: &str, text: &str, lock: Option<&str>) -> Result<Vec<
                 "maven",
                 &format!("{g}:{a}"),
                 version,
-                declared.as_deref().unwrap_or("herdada do projeto pai"),
+                declared.as_deref().unwrap_or(t!("dep.inherited")),
                 tag("scope").as_deref() == Some("test"),
             ));
         }
@@ -263,7 +265,7 @@ pub fn parse_manifest(file: &str, text: &str, lock: Option<&str>) -> Result<Vec<
 }
 
 fn parse_package_json(text: &str, lock: Option<&str>, out: &mut Vec<Dep>) -> Result<(), String> {
-    let j: Value = serde_json::from_str(text).map_err(|e| format!("JSON inválido: {e}"))?;
+    let j: Value = serde_json::from_str(text).map_err(|e| t!("manifest.bad_json", err = e))?;
     let lock_json: Option<Value> = lock.and_then(|l| serde_json::from_str(l).ok());
     let lock_pkgs = lock_json.as_ref().and_then(|l| l.get("packages")).and_then(Value::as_object);
     let lock_v1 = lock_json.as_ref().and_then(|l| l.get("dependencies")).and_then(Value::as_object);
@@ -398,7 +400,7 @@ fn cargo_lock_packages(lock: &str) -> Vec<LockPkg> {
 }
 
 fn parse_cargo(text: &str, lock: Option<&str>, out: &mut Vec<Dep>) -> Result<(), String> {
-    let doc: toml::Table = text.parse().map_err(|e| format!("TOML inválido: {e}"))?;
+    let doc: toml::Table = text.parse().map_err(|e| t!("manifest.bad_toml", err = e))?;
     let locked = lock.map(cargo_lock_packages).unwrap_or_default();
     let mut by_name: BTreeMap<&str, Vec<&LockPkg>> = BTreeMap::new();
     for p in &locked {
@@ -423,7 +425,7 @@ fn parse_cargo(text: &str, lock: Option<&str>, out: &mut Vec<Dep>) -> Result<(),
                 continue; // declarada em [workspace.dependencies] do manifesto raiz
             }
             if local {
-                let mut d = Dep::new("cargo", &name, None, "caminho ou git", dev);
+                let mut d = Dep::new("cargo", &name, None, t!("dep.path_or_git"), dev);
                 d.local = true;
                 out.push(d);
                 continue;

@@ -78,13 +78,9 @@ pub fn sev_rank(sev: &str) -> u8 {
     }
 }
 
-pub fn sev_label(sev: &str) -> &'static str {
-    SEVERITIES.iter().find(|s| s.id == sev).map(|s| s.label).unwrap_or("?")
-}
-
-pub fn type_def(kind: &str) -> &'static TypeDef {
-    TYPES.iter().find(|t| t.id == kind).unwrap_or(&TYPES[0])
-}
+/// Rótulos e textos do catálogo no idioma da saída (os de `RULES`, `TYPES`,
+/// `SEVERITIES` e `RATINGS` são sempre os de origem, em pt-BR).
+pub use crate::i18n::rules::{group as group_label, rating_about, rating_label, sev_label, title, type_about, type_label, type_plural, why};
 
 pub fn type_rank(kind: &str) -> u8 {
     match kind {
@@ -271,21 +267,22 @@ pub fn by_id(id: &str) -> &'static Rule {
 /// Catálogo público, igual ao devolvido por `GET /api/code/rules` na plataforma.
 pub fn catalog_json() -> serde_json::Value {
     use serde_json::{json, Map, Value};
+    // ids, tipos, gravidades e escopos são fixos; rótulos, títulos e descrições seguem o idioma
     let mut types = Map::new();
     for t in TYPES {
-        types.insert(t.id.into(), json!({ "label": t.label, "plural": t.plural, "about": t.about }));
+        types.insert(t.id.into(), json!({ "label": type_label(t.id), "plural": type_plural(t.id), "about": type_about(t.id) }));
     }
     let mut sevs = Map::new();
     for s in SEVERITIES {
-        sevs.insert(s.id.into(), json!({ "label": s.label, "qodana": s.qodana, "rank": s.rank }));
+        sevs.insert(s.id.into(), json!({ "label": sev_label(s.id), "qodana": s.qodana, "rank": s.rank }));
     }
     let mut ratings = Map::new();
     for r in RATINGS {
-        ratings.insert(r.id.into(), json!({ "label": r.label, "about": r.about }));
+        ratings.insert(r.id.into(), json!({ "label": rating_label(r.id), "about": rating_about(r.id) }));
     }
     let rules: Vec<Value> = RULES
         .iter()
-        .map(|r| json!({ "id": r.id, "type": r.kind, "sev": r.sev, "group": r.group, "title": r.title, "why": r.why, "langs": r.langs, "scope": if r.combo { "combo" } else if r.file { "file" } else { "line" } }))
+        .map(|r| json!({ "id": r.id, "type": r.kind, "sev": r.sev, "group": group_label(r.group), "title": title(r), "why": why(r), "langs": r.langs, "scope": if r.combo { "combo" } else if r.file { "file" } else { "line" } }))
         .collect();
     json!({ "types": types, "severities": sevs, "ratings": ratings, "rules": rules })
 }

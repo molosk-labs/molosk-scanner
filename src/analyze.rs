@@ -9,6 +9,7 @@ use std::sync::OnceLock;
 
 use regex::Regex;
 
+use crate::i18n::t;
 use crate::rules::{self, Rule};
 
 macro_rules! re {
@@ -223,7 +224,7 @@ fn snippet_of(line: &str, start: usize, end: usize, mask: bool) -> String {
             None => floor_boundary(m, 6.min(m.len())),
         };
         let tail_from = end.min(stop).max(start);
-        format!("{}{}…[oculto]{}", &line[at..start], &m[..keep], &line[tail_from..stop.max(tail_from)])
+        format!("{}{}…{}{}", &line[at..start], &m[..keep], t!("detail.masked"), &line[tail_from..stop.max(tail_from)])
     } else {
         line[at..stop].to_string()
     };
@@ -282,18 +283,18 @@ pub fn hidden_url(line: &str) -> Option<String> {
     for c in hidden_quoted().captures_iter(line) {
         for d in decode_maybe(&c[1]) {
             if urlish().is_match(&d) {
-                return Some(format!("decodifica para {}", truncate_chars(d.trim(), 80)));
+                return Some(t!("detail.decodes_to", value = truncate_chars(d.trim(), 80)));
             }
         }
     }
     if hidden_pieces().is_match(line) {
-        return Some("endereço montado em pedaços".into());
+        return Some(t!("detail.url_pieces").into());
     }
     if hidden_codes().is_match(line) {
-        return Some("endereço escrito em códigos de caractere".into());
+        return Some(t!("detail.url_codes").into());
     }
     if hidden_reversed().is_match(line) {
-        return Some("endereço escrito de trás para frente".into());
+        return Some(t!("detail.url_reversed").into());
     }
     None
 }
@@ -513,25 +514,25 @@ pub fn analyze_file(file: &str, text: &str, install: bool) -> Option<FileResult>
         res.findings.push(RawFinding { rule: rules::by_id(id).index, line: 1, snippet, extra });
     };
     if minified {
-        add(&mut res, "S019", format!("{} KB em {} linha(s)", text.len() / 1024, code_lines), base_extra.clone());
+        add(&mut res, "S019", t!("detail.minified", kb = text.len() / 1024, lines = code_lines), base_extra.clone());
     } else if !is_test {
         if decisions_n > 250 {
-            add(&mut res, "C010", format!("{decisions_n} pontos de decisão em {code_lines} linhas"), base_extra.clone());
+            add(&mut res, "C010", t!("detail.decisions", decisions = decisions_n, lines = code_lines), base_extra.clone());
         }
         if max_depth > 6 {
-            add(&mut res, "C011", format!("{max_depth} níveis de aninhamento"), base_extra.clone());
+            add(&mut res, "C011", t!("detail.nesting", depth = max_depth), base_extra.clone());
         }
         if code_lines > 1500 {
-            add(&mut res, "C012", format!("{code_lines} linhas"), base_extra.clone());
+            add(&mut res, "C012", t!("detail.lines", lines = code_lines), base_extra.clone());
         }
         if long_lines > 3 {
-            add(&mut res, "C013", format!("{long_lines} linhas com mais de 300 caracteres"), base_extra.clone());
+            add(&mut res, "C013", t!("detail.long_lines", n = long_lines), base_extra.clone());
         }
         if code_lines > 150 && decisions_n as f64 / code_lines as f64 > 0.6 && max_depth > 7 {
             add(
                 &mut res,
                 "S070",
-                format!("{decisions_n} decisões em {code_lines} linhas, {max_depth} níveis de aninhamento"),
+                t!("detail.dense", decisions = decisions_n, lines = code_lines, depth = max_depth),
                 base_extra.clone(),
             );
         }
@@ -556,7 +557,7 @@ pub fn analyze_file(file: &str, text: &str, install: bool) -> Option<FileResult>
             add(
                 &mut res,
                 "S052",
-                format!("{marks} tipos de dado da máquina coletados em arquivo com acesso à rede"),
+                t!("detail.fingerprint", n = marks),
                 base_extra.clone(),
             );
         }
@@ -565,37 +566,37 @@ pub fn analyze_file(file: &str, text: &str, install: bool) -> Option<FileResult>
     if install && (net || (base != "setup.py" && (shell || eval))) {
         let mut what = Vec::new();
         if net {
-            what.push("rede");
+            what.push(t!("detail.what.net"));
         }
         if shell {
-            what.push("comandos do sistema");
+            what.push(t!("detail.what.shell"));
         }
         if eval {
-            what.push("execução dinâmica");
+            what.push(t!("detail.what.eval"));
         }
-        add(&mut res, "S061", format!("usa {}", what.join(", ")), base_extra.clone());
+        add(&mut res, "S061", t!("detail.uses", what = what.join(", ")), base_extra.clone());
     }
     if (envall || secretfile) && net && !is_test {
-        let what = if secretfile { "arquivos de credenciais + rede" } else { "todas as variáveis de ambiente + rede" };
+        let what = if secretfile { t!("detail.secret_files_net") } else { t!("detail.env_net") };
         add(&mut res, "S080", what.into(), base_extra.clone());
     }
     if blob && eval {
-        add(&mut res, "S081", "bloco codificado + execução dinâmica".into(), base_extra.clone());
+        add(&mut res, "S081", t!("detail.blob_eval").into(), base_extra.clone());
     }
     // ganchos de instalação fora do npm
     if base == "setup.py" && setup_cmdclass().is_match(text) {
         add(
             &mut res,
             "S060",
-            "setup.py substitui etapas de instalação (cmdclass)".into(),
+            t!("detail.cmdclass").into(),
             Extra { soft: true, ..base_extra.clone() },
         );
     }
     if lang == "msbuild" && msbuild_exec().is_match(text) {
-        add(&mut res, "S060", "arquivo .targets/.props executa comandos durante o build".into(), base_extra.clone());
+        add(&mut res, "S060", t!("detail.msbuild").into(), base_extra.clone());
     }
     if nuget_ps1().is_match(&base) {
-        add(&mut res, "S060", format!("{base} roda ao instalar o pacote NuGet"), base_extra.clone());
+        add(&mut res, "S060", t!("detail.nuget", file = base), base_extra.clone());
     }
     Some(res)
 }

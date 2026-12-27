@@ -9,6 +9,7 @@ use std::collections::BTreeMap;
 use serde::Serialize;
 
 use crate::engine::{Counts, Finding, Metrics, Ratings, RuleStat};
+use crate::i18n::t;
 use crate::osv::Vuln;
 
 pub const REPORT_SCHEMA: &str = "molosk.report/1";
@@ -129,14 +130,14 @@ pub fn evaluate_gate(report: &Report, fail_on: Option<&str>, fail_on_rating: Opt
         let min = crate::rules::sev_rank(sev);
         let n = report.findings.iter().filter(|f| crate::rules::sev_rank(f.severity) >= min).count();
         if n > 0 {
-            g.reasons.push(format!("{n} achado(s) com gravidade {} ou pior", crate::rules::sev_label(sev).to_lowercase()));
+            g.reasons.push(t!("gate.reason.findings", n = n, severity = crate::rules::sev_label(sev).to_lowercase()));
         }
     }
     if let Some(limit) = fail_on_rating {
         for (id, value) in report.ratings.all() {
             if value >= limit {
-                let label = crate::rules::RATINGS.iter().find(|r| r.id == id).map(|r| r.label).unwrap_or(id);
-                g.reasons.push(format!("nota de {} é {value} (limite: {limit} ou pior)", label.to_lowercase()));
+                let label = crate::rules::rating_label(id).to_lowercase();
+                g.reasons.push(t!("gate.reason.rating", rating = label, value = value, limit = limit));
             }
         }
     }

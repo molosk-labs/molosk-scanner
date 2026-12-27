@@ -7,6 +7,8 @@ use serde_json::Value;
 use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
 use ureq::Agent;
 
+use crate::i18n::t;
+
 #[cfg(not(any(feature = "tls-rustcrypto", feature = "tls-ring")))]
 compile_error!("ative um provedor de TLS: a feature `tls-rustcrypto` (padrão) ou `tls-ring`");
 
@@ -36,14 +38,14 @@ pub fn agent() -> Agent {
 }
 
 fn finish(result: Result<ureq::http::Response<ureq::Body>, ureq::Error>) -> Result<Value, String> {
-    let mut resp = result.map_err(|e| format!("falha de rede: {e}"))?;
+    let mut resp = result.map_err(|e| t!("http.network", err = e))?;
     let status = resp.status().as_u16();
     let body: Option<Value> = resp.body_mut().with_config().limit(64 * 1024 * 1024).read_json().ok();
     if (200..300).contains(&status) {
-        return body.ok_or_else(|| "resposta inválida (não é JSON)".to_string());
+        return body.ok_or_else(|| t!("http.not_json").to_string());
     }
     let msg = body.as_ref().and_then(|v| v.get("error")).and_then(Value::as_str).unwrap_or("");
-    Err(if msg.is_empty() { format!("o servidor respondeu {status}") } else { format!("o servidor respondeu {status}: {msg}") })
+    Err(if msg.is_empty() { t!("http.status", status = status) } else { t!("http.status_msg", status = status, msg = msg) })
 }
 
 fn bearer(token: Option<&str>) -> Option<String> {

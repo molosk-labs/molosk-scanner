@@ -2,10 +2,11 @@
 
 use std::fmt::Write;
 
+use crate::i18n::{self, decimal as dec, t, thousands as fmt_n};
 use crate::manifest::eco_label;
 use crate::osv;
 use crate::report::Report;
-use crate::rules::{sev_label, type_def, RATINGS, TYPE_ORDER};
+use crate::rules::{self, sev_label, TYPE_ORDER};
 use crate::util::html_escape as e;
 
 const CSS: &str = r#"
@@ -40,32 +41,17 @@ var t=b.getAttribute('data-t');document.querySelectorAll('.filters button').forE
 document.querySelectorAll('#findings tbody tr').forEach(function(r){r.style.display=(t==='all'||r.getAttribute('data-t')===t)?'':'none'})})});
 "#;
 
-fn fmt_n(n: u64) -> String {
-    let s = n.to_string();
-    let mut out = String::new();
-    for (i, c) in s.chars().enumerate() {
-        if i > 0 && (s.len() - i) % 3 == 0 {
-            out.push('.');
-        }
-        out.push(c);
-    }
-    out
-}
-
-fn dec(v: f64) -> String {
-    format!("{v:.1}").replace('.', ",")
-}
-
 pub fn render(r: &Report) -> String {
     let mut o = String::with_capacity(64 * 1024);
     let _ = write!(
         o,
-        "<!DOCTYPE html>\n<html lang=\"pt-BR\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\
+        "<!DOCTYPE html>\n<html lang=\"{}\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\
          <title>Molosk · {}</title><style>{CSS}</style></head><body><main>",
+        i18n::current().code(),
         e(&r.project.name)
     );
     let _ = write!(o, "<h1>Molosk · {}</h1>", e(&r.project.name));
-    let mut sub = format!("Analisado em {} · {} ms · scanner {}", e(&r.scanned_at), fmt_n(r.duration_ms), e(r.scanner.version));
+    let mut sub = t!("html.analyzed", date = e(&r.scanned_at), ms = fmt_n(r.duration_ms), version = e(r.scanner.version));
     if let Some(b) = &r.project.branch {
         let _ = write!(sub, " · {}", e(b));
     }
@@ -81,16 +67,11 @@ pub fn render(r: &Report) -> String {
     }
     if r.vulnerabilities.total > 0 {
         let worst = r.worst_dep_vuln().unwrap_or("UNKNOWN");
-        let _ = write!(
-            o,
-            "<br>{} vulnerabilidade(s) conhecida(s) em {} dependência(s); a mais grave: {}.",
-            r.vulnerabilities.total,
-            r.vulnerabilities.deps_affected,
-            e(&osv::sev_label(worst).to_lowercase())
-        );
+        let text = t!("html.vulns_summary", n = r.vulnerabilities.total, deps = r.vulnerabilities.deps_affected, worst = osv::sev_label(worst).to_lowercase());
+        let _ = write!(o, "<br>{}", e(&text));
     }
     if r.gate.failed {
-        let _ = write!(o, "<br><span class=\"bad\"><strong>Portão de qualidade: reprovado</strong></span><ul>");
+        let _ = write!(o, "<br><span class=\"bad\"><strong>{}</strong></span><ul>", e(t!("html.gate_failed")));
         for reason in &r.gate.reasons {
             let _ = write!(o, "<li>{}</li>", e(reason));
         }
@@ -100,71 +81,78 @@ pub fn render(r: &Report) -> String {
 
     if r.code_analyzed {
         // notas
-        let _ = write!(o, "<h2>Notas</h2><div class=\"grid\">");
+        let _ = write!(o, "<h2>{}</h2><div class=\"grid\">", e(t!("html.ratings")));
         for (id, value) in r.ratings.all() {
-            let def = RATINGS.iter().find(|x| x.id == id);
             let _ = write!(
                 o,
                 "<div class=\"card rating\"><div class=\"badge r{value}\">{value}</div><div><strong>{}</strong><div class=\"small\">{}</div></div></div>",
-                e(def.map(|d| d.label).unwrap_or(id)),
-                e(def.map(|d| d.about).unwrap_or(""))
+                e(rules::rating_label(id)),
+                e(rules::rating_about(id))
             );
         }
         let _ = write!(o, "</div>");
 
         // métricas
         let m = &r.metrics;
-        let _ = write!(o, "<h2>Métricas</h2><div class=\"grid\">");
+        let _ = write!(o, "<h2>{}</h2><div class=\"grid\">", e(t!("html.metrics")));
         let cards: [(&str, String); 8] = [
-            ("Arquivos analisados", fmt_n(m.files)),
-            ("Linhas de código", fmt_n(m.code_lines)),
-            ("Funções", fmt_n(m.functions)),
-            ("Complexidade", format!("{} <span class=\"small\">({} por função)</span>", fmt_n(m.complexity), dec(m.complexity_per_function))),
-            ("Duplicação", format!("{}%", dec(m.duplication))),
-            ("Dívida técnica", format!("{} min <span class=\"small\">({}%)</span>", fmt_n(m.debt_minutes), dec(m.debt_ratio))),
-            ("Minificados / binários", format!("{} / {}", m.minified, m.binaries)),
-            ("Fora da análise", fmt_n(m.skipped)),
+            (t!("html.m.files"), fmt_n(m.files)),
+            (t!("html.m.code_lines"), fmt_n(m.code_lines)),
+            (t!("html.m.functions"), fmt_n(m.functions)),
+            (
+                t!("html.m.complexity"),
+                format!("{} <span class=\"small\">({})</span>", fmt_n(m.complexity), e(&t!("html.m.per_function", value = dec(m.complexity_per_function)))),
+            ),
+            (t!("html.m.duplication"), format!("{}%", dec(m.duplication))),
+            (t!("html.m.debt"), format!("{} min <span class=\"small\">({}%)</span>", fmt_n(m.debt_minutes), dec(m.debt_ratio))),
+            (t!("html.m.minified"), format!("{} / {}", m.minified, m.binaries)),
+            (t!("html.m.skipped"), fmt_n(m.skipped)),
         ];
         for (label, value) in cards {
-            let _ = write!(o, "<div class=\"card\"><div class=\"small\">{label}</div><div class=\"num\">{value}</div></div>");
+            let _ = write!(o, "<div class=\"card\"><div class=\"small\">{}</div><div class=\"num\">{value}</div></div>", e(label));
         }
         let _ = write!(o, "</div>");
         if !m.languages.is_empty() {
             let mut langs: Vec<_> = m.languages.iter().collect();
             langs.sort_by(|a, b| b.1.cmp(a.1));
             let list: Vec<String> = langs.iter().map(|(k, v)| format!("{} {}", e(k), fmt_n(**v))).collect();
-            let _ = write!(o, "<p class=\"small\">Linguagens (linhas): {}</p>", list.join(" · "));
+            let _ = write!(o, "<p class=\"small\">{}</p>", t!("report.languages", list = list.join(" · ")));
         }
         if !r.capabilities.is_empty() {
-            let _ = write!(o, "<p class=\"small\">Capacidades vistas no código: {}</p>", e(&r.capabilities.join("; ")));
+            let _ = write!(o, "<p class=\"small\">{}</p>", e(&t!("report.capabilities", list = r.capabilities.join("; "))));
         }
         if !r.install_files.is_empty() {
-            let _ = write!(o, "<p class=\"small\">Rodam na instalação ou no build: <span class=\"mono\">{}</span></p>", e(&r.install_files.join(", ")));
+            let files = format!("<span class=\"mono\">{}</span>", e(&r.install_files.join(", ")));
+            let _ = write!(o, "<p class=\"small\">{}</p>", t!("report.install_files", list = files));
         }
 
         // achados
-        let _ = write!(o, "<h2>Achados ({})</h2>", r.findings.len());
+        let _ = write!(o, "<h2>{}</h2>", e(&t!("html.findings", n = r.findings.len())));
         if r.findings.is_empty() {
-            let _ = write!(o, "<div class=\"card ok\">Nenhum achado.</div>");
+            let _ = write!(o, "<div class=\"card ok\">{}</div>", e(t!("report.no_findings")));
         } else {
-            let _ = write!(o, "<div class=\"filters\"><button class=\"on\" data-t=\"all\">Todos ({})</button>", r.findings.len());
+            let _ = write!(o, "<div class=\"filters\"><button class=\"on\" data-t=\"all\">{}</button>", e(&t!("html.all", n = r.findings.len())));
             for kind in TYPE_ORDER {
                 let n = r.findings.iter().filter(|f| f.kind == kind).count();
                 if n > 0 {
-                    let _ = write!(o, "<button data-t=\"{kind}\">{} ({n})</button>", e(type_def(kind).plural));
+                    let _ = write!(o, "<button data-t=\"{kind}\">{} ({n})</button>", e(rules::type_plural(kind)));
                 }
             }
             let _ = write!(
                 o,
-                "</div><div class=\"card scroll\"><table id=\"findings\"><thead><tr><th>Gravidade</th><th>Regra</th><th>Achado</th><th>Local</th></tr></thead><tbody>"
+                "</div><div class=\"card scroll\"><table id=\"findings\"><thead><tr><th>{}</th><th>{}</th><th>{}</th><th>{}</th></tr></thead><tbody>",
+                e(t!("col.severity")),
+                e(t!("col.rule")),
+                e(t!("col.finding")),
+                e(t!("col.location"))
             );
             for f in &r.findings {
                 let mut tags = String::new();
                 if f.install {
-                    tags.push_str("<span class=\"tag\">instalação</span>");
+                    tags.push_str(&format!("<span class=\"tag\">{}</span>", e(t!("tag.install"))));
                 }
                 if f.test {
-                    tags.push_str("<span class=\"tag\">teste/exemplo</span>");
+                    tags.push_str(&format!("<span class=\"tag\">{}</span>", e(t!("tag.test"))));
                 }
                 let extra = f.detail.clone().unwrap_or_default();
                 let _ = write!(
@@ -177,7 +165,7 @@ pub fn render(r: &Report) -> String {
                     f.rule,
                     e(f.title),
                     tags,
-                    e(type_def(f.kind).label),
+                    e(rules::type_label(f.kind)),
                     e(f.group),
                     if extra.is_empty() { String::new() } else { format!(" · {}", e(&extra)) },
                     e(&f.file),
@@ -192,19 +180,16 @@ pub fn render(r: &Report) -> String {
     // dependências
     if r.deps_analyzed {
         let direct = r.dependencies.iter().filter(|d| d.direct).count();
-        let _ = write!(o, "<h2>Dependências ({} diretas, {} transitivas)</h2>", direct, r.dependencies.len() - direct);
+        let _ = write!(o, "<h2>{}</h2>", e(&t!("html.deps_title", direct = direct, transitive = r.dependencies.len() - direct)));
         let v = &r.vulnerabilities;
         if v.checked {
-            let _ = write!(
-                o,
-                "<p class=\"small\">{} vulnerabilidade(s) conhecida(s) em {} dependência(s). {} consultadas no OSV (só ecossistema, nome e versão).</p>",
-                v.total, v.deps_affected, v.queried
-            );
+            let text = t!("html.vulns_known", total = v.total, deps = v.deps_affected, queried = v.queried);
+            let _ = write!(o, "<p class=\"small\">{}</p>", e(&text));
         } else if let Some(reason) = &v.reason {
-            let _ = write!(o, "<p class=\"warn\">Vulnerabilidades não consultadas: {}</p>", e(reason));
+            let _ = write!(o, "<p class=\"warn\">{}</p>", e(&t!("report.vulns_not_checked", reason = reason)));
         }
         if !r.manifests.is_empty() {
-            let _ = write!(o, "<p class=\"small\">Arquivos lidos: ");
+            let _ = write!(o, "<p class=\"small\">{} ", e(t!("html.files_read")));
             let list: Vec<String> = r
                 .manifests
                 .iter()
@@ -217,32 +202,33 @@ pub fn render(r: &Report) -> String {
             let _ = write!(o, "{}</p>", list.join(" · "));
         }
         if r.dependencies.is_empty() {
-            let _ = write!(o, "<div class=\"card\">Nenhuma dependência dos stacks cobertos encontrada.</div>");
+            let _ = write!(o, "<div class=\"card\">{}</div>", e(t!("html.no_deps")));
         } else {
             let mut rows: Vec<_> = r.dependencies.iter().collect();
             rows.sort_by(|a, b| {
                 let worst = |d: &crate::report::DepEntry| d.vulns.iter().map(|v| osv::sev_rank(&v.severity)).max().map(|x| x + 1).unwrap_or(0);
                 worst(b).cmp(&worst(a)).then_with(|| b.direct.cmp(&a.direct)).then_with(|| a.eco.cmp(b.eco)).then_with(|| a.name.cmp(&b.name))
             });
-            let _ = write!(
-                o,
-                "<div class=\"card scroll\"><table><thead><tr><th>Stack</th><th>Biblioteca</th><th>Versão</th><th>Uso</th><th>Situação</th><th>Origem</th></tr></thead><tbody>"
-            );
+            let _ = write!(o, "<div class=\"card scroll\"><table><thead><tr>");
+            for col in ["col.stack", "col.library", "col.version", "col.use", "col.status", "col.origin"] {
+                let _ = write!(o, "<th>{}</th>", e(t!(col)));
+            }
+            let _ = write!(o, "</tr></thead><tbody>");
             for d in rows {
                 let status = if d.local {
-                    "<span class=\"small\">local (caminho ou git)</span>".to_string()
+                    format!("<span class=\"small\">{}</span>", e(t!("dep.local")))
                 } else if d.private {
-                    "<span class=\"tag\">privada</span> <span class=\"small\">não consultada fora desta máquina</span>".to_string()
+                    format!("<span class=\"tag\">{}</span> <span class=\"small\">{}</span>", e(t!("html.dep_private")), e(t!("html.dep_private_note")))
                 } else if !d.vulns.is_empty() {
                     let mut s = String::new();
                     for v in &d.vulns {
                         let id = v.cve.as_deref().unwrap_or(&v.id);
-                        let fix = v.fixed.as_deref().map(|f| format!("corrigida em {}", e(f))).unwrap_or_else(|| "sem correção informada".into());
+                        let fix = v.fixed.as_deref().map(|f| e(&t!("vuln.fixed_in", version = f))).unwrap_or_else(|| e(t!("vuln.no_fix")));
                         let _ = write!(
                             s,
                             "<div><span class=\"sev v-{}\">{}</span> <a href=\"{}\" rel=\"noopener noreferrer\">{}</a> · {}<div class=\"small\">{}</div></div>",
                             e(&v.severity),
-                            osv::sev_label(&v.severity),
+                            e(osv::sev_label(&v.severity)),
                             e(&v.url),
                             e(id),
                             fix,
@@ -251,18 +237,18 @@ pub fn render(r: &Report) -> String {
                     }
                     s
                 } else if d.checked {
-                    "<span class=\"ok\">sem falhas conhecidas</span>".to_string()
+                    format!("<span class=\"ok\">{}</span>", e(t!("dep.clean")))
                 } else if d.version.is_none() {
-                    "<span class=\"small\">versão não fixada</span>".to_string()
+                    format!("<span class=\"small\">{}</span>", e(t!("dep.unpinned")))
                 } else {
-                    "<span class=\"small\">não consultada</span>".to_string()
+                    format!("<span class=\"small\">{}</span>", e(t!("dep.unchecked")))
                 };
                 let _ = write!(
                     o,
                     "<tr><td>{}</td><td class=\"mono\">{}{}</td><td class=\"mono\">{}</td><td>{}</td><td>{}</td><td class=\"mono small\">{}</td></tr>",
                     eco_label(d.eco),
                     e(&d.name),
-                    if d.direct { "" } else { "<span class=\"tag\">transitiva</span>" },
+                    if d.direct { String::new() } else { format!("<span class=\"tag\">{}</span>", e(t!("html.transitive"))) },
                     e(d.version.as_deref().unwrap_or("?")),
                     d.scope,
                     status,
@@ -273,13 +259,7 @@ pub fn render(r: &Report) -> String {
         }
     }
 
-    let _ = writeln!(
-        o,
-        "<footer>Gerado pelo Molosk Scanner {} ({} {}). Análise estática por heurísticas: pode haver falsos positivos. \
-         Este relatório é local; nenhum código saiu da máquina que rodou a análise.</footer></main><script>{JS}</script></body></html>",
-        e(r.scanner.version),
-        r.scanner.os,
-        r.scanner.arch
-    );
+    let footer = t!("html.footer", version = r.scanner.version, os = r.scanner.os, arch = r.scanner.arch);
+    let _ = writeln!(o, "<footer>{}</footer></main><script>{JS}</script></body></html>", e(&footer));
     o
 }

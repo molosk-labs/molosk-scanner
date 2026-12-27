@@ -9,6 +9,7 @@ use serde_json::Value;
 
 use crate::engine::{Counts, Ratings, RuleStat};
 use crate::http;
+use crate::i18n::t;
 use crate::report::{Project, Report, ScannerInfo};
 
 pub const SCAN_SCHEMA: &str = "molosk.scan/1";
@@ -178,7 +179,7 @@ pub fn send(server: &str, token: &str, payload: &Payload) -> Result<Ingested, St
     let body = serde_json::to_value(payload).map_err(|e| e.to_string())?;
     let size = serde_json::to_vec(&body).map(|v| v.len()).unwrap_or(0);
     if size > 2 * 1024 * 1024 {
-        return Err(format!("o envio tem {} KB e passa do limite de 2 MB da API. Envie sem --with-locations.", size / 1024));
+        return Err(t!("upload.too_big", kb = size / 1024));
     }
     let resp = http::post_json(&http::agent(), &format!("{server}/api/v1/ingest"), Some(token), &body)?;
     let id = resp.get("id").and_then(Value::as_str).unwrap_or("").to_string();
@@ -204,7 +205,7 @@ pub fn whoami(server: &str, token: &str) -> Result<Identity, String> {
     let field = |k: &str| resp.get(k).and_then(Value::as_str).unwrap_or("").to_string();
     let id = Identity { email: field("email"), name: field("name") };
     if id.email.is_empty() {
-        return Err("resposta inesperada do servidor (sem e-mail). O endereço é mesmo de um painel Molosk?".into());
+        return Err(t!("upload.bad_whoami").into());
     }
     Ok(id)
 }

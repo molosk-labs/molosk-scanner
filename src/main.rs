@@ -7,6 +7,7 @@ mod analyze;
 mod config;
 mod engine;
 mod http;
+mod i18n;
 mod manifest;
 mod osv;
 mod report;
@@ -25,6 +26,7 @@ use std::process::ExitCode;
 
 use clap::{Arg, ArgAction, Args, Command, CommandFactory, FromArgMatches, Parser, Subcommand, ValueEnum};
 
+use i18n::t;
 use report::text::Style;
 
 /// Códigos de saída do processo.
@@ -48,6 +50,9 @@ mod exit {
     about = "Molosk Scanner: o cão de guarda das suas bibliotecas.\nAnalisa código e dependências na sua máquina. Nunca envia código-fonte."
 )]
 struct Cli {
+    /// Idioma da saída: pt-BR, en ou es (ou MOLOSK_LANG, molosk.toml, idioma do sistema)
+    #[arg(long, global = true, value_name = "IDIOMA")]
+    lang: Option<String>,
     #[command(subcommand)]
     command: Cmd,
 }
@@ -149,29 +154,63 @@ struct ScanArgs {
     no_color: bool,
 }
 
-/// Traduz os textos fixos da ajuda do clap.
+/// Põe a ajuda no idioma da saída: descrições dos comandos e das opções
+/// (chaves `cli.<comando>.<opção>` do catálogo), títulos das seções e nomes
+/// dos valores. Os textos nos atributos do clap valem como reserva em pt-BR.
 fn localize(cmd: Command) -> Command {
+    let lang = i18n::current();
     let name = cmd.get_name().to_string();
     let subs: Vec<String> = cmd.get_subcommands().map(|s| s.get_name().to_string()).collect();
     let mut cmd = cmd
         .disable_help_flag(true)
         .disable_help_subcommand(true)
-        .help_template("{about-with-newline}\nUso: {usage}\n\n{all-args}")
-        .subcommand_help_heading("Comandos")
-        .arg(Arg::new("help").short('h').long("help").action(ArgAction::Help).help("Mostra esta ajuda").help_heading("Opções"));
+        .help_template(format!("{{about-with-newline}}\n{}: {{usage}}\n\n{{all-args}}", t!("cli.usage")))
+        .subcommand_help_heading(t!("cli.commands"))
+        .arg(Arg::new("help").short('h').long("help").action(ArgAction::Help).help(t!("cli.help")).help_heading(t!("cli.options")));
+    if let Some(about) = i18n::lookup(lang, &format!("cli.{name}.about")) {
+        cmd = cmd.about(about);
+    }
     if name == "molosk" {
         cmd = cmd
             .disable_version_flag(true)
-            .arg(Arg::new("version").short('V').long("version").action(ArgAction::Version).help("Mostra a versão").help_heading("Opções"));
+            .arg(Arg::new("version").short('V').long("version").action(ArgAction::Version).help(t!("cli.version")).help_heading(t!("cli.options")));
     }
     let ids: Vec<(String, bool)> = cmd.get_arguments().map(|a| (a.get_id().to_string(), a.is_positional())).collect();
     for (id, positional) in ids {
-        cmd = cmd.mut_arg(id, |a| a.help_heading(if positional { "Argumentos" } else { "Opções" }));
+        let help = i18n::lookup(lang, &format!("cli.{name}.{id}"));
+        let value = i18n::lookup(lang, &format!("cli.{name}.{id}.value"));
+        cmd = cmd.mut_arg(id, |mut a| {
+            if let Some(help) = help {
+                a = a.help(help);
+            }
+            if let Some(value) = value {
+                a = a.value_name(value);
+            }
+            a.help_heading(if positional { t!("cli.arguments") } else { t!("cli.options") })
+        });
     }
     for s in subs {
         cmd = cmd.mut_subcommand(s, localize);
     }
     cmd
+}
+
+/// Valor de `--lang` lido direto dos argumentos, antes do clap: a ajuda e os
+/// erros de uso já precisam sair no idioma pedido.
+fn raw_lang_flag(args: &[String]) -> Option<String> {
+    let mut it = args.iter().skip(1);
+    while let Some(a) = it.next() {
+        if a == "--" {
+            break;
+        }
+        if a == "--lang" {
+            return it.next().cloned();
+        }
+        if let Some(v) = a.strip_prefix("--lang=") {
+            return Some(v.to_string());
+        }
+    }
+    None
 }
 
 fn use_color(no_color_flag: bool, to_file: bool) -> bool {
@@ -193,18 +232,64 @@ fn use_color(no_color_flag: bool, to_file: bool) -> bool {
 }
 
 fn fail(code: u8, msg: &str) -> ExitCode {
-    eprintln!("molosk: erro: {msg}");
+    eprintln!("molosk: {}: {msg}", t!("label.error"));
     ExitCode::from(code)
 }
 
+fn warn(msg: &str) {
+    eprintln!("molosk: {}: {msg}", t!("label.warning"));
+}
+
+/// Define o idioma do processo a partir das fontes dadas. Com um idioma
+/// desconhecido, o erro sai no melhor idioma válido que restar.
+fn apply_lang(sources: &i18n::Sources) -> Result<(), ExitCode> {
+    match i18n::resolve(sources) {
+        Ok(lang) => {
+            i18n::set(lang);
+            Ok(())
+        }
+        Err(unknown) => {
+            i18n::set(i18n::resolve_lenient(sources));
+            Err(fail(exit::USAGE, &unknown.message()))
+        }
+    }
+}
+
 fn main() -> ExitCode {
+    // idioma: --lang, MOLOSK_LANG, molosk.toml da pasta atual, idioma do sistema, pt-BR.
+    // No `scan`, o molosk.toml que vale é o da pasta analisada (ver cmd_scan).
+    let args: Vec<String> = std::env::args_os().map(|a| a.to_string_lossy().into_owned()).collect();
+    let mut sources = i18n::Sources {
+        flag: raw_lang_flag(&args),
+        env: std::env::var("MOLOSK_LANG").ok().filter(|v| !v.trim().is_empty()),
+        toml: None,
+        system: i18n::system_locale(),
+    };
+    if let Err(code) = apply_lang(&sources) {
+        return code;
+    }
+    // a chave do molosk.toml só é validada depois de saber qual é o comando
+    let cwd_lang = config::peek_lang(std::path::Path::new("."));
+    if sources.flag.is_none() && sources.env.is_none() {
+        if let Some(lang) = cwd_lang.as_deref().and_then(i18n::Lang::parse) {
+            i18n::set(lang);
+        }
+    }
+
     let matches = localize(Cli::command()).get_matches();
     let cli = match Cli::from_arg_matches(&matches) {
         Ok(c) => c,
         Err(e) => e.exit(),
     };
+    sources.flag = cli.lang.clone();
+    if !matches!(cli.command, Cmd::Scan(_)) {
+        sources.toml = cwd_lang;
+        if let Err(code) = apply_lang(&sources) {
+            return code;
+        }
+    }
     match cli.command {
-        Cmd::Scan(args) => cmd_scan(args),
+        Cmd::Scan(args) => cmd_scan(args, sources),
         Cmd::Rules { format } => {
             match format {
                 RulesFormat::Json => println!("{}", serde_json::to_string_pretty(&rules::catalog_json()).unwrap_or_default()),
@@ -216,11 +301,11 @@ fn main() -> ExitCode {
         Cmd::Login { server, token } => cmd_login(&server, &token),
         Cmd::Logout => match config::clear_user() {
             Ok(true) => {
-                println!("Acesso removido desta máquina.");
+                println!("{}", t!("logout.removed"));
                 ExitCode::from(exit::OK)
             }
             Ok(false) => {
-                println!("Não havia acesso guardado.");
+                println!("{}", t!("logout.none"));
                 ExitCode::from(exit::OK)
             }
             Err(e) => fail(exit::SCAN, &e),
@@ -234,18 +319,18 @@ fn main() -> ExitCode {
 
 fn cmd_init(path: PathBuf, force: bool) -> ExitCode {
     if !path.is_dir() {
-        return fail(exit::SCAN, &format!("{} não é uma pasta", path.display()));
+        return fail(exit::SCAN, &t!("err.not_dir", path = path.display()));
     }
     let file = path.join(config::PROJECT_FILE);
     if file.exists() && !force {
-        return fail(exit::USAGE, &format!("{} já existe. Use --force para sobrescrever.", file.display()));
+        return fail(exit::USAGE, &t!("init.exists", path = file.display()));
     }
-    match std::fs::write(&file, config::TEMPLATE) {
+    match std::fs::write(&file, config::template()) {
         Ok(()) => {
-            println!("Criado {}. Ajuste as exclusões, as bibliotecas privadas e os portões de qualidade.", file.display());
+            println!("{}", t!("init.created", path = file.display()));
             ExitCode::from(exit::OK)
         }
-        Err(e) => fail(exit::SCAN, &format!("não foi possível gravar {}: {e}", file.display())),
+        Err(e) => fail(exit::SCAN, &t!("err.write", path = file.display(), err = e)),
     }
 }
 
@@ -256,30 +341,35 @@ fn cmd_login(server: &str, token: &str) -> ExitCode {
     };
     let token = token.trim();
     if !upload::token_looks_valid(token) {
-        return fail(exit::USAGE, "token em formato inesperado. O token do scanner começa com mlk_ e tem 44 caracteres.");
+        return fail(exit::USAGE, t!("login.bad_token"));
     }
     if server.starts_with("http://") && !server.contains("://localhost") && !server.contains("://127.0.0.1") {
-        eprintln!("molosk: aviso: o endereço usa http:// (sem criptografia). O token vai trafegar em texto aberto.");
+        warn(t!("login.http_warning"));
     }
     match upload::whoami(&server, token) {
         Ok(id) => match config::save_user(&config::UserConfig { server: Some(server.clone()), token: Some(token.to_string()) }) {
             Ok(path) => {
                 let who = if id.name.is_empty() { id.email } else { format!("{} <{}>", id.name, id.email) };
-                println!("Conectado a {server} como {who}.");
-                println!("Acesso guardado em {} (fora do projeto).", path.display());
+                println!("{}", t!("login.connected", server = server, who = who));
+                println!("{}", t!("login.saved", path = path.display()));
                 ExitCode::from(exit::OK)
             }
             Err(e) => fail(exit::SCAN, &e),
         },
-        Err(e) => fail(exit::UPLOAD, &format!("não foi possível validar o token em {server}: {e}")),
+        Err(e) => fail(exit::UPLOAD, &t!("login.validate_failed", server = server, err = e)),
     }
 }
 
-fn cmd_scan(args: ScanArgs) -> ExitCode {
+fn cmd_scan(args: ScanArgs, mut lang: i18n::Sources) -> ExitCode {
     let project_cfg = match config::load_project(&args.path) {
         Ok(c) => c,
         Err(e) => return fail(exit::USAGE, &e),
     };
+    // o idioma do molosk.toml da pasta analisada vale quando não há --lang nem MOLOSK_LANG
+    lang.toml = project_cfg.lang.clone();
+    if let Err(code) = apply_lang(&lang) {
+        return code;
+    }
     let fail_on = match args.fail_on.as_deref().or(project_cfg.gate.fail_on.as_deref()).map(config::parse_severity).transpose() {
         Ok(v) => v,
         Err(e) => return fail(exit::USAGE, &e),
@@ -296,10 +386,10 @@ fn cmd_scan(args: ScanArgs) -> ExitCode {
         let server = args.server.clone().or(project_cfg.server.clone()).or(user.server);
         let token = args.token.clone().or(user.token);
         let Some(server) = server else {
-            return fail(exit::USAGE, "--upload precisa do endereço do painel: use --server, MOLOSK_SERVER, molosk.toml ou `molosk login`.");
+            return fail(exit::USAGE, t!("upload.need_server"));
         };
         let Some(token) = token else {
-            return fail(exit::USAGE, "--upload precisa de um token: use `molosk login`, --token ou MOLOSK_TOKEN.");
+            return fail(exit::USAGE, t!("upload.need_token"));
         };
         match config::normalize_server(&server) {
             Ok(s) => target = Some((s, token.trim().to_string())),
@@ -324,7 +414,7 @@ fn cmd_scan(args: ScanArgs) -> ExitCode {
         Err(e) => return fail(exit::SCAN, &e),
     };
     for w in &warnings {
-        eprintln!("molosk: aviso: {w}");
+        warn(w);
     }
     rep.gate = report::evaluate_gate(&rep, fail_on, fail_on_rating);
 
@@ -337,17 +427,20 @@ fn cmd_scan(args: ScanArgs) -> ExitCode {
     match &args.output {
         Some(path) => {
             if let Err(e) = std::fs::write(path, body.as_bytes()) {
-                return fail(exit::SCAN, &format!("não foi possível gravar {}: {e}", path.display()));
+                return fail(exit::SCAN, &t!("err.write", path = path.display(), err = e));
             }
             eprintln!(
-                "molosk: relatório gravado em {} · notas: suspeita {}, segurança {}, confiabilidade {}, manutenibilidade {} · {} achado(s), {} vulnerabilidade(s) em dependências",
-                path.display(),
-                rep.ratings.suspicion,
-                rep.ratings.security,
-                rep.ratings.reliability,
-                rep.ratings.maintainability,
-                rep.findings.len(),
-                rep.vulnerabilities.total
+                "molosk: {}",
+                t!(
+                    "scan.saved",
+                    path = path.display(),
+                    suspicion = rep.ratings.suspicion,
+                    security = rep.ratings.security,
+                    reliability = rep.ratings.reliability,
+                    maintainability = rep.ratings.maintainability,
+                    findings = rep.findings.len(),
+                    vulns = rep.vulnerabilities.total
+                )
             );
         }
         None => {
@@ -362,28 +455,28 @@ fn cmd_scan(args: ScanArgs) -> ExitCode {
     if let Some((server, token)) = target {
         let (payload, dropped) = upload::build_payload(&rep, args.with_locations);
         if dropped > 0 {
-            eprintln!("molosk: aviso: {dropped} localização(ões) de achados ficaram de fora do envio para caber nos limites da API.");
+            warn(&t!("upload.dropped_locations", n = dropped));
         }
         let dropped_deps = upload::dropped_dependencies(&rep, &payload);
         if dropped_deps > 0 {
-            eprintln!("molosk: aviso: {dropped_deps} dependência(s) ficaram de fora do envio (nome fora do padrão aceito pela API ou acima do limite de 20.000).");
+            warn(&t!("upload.dropped_deps", n = dropped_deps));
         }
         match upload::send(&server, &token, &payload) {
             Ok(r) => {
-                eprintln!("molosk: métricas enviadas ao painel (análise {}).", if r.id.is_empty() { "registrada" } else { &r.id });
+                eprintln!("molosk: {}", t!("upload.sent", id = if r.id.is_empty() { t!("upload.registered") } else { r.id.as_str() }));
                 if let Some(u) = r.url {
-                    eprintln!("molosk: veja em {u}");
+                    eprintln!("molosk: {}", t!("upload.see", url = u));
                 }
             }
             Err(e) => {
-                eprintln!("molosk: erro: o envio ao painel falhou: {e}");
+                eprintln!("molosk: {}: {}", t!("label.error"), t!("upload.failed", err = e));
                 code = exit::UPLOAD;
             }
         }
     }
     if rep.gate.failed {
         if args.format != Format::Text || args.output.is_some() {
-            eprintln!("molosk: portão de qualidade reprovado: {}", rep.gate.reasons.join("; "));
+            eprintln!("molosk: {}", t!("scan.gate_failed", reasons = rep.gate.reasons.join("; ")));
         }
         code = exit::GATE;
     }
