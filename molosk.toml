@@ -1,0 +1,14 @@
+# Configuração do Molosk Scanner para o próprio repositório do scanner.
+project = "molosk-scanner"
+
+exclude = [
+    # catálogo de regras: as expressões casam com os padrões que elas mesmas descrevem
+    "src/rules_data.rs",
+    # projetos de exemplo com problemas de propósito
+    "tests/fixtures/**",
+    # testes das regras: cada um traz de propósito o padrão que a regra procura
+    "src/tests/**",
+]
+
+[gate]
+fail_on = "blocker"
