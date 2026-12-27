@@ -1,7 +1,7 @@
 name: CI
 
-# Em cada pull request: mensagens no padrão Conventional Commits, clippy e testes.
-# Na main, quem testa e publica é o release.yml.
+# On every pull request: Conventional Commits messages, clippy and tests.
+# On main, release.yml does the testing and publishing.
 on:
   pull_request:
 
@@ -24,16 +24,16 @@ jobs:
           HEAD: ${{ github.event.pull_request.head.sha }}
 
   test:
-    name: Testes (${{ matrix.os }})
+    name: Tests (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        # no runner local só há Linux; Windows e macOS entram quando houver executores hospedados
+        # the local runner only has Linux; Windows and macOS join once hosted runners are available
         os: ${{ fromJSON(vars.RUNNER && format('["{0}"]', vars.RUNNER) || '["ubuntu-latest","windows-latest","macos-latest"]') }}
     steps:
       - uses: actions/checkout@v4
-      - name: Rust estável
+      - name: Stable Rust
         shell: bash
         run: |
           if ! command -v rustup > /dev/null; then
@@ -50,7 +50,7 @@ jobs:
           key: ${{ runner.os }}-cargo-${{ hashFiles('Cargo.lock') }}
       - name: Clippy
         run: cargo clippy --locked --all-targets -- -D warnings
-      - name: Testes
+      - name: Tests
         run: cargo test --locked
-      - name: O scanner analisa a si mesmo
+      - name: The scanner scans itself
         run: cargo run --locked --release -- scan . --offline --fail-on blocker

@@ -1,10 +1,10 @@
 name: Release
 
-# A cada push na main: valida as mensagens, calcula a próxima versão pelos
-# Conventional Commits, compila o binário `molosk` para cada plataforma com essa
-# versão, cria a tag vX.Y.Z com as notas e os binários e publica a imagem
-# ghcr.io/<dono>/molosk-scanner:X.Y.Z (linux/amd64 e linux/arm64).
-# Commits que não mudam o produto (docs, ci, chore...) não geram versão.
+# On every push to main: validates the messages, computes the next version from the
+# Conventional Commits, builds the `molosk` binary for each platform with that
+# version, creates the vX.Y.Z tag with the notes and binaries, and publishes the image
+# ghcr.io/<owner>/molosk-scanner:X.Y.Z (linux/amd64 and linux/arm64).
+# Commits that do not change the product (docs, ci, chore...) release nothing.
 on:
   push:
     branches: [main]
@@ -21,7 +21,7 @@ env:
 
 jobs:
   version:
-    name: Versão
+    name: Version
     runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
     outputs:
       version: ${{ steps.v.outputs.version }}
@@ -35,14 +35,14 @@ jobs:
         run: bash .github/scripts/commit-lint.sh --push "$BEFORE" "$GITHUB_SHA"
         env:
           BEFORE: ${{ github.event.before }}
-      - name: Próxima versão
+      - name: Next version
         id: v
         run: bash .github/scripts/next-version.sh release-notes.md
-      - name: Plataformas a compilar
+      - name: Platforms to build
         id: m
-        # Linux x86_64 compila nativo; Linux ARM64 e Windows saem por compilação cruzada no mesmo
-        # executor (funciona no runner local). macOS só compila em executor da Apple: entra na
-        # lista quando a variável MACOS_RUNNER do repositório estiver definida (ex.: macos-latest).
+        # Linux x86_64 builds natively; Linux ARM64 and Windows are cross-compiled on the same
+        # runner (works on the local runner). macOS only builds on an Apple runner: it joins the
+        # list when the repository variable MACOS_RUNNER is set (e.g. macos-latest).
         env:
           LINUX: ${{ vars.RUNNER || 'ubuntu-latest' }}
           MACOS: ${{ vars.MACOS_RUNNER }}
@@ -72,17 +72,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Grava a versão no Cargo.toml e no Cargo.lock
+      - name: Write the version to Cargo.toml and Cargo.lock
         shell: bash
         run: |
           perl -0pi -e 's/^version = "[^"]*"/version = "$ENV{VERSION}"/m' Cargo.toml
           perl -0pi -e 's/(name = "molosk-scanner"\r?\nversion = ")[^"]+/${1}$ENV{VERSION}/' Cargo.lock
           grep -m1 '^version' Cargo.toml
 
-      - name: Rust estável + alvo
+      - name: Stable Rust + target
         shell: bash
         run: |
-          # o runner local não traz o rustup
+          # the local runner does not ship rustup
           if ! command -v rustup > /dev/null; then
             curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
             echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"; export PATH="$HOME/.cargo/bin:$PATH"
@@ -91,7 +91,7 @@ jobs:
           rustup default stable
           rustup target add ${{ matrix.target }}
 
-      - name: Compiladores para o alvo
+      - name: Compilers for the target
         if: runner.os == 'Linux'
         shell: bash
         run: |
@@ -108,20 +108,20 @@ jobs:
           echo "CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER=aarch64-linux-gnu-gcc" >> "$GITHUB_ENV"
           echo "CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER=x86_64-w64-mingw32-gcc" >> "$GITHUB_ENV"
 
-      - name: Testes
-        # só onde o binário roda no próprio executor; os alvos cruzados apenas compilam
+      - name: Tests
+        # only where the binary runs on the runner itself; cross targets are build-only
         if: matrix.native
         run: cargo test --locked --target ${{ matrix.target }}
 
-      - name: Compilar
+      - name: Build
         if: matrix.target != 'x86_64-pc-windows-gnu'
         run: cargo build --locked --release --target ${{ matrix.target }}
 
-      - name: Compilar (Windows, em contêiner Debian)
-        # O mingw do Ubuntu 24.04 gera um .exe que quebra ao abrir no Windows (violação de acesso),
-        # com qualquer opção de ligação; o do Debian 13 gera um .exe que funciona. Por isso o alvo
-        # Windows compila dentro de rust:1-slim-trixie. O código entra e o .exe sai por tar, porque
-        # o runner local fala com o Docker do host e não pode montar a própria pasta de trabalho.
+      - name: Build (Windows, in a Debian container)
+        # Ubuntu 24.04's mingw produces an .exe that crashes on startup on Windows (access violation),
+        # whatever the linker options; Debian 13's produces a working .exe. So the Windows target
+        # builds inside rust:1-slim-trixie. The source goes in and the .exe comes out via tar, because
+        # the local runner talks to the host's Docker and cannot mount its own working directory.
         if: matrix.target == 'x86_64-pc-windows-gnu'
         shell: bash
         run: |
@@ -135,12 +135,12 @@ jobs:
             cargo build --locked --release --target x86_64-pc-windows-gnu >&2
             dlls=$(x86_64-w64-mingw32-objdump -p target/x86_64-pc-windows-gnu/release/molosk.exe | grep "DLL Name" | tr A-Z a-z)
             echo "$dlls" >&2
-            if echo "$dlls" | grep -E "libgcc|libwinpthread|libstdc" >&2; then echo "o .exe depende de DLL do mingw" >&2; exit 1; fi
+            if echo "$dlls" | grep -E "libgcc|libwinpthread|libstdc" >&2; then echo "the .exe depends on a mingw DLL" >&2; exit 1; fi
             cat target/x86_64-pc-windows-gnu/release/molosk.exe
           ' > "target/${{ matrix.target }}/release/molosk.exe"
           test "$(stat -c %s "target/${{ matrix.target }}/release/molosk.exe")" -gt 500000
 
-      - name: Empacotar
+      - name: Package
         shell: bash
         run: |
           name="molosk-v${VERSION}-${{ matrix.target }}"
@@ -154,7 +154,7 @@ jobs:
             echo "ASSET=$name.tar.gz" >> "$GITHUB_ENV"
           fi
 
-      - name: Soma de verificação
+      - name: Checksum
         shell: bash
         run: |
           if command -v sha256sum > /dev/null; then sha256sum "$ASSET" > "$ASSET.sha256"; else shasum -a 256 "$ASSET" > "$ASSET.sha256"; fi
@@ -168,7 +168,7 @@ jobs:
           if-no-files-found: error
 
   image:
-    name: Imagem Docker
+    name: Docker image
     needs: version
     if: needs.version.outputs.released == 'true'
     runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
@@ -183,13 +183,13 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ github.token }}
-      - name: Imagem ghcr.io/${{ github.repository }}:${{ needs.version.outputs.version }}
+      - name: Image ghcr.io/${{ github.repository }}:${{ needs.version.outputs.version }}
         uses: docker/build-push-action@v6
         with:
           context: .
           push: true
           provenance: false
-          # compilação cruzada no estágio de build: não precisa de emulação
+          # cross-compiled in the build stage: no emulation needed
           platforms: linux/amd64,linux/arm64
           build-args: |
             VERSION=${{ needs.version.outputs.version }}
@@ -203,9 +203,9 @@ jobs:
             org.opencontainers.image.revision=${{ github.sha }}
 
   publish:
-    name: Publicar release
+    name: Publish release
     needs: [version, build]
-    # publica os binários que compilaram; uma plataforma que falhou pode ser reexecutada depois
+    # publishes the binaries that built; a platform that failed can be re-run later
     if: always() && needs.version.outputs.released == 'true'
     runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
     steps:
@@ -216,7 +216,7 @@ jobs:
           merge-multiple: true
       - uses: actions/download-artifact@v4
         with: { name: release-notes }
-      - name: Tag, notas e binários
+      - name: Tag, notes and binaries
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.version.outputs.version }}

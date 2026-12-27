@@ -1,28 +1,28 @@
 #!/usr/bin/env bash
-# Valida mensagens no padrão Conventional Commits (https://www.conventionalcommits.org).
-#   commit-lint.sh --file <arquivo>          usado pelo hook commit-msg
-#   commit-lint.sh --range <base> <head>     usado em pull requests
-#   commit-lint.sh --push <antes> <depois>   usado em push para a main
+# Validates commit messages against Conventional Commits (https://www.conventionalcommits.org).
+#   commit-lint.sh --file <file>             used by the commit-msg hook
+#   commit-lint.sh --range <base> <head>     used on pull requests
+#   commit-lint.sh --push <before> <after>   used on pushes to main
 set -euo pipefail
 
 TYPES='feat|fix|perf|refactor|docs|test|build|ci|chore|style|revert'
 RE="^(${TYPES})(\([a-z0-9._/-]+\))?!?: [^ ].*$"
 
-check() { # $1 = assunto, $2 = identificação
+check() { # $1 = subject, $2 = label
   local s="$1"
   case "$s" in "Merge "*|"Revert \""*) return 0 ;; esac
   if ! [[ "$s" =~ $RE ]]; then
     echo "✗ $2: \"$s\""
-    echo "  esperado: <tipo>(escopo opcional): descrição   — tipos: ${TYPES//|/, }"
-    echo "  exemplos: \"feat: fila por usuário no painel\"  \"fix(api): valida o token expirado\"  \"feat!: muda o contrato do ingest\""
+    echo "  expected: <type>(optional scope): description   — types: ${TYPES//|/, }"
+    echo "  examples: \"feat: per-user queue in the dashboard\"  \"fix(api): reject expired tokens\"  \"feat!: change the ingest contract\""
     return 1
   fi
-  if [ "${#s}" -gt 100 ]; then echo "✗ $2: assunto com ${#s} caracteres (máximo 100)"; return 1; fi
+  if [ "${#s}" -gt 100 ]; then echo "✗ $2: subject has ${#s} characters (maximum 100)"; return 1; fi
 }
 
 case "${1:-}" in
   --file)
-    check "$(grep -v '^#' "$2" | head -n 1)" "mensagem" ;;
+    check "$(grep -v '^#' "$2" | head -n 1)" "message" ;;
   --range|--push)
     base="$2"; head="$3"
     if [ "$1" = "--push" ] && { [[ "$base" =~ ^0+$ ]] || ! git cat-file -e "$base^{commit}" 2>/dev/null; }; then
@@ -35,6 +35,6 @@ case "${1:-}" in
       [ -n "$h" ] || continue
       check "$s" "$h" || fail=1
     done < <(git log --no-merges --format='%h%x09%s' "$range")
-    [ "$fail" = 0 ] && echo "✓ mensagens de commit no padrão" || exit 1 ;;
-  *) echo "uso: $0 --file <arquivo> | --range <base> <head> | --push <antes> <depois>"; exit 2 ;;
+    [ "$fail" = 0 ] && echo "✓ commit messages follow the convention" || exit 1 ;;
+  *) echo "usage: $0 --file <file> | --range <base> <head> | --push <before> <after>"; exit 2 ;;
 esac
