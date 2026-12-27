@@ -7,8 +7,12 @@
 # %LOCALAPPDATA%\Molosk\bin and adds that folder to the user PATH. It does not
 # ask for administrator rights.
 #
+# The download only travels over https://, redirects included. Plain http:// is
+# accepted only when the download address points to this machine (localhost,
+# 127.0.0.1 or [::1]), which is how the installer is tested.
+#
 # Parameters (when running the file) or environment variables (with irm | iex):
-#   -DownloadUrl / MOLOSK_DOWNLOAD_URL  address with manifest.json and the archives
+#   -DownloadUrl / MOLOSK_DOWNLOAD_URL  address with manifest.json and the archives, https://
 #   -InstallDir  / MOLOSK_INSTALL_DIR   destination folder
 #   -NoPath      / MOLOSK_NO_PATH=1     leaves the user PATH untouched
 #   MOLOSK_LANG                         language of the messages: en (default), pt-BR or es;
@@ -37,13 +41,55 @@ $lang = switch -Regex ($lang) { '^pt' { 'pt'; break } '^es' { 'es'; break } defa
 # This file is UTF-8 without a BOM (with a BOM, `irm | iex` cannot read the param block). Windows PowerShell 5.1,
 # when running the file saved on disk, reads it as ANSI and garbles the accents: in that case the messages come out in English.
 if ('ã'.Length -ne 1) { $lang = 'en' }
+function Pick([string]$en, [string]$pt, [string]$es) {
+    switch ($lang) { 'pt' { $pt } 'es' { $es } default { $en } }
+}
 function Say([string]$en, [string]$pt, [string]$es) {
-    $text = switch ($lang) { 'pt' { $pt } 'es' { $es } default { $en } }
-    Write-Host "molosk: $text"
+    Write-Host "molosk: $(Pick $en $pt $es)"
 }
 function Fail([string]$en, [string]$pt, [string]$es) {
-    $text = switch ($lang) { 'pt' { $pt } 'es' { $es } default { $en } }
-    throw "molosk: $text"
+    throw "molosk: $(Pick $en $pt $es)"
+}
+
+# https only; http:// only for this machine
+function Test-Loopback([Uri]$uri) {
+    $uri.Scheme -eq 'http' -and @('localhost', '127.0.0.1', '[::1]', '::1') -contains $uri.Host
+}
+$base = $null
+if (-not [Uri]::TryCreate($DownloadUrl, [UriKind]::Absolute, [ref]$base) -or $base.UserInfo -or -not ($base.Scheme -eq 'https' -or (Test-Loopback $base))) {
+    Fail "the download address must use https:// ($DownloadUrl). Plain http:// is accepted only for localhost." "o endereço de download precisa usar https:// ($DownloadUrl). O http:// só é aceito para localhost." "la dirección de descarga debe usar https:// ($DownloadUrl). http:// solo se acepta para localhost."
+}
+
+# Downloads $url to $path. Redirects are followed here, one by one, so that each of
+# them can be checked: a redirect to anything other than https:// is refused.
+function Get-File([string]$url, [string]$path) {
+    $uri = [Uri]$url
+    for ($hop = 0; $hop -le 5; $hop++) {
+        $request = [Net.WebRequest]::Create($uri)
+        $request.AllowAutoRedirect = $false
+        $request.UserAgent = 'molosk-install'
+        $request.Timeout = 60000
+        $response = $request.GetResponse()
+        try {
+            $status = [int]$response.StatusCode
+            if ($status -ge 300 -and $status -lt 400) {
+                $next = [Uri]::new($uri, [string]$response.Headers['Location'])
+                if ($next.Scheme -ne 'https') {
+                    throw (Pick "redirect to $($next.Scheme):// refused" "redirecionamento para $($next.Scheme):// recusado" "redirección a $($next.Scheme):// rechazada")
+                }
+                $uri = $next
+                continue
+            }
+            if ($status -ne 200) { throw "HTTP $status" }
+            $in = $response.GetResponseStream()
+            $out = [IO.File]::Create($path)
+            try { $in.CopyTo($out) } finally { $out.Dispose() }
+            return
+        } finally {
+            $response.Close()
+        }
+    }
+    throw (Pick 'too many redirects' 'redirecionamentos demais' 'demasiadas redirecciones')
 }
 
 # Windows PowerShell 5.1 may come without TLS 1.2 enabled
@@ -59,7 +105,9 @@ $tmp = Join-Path ([IO.Path]::GetTempPath()) ("molosk-" + [Guid]::NewGuid().ToStr
 New-Item -ItemType Directory -Path $tmp | Out-Null
 try {
     try {
-        $manifest = (Invoke-WebRequest -UseBasicParsing -Uri "$DownloadUrl/manifest.json").Content | ConvertFrom-Json
+        $manifestFile = Join-Path $tmp 'manifest.json'
+        Get-File "$DownloadUrl/manifest.json" $manifestFile
+        $manifest = [IO.File]::ReadAllText($manifestFile, [Text.Encoding]::UTF8) | ConvertFrom-Json
     } catch {
         Fail "could not download $DownloadUrl/manifest.json ($($_.Exception.Message))" "não consegui baixar $DownloadUrl/manifest.json ($($_.Exception.Message))" "no se pudo descargar $DownloadUrl/manifest.json ($($_.Exception.Message))"
     }
@@ -81,7 +129,7 @@ try {
     Say "downloading Molosk Scanner v$version for $platform..." "baixando o Molosk Scanner v$version para $platform..." "descargando Molosk Scanner v$version para $platform..."
     $archive = Join-Path $tmp $file
     try {
-        Invoke-WebRequest -UseBasicParsing -Uri "$DownloadUrl/$file" -OutFile $archive
+        Get-File "$DownloadUrl/$file" $archive
     } catch {
         Fail "could not download $DownloadUrl/$file ($($_.Exception.Message))" "não consegui baixar $DownloadUrl/$file ($($_.Exception.Message))" "no se pudo descargar $DownloadUrl/$file ($($_.Exception.Message))"
     }
