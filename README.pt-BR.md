@@ -91,7 +91,7 @@ As setas cheias ficam na máquina. As setas pontilhadas são as únicas chamadas
 
 - Docker Desktop ou Docker Engine com Docker Compose
 - Git
-- Acesso à imagem. Ela é publicada como `ghcr.io/molosk-labs/molosk-scanner` e hoje é privada, então entre antes com `docker login ghcr.io`.
+- Mais nada: a imagem é pública em `ghcr.io/molosk-labs/molosk-scanner`, sem login.
 
 Nenhuma porta é aberta: o scanner é um comando de execução única, não um serviço.
 

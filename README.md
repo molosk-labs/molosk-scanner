@@ -91,7 +91,7 @@ Solid arrows stay on the machine. Dotted arrows are the only network calls, and 
 
 - Docker Desktop or Docker Engine with Docker Compose
 - Git
-- Access to the image. It is published as `ghcr.io/molosk-labs/molosk-scanner` and is currently private, so sign in first with `docker login ghcr.io`.
+- Nothing else: the image is public at `ghcr.io/molosk-labs/molosk-scanner`, no sign-in required.
 
 No ports are opened: the scanner is a one-shot command, not a service.
 
