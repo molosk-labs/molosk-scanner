@@ -1,13 +1,15 @@
 //! Optional upload of the metrics to the Molosk dashboard (`--upload`).
 //!
 //! The body follows the `molosk.scan/1` schema of the platform contract. It is
-//! built field by field, from a closed list: source code, snippets
-//! and file contents have no way to get in here.
+//! built field by field, from a closed list. The only code that can get in here is the
+//! excerpt of each finding (see `excerpt.rs`: a few lines, with secrets hidden), and
+//! only when whoever runs the scan asks for it with `--with-code`.
 
 use serde::Serialize;
 use serde_json::Value;
 
 use crate::engine::{Counts, Ratings, RuleStat};
+use crate::excerpt::Excerpt;
 use crate::http;
 use crate::i18n::t;
 use crate::report::{Project, Report, ScannerInfo};
@@ -18,6 +20,27 @@ const MAX_BODY: usize = 1_900_000;
 /// Item limits of the API's ingest validation.
 const MAX_FINDINGS: usize = 20_000;
 const MAX_DEPENDENCIES: usize = 20_000;
+/// Findings that go with their lines of code, starting with the most severe.
+const MAX_EXCERPTS: usize = 1_000;
+
+/// What the upload says about each finding.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Detail {
+    /// Only the totals by rule.
+    Totals,
+    /// Rule, file and line (`--with-locations`).
+    Locations,
+    /// The above and the lines of code around the finding (`--with-code`).
+    Code,
+}
+
+/// The body of the upload and what was left out of it to fit the API limits.
+pub struct Built {
+    pub payload: Payload,
+    pub dropped_locations: usize,
+    pub excerpts: usize,
+    pub dropped_excerpts: usize,
+}
 
 /// Text accepted by the API: a single line (no control characters) and up to `max`
 /// UTF-16 units, which is how the API counts the length.
@@ -42,7 +65,7 @@ fn project_name(name: &str) -> String {
         out.push(c);
     }
     if out.is_empty() {
-        out.push_str("projeto");
+        out.push_str("project");
     }
     out
 }
@@ -65,6 +88,9 @@ pub struct PayloadFinding {
     pub rule: &'static str,
     pub file: String,
     pub line: u32,
+    /// Only with `--with-code`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub code: Option<Excerpt>,
 }
 
 #[derive(Debug, Serialize)]
@@ -89,14 +115,13 @@ pub struct Payload {
     pub metrics: PayloadMetrics,
     pub counts: Counts,
     pub rules: Vec<RuleStat>,
-    /// Rule, file and line. Only with `--with-locations`; never the code snippet.
+    /// Only with `--with-locations` or `--with-code`.
     pub findings: Option<Vec<PayloadFinding>>,
     pub dependencies: Vec<PayloadDep>,
 }
 
-/// Builds the `molosk.scan/1` body. Also returns how many locations were left
-/// out to fit the API limit.
-pub fn build_payload(r: &Report, with_locations: bool) -> (Payload, usize) {
+/// Builds the `molosk.scan/1` body.
+pub fn build_payload(r: &Report, detail: Detail) -> Built {
     let mut payload = Payload {
         schema: SCAN_SCHEMA,
         project: Project {
@@ -121,13 +146,18 @@ pub fn build_payload(r: &Report, with_locations: bool) -> (Payload, usize) {
         },
         counts: r.counts.clone(),
         rules: r.rules.clone(),
-        findings: with_locations
-            .then(|| {
+        findings: (detail != Detail::Totals).then(|| {
             r.findings
                 .iter()
                 .filter(|f| !f.file.is_empty() && fits(&f.file, 400))
                 .take(MAX_FINDINGS)
-                .map(|f| PayloadFinding { rule: f.rule, file: f.file.clone(), line: f.line })
+                .enumerate()
+                .map(|(i, f)| PayloadFinding {
+                    rule: f.rule,
+                    file: f.file.clone(),
+                    line: f.line,
+                    code: f.code.clone().filter(|_| detail == Detail::Code && i < MAX_EXCERPTS),
+                })
                 .collect()
         }),
         dependencies: r
@@ -148,7 +178,13 @@ pub fn build_payload(r: &Report, with_locations: bool) -> (Payload, usize) {
             .collect(),
     };
     let mut dropped = r.findings.len() - payload.findings.as_ref().map_or(r.findings.len(), Vec::len);
-    // does it fit the API's 2 MB limit? drop locations (least severe first; the list is already sorted)
+    // does it fit the API's 2 MB limit? drop the lines of code of the least severe findings first
+    let mut with_code = MAX_EXCERPTS;
+    while with_code > 0 && excerpts(&payload) > 0 && body_len(&payload) > MAX_BODY {
+        with_code = with_code * 3 / 4;
+        payload.findings.iter_mut().flatten().skip(with_code).for_each(|f| f.code = None);
+    }
+    // then the locations (least severe first; the list is already sorted)
     while payload.findings.as_ref().is_some_and(|f| !f.is_empty()) && body_len(&payload) > MAX_BODY {
         if let Some(f) = payload.findings.as_mut() {
             let keep = f.len() * 3 / 4;
@@ -156,7 +192,13 @@ pub fn build_payload(r: &Report, with_locations: bool) -> (Payload, usize) {
             f.truncate(keep);
         }
     }
-    (payload, dropped)
+    let sent = excerpts(&payload);
+    let had = if detail == Detail::Code { r.findings.iter().filter(|f| f.code.is_some()).count() } else { 0 };
+    Built { payload, dropped_locations: dropped, excerpts: sent, dropped_excerpts: had - sent }
+}
+
+fn excerpts(p: &Payload) -> usize {
+    p.findings.iter().flatten().filter(|f| f.code.is_some()).count()
 }
 
 /// How many dependencies of the report did not go into the upload (besides local ones, which never do).
@@ -183,7 +225,11 @@ pub fn send(server: &str, token: &str, payload: &Payload) -> Result<Ingested, St
     if size > 2 * 1024 * 1024 {
         return Err(t!("upload.too_big", kb = size / 1024));
     }
-    let resp = http::post_json(&http::agent(), &format!("{server}/api/v1/ingest"), Some(token), &body)?;
+    let resp = http::try_post_json(&http::agent(), &format!("{server}/api/v1/ingest"), Some(token), &body).map_err(|f| match f.status {
+        // an older dashboard refuses any upload that has code
+        Some(400) if excerpts(payload) > 0 => format!("{} {}", f.message, t!("upload.code_refused")),
+        _ => f.message,
+    })?;
     let id = resp.get("id").and_then(Value::as_str).unwrap_or("").to_string();
     let url = resp.get("url").and_then(Value::as_str).map(|u| {
         if u.starts_with("http://") || u.starts_with("https://") {

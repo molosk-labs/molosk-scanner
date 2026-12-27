@@ -1,6 +1,6 @@
 use std::fs::File;
 
 fn main() {
-    let arquivo = File::open("dados.txt").unwrap();
-    println!("{:?}", arquivo);
+    let file = File::open("data.txt").unwrap();
+    println!("{:?}", file);
 }

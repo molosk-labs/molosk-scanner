@@ -2,8 +2,8 @@
 
 Used by the integration tests (`tests/cli.rs`) and for trying the scanner by hand.
 
-- `limpo/`: small Python project with no findings. Every rating should be A.
-- `node-suspeito/`: npm package with an install hook that collects machine data and
+- `clean/`: small Python project with no findings. Every rating should be A.
+- `suspicious-node/`: npm package with an install hook that collects machine data and
   sends it over the network, a hardcoded password, bugs and code smells. **The code is
   harmless on purpose** (`.example` addresses, nothing is executed by the scanner), but
   it mimics the patterns the rules look for.

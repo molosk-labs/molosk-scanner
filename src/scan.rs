@@ -226,6 +226,7 @@ pub fn run(opts: &Options) -> Result<(Report, Vec<String>), String> {
     }
 
     let report = Report {
+        code_shared: false,
         schema: REPORT_SCHEMA,
         project: Project { name, repo_url: git.repo_url, branch: git.branch, commit: git.commit },
         root: display_path(&root),

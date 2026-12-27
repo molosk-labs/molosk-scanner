@@ -1,16 +1,19 @@
-//! Output languages: en (default), pt-BR and es.
+//! Output languages: en (default), pt-BR, es, de, fr and zh-CN.
 //!
 //! The message catalog is embedded in the binary: one table per language
-//! (`pt_br.rs`, `en.rs`, `es.rs`), with parameters in the `{name}` form. When
+//! (`en.rs`, `pt_br.rs` and so on), with parameters in the `{name}` form. When
 //! a key is missing in a language, the English text is used.
 //!
 //! Only the text meant for people changes with the language. Keys, rule ids,
 //! enumerated values and exit codes are the same in every language.
 
+mod de;
 mod en;
 mod es;
+mod fr;
 mod pt_br;
 pub mod rules;
+mod zh_cn;
 
 use std::collections::HashMap;
 use std::fmt::Display;
@@ -19,25 +22,32 @@ use std::sync::OnceLock;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Lang {
-    PtBr,
     En,
+    PtBr,
     Es,
+    De,
+    Fr,
+    ZhCn,
 }
 
-#[cfg(test)]
-pub const ALL: [Lang; 3] = [Lang::PtBr, Lang::En, Lang::Es];
+/// In the order of the enum: `current` relies on it.
+pub const ALL: [Lang; 6] = [Lang::En, Lang::PtBr, Lang::Es, Lang::De, Lang::Fr, Lang::ZhCn];
 
 impl Lang {
     /// BCP 47 code, also used in the `lang` attribute of the HTML report.
     pub fn code(self) -> &'static str {
         match self {
-            Lang::PtBr => "pt-BR",
             Lang::En => "en",
+            Lang::PtBr => "pt-BR",
             Lang::Es => "es",
+            Lang::De => "de",
+            Lang::Fr => "fr",
+            Lang::ZhCn => "zh-CN",
         }
     }
 
-    /// Accepts `pt-BR`, `pt_BR`, `pt`, `en-US`, `es_ES.UTF-8` etc.
+    /// Accepts `pt-BR`, `pt_BR`, `pt`, `en-US`, `de_DE.UTF-8`, `zh-Hans` etc. Chinese is always the
+    /// simplified one.
     pub fn parse(value: &str) -> Option<Lang> {
         let v = value.trim().to_ascii_lowercase();
         let v = v.split(['.', '@']).next().unwrap_or("");
@@ -51,21 +61,27 @@ impl Lang {
             "pt" | "por" => Some(Lang::PtBr),
             "en" | "eng" => Some(Lang::En),
             "es" | "spa" => Some(Lang::Es),
+            "de" | "deu" | "ger" => Some(Lang::De),
+            "fr" | "fra" | "fre" => Some(Lang::Fr),
+            "zh" | "zho" | "chi" => Some(Lang::ZhCn),
             _ => None,
         }
     }
 
     fn table(self) -> &'static HashMap<&'static str, &'static str> {
-        static CELLS: [OnceLock<HashMap<&'static str, &'static str>>; 3] = [OnceLock::new(), OnceLock::new(), OnceLock::new()];
+        static CELLS: [OnceLock<HashMap<&'static str, &'static str>>; ALL.len()] = [const { OnceLock::new() }; ALL.len()];
         CELLS[self as usize].get_or_init(|| self.messages().iter().copied().collect())
     }
 
     /// Message table of the language, as written in the code.
     pub fn messages(self) -> &'static [(&'static str, &'static str)] {
         match self {
-            Lang::PtBr => pt_br::MESSAGES,
             Lang::En => en::MESSAGES,
+            Lang::PtBr => pt_br::MESSAGES,
             Lang::Es => es::MESSAGES,
+            Lang::De => de::MESSAGES,
+            Lang::Fr => fr::MESSAGES,
+            Lang::ZhCn => zh_cn::MESSAGES,
         }
     }
 }
@@ -94,11 +110,7 @@ pub fn current() -> Lang {
     if let Some(lang) = TEST_LANG.with(|l| l.get()) {
         return lang;
     }
-    match CURRENT.load(Ordering::Relaxed) {
-        0 => Lang::PtBr,
-        2 => Lang::Es,
-        _ => Lang::En,
-    }
+    ALL.get(CURRENT.load(Ordering::Relaxed) as usize).copied().unwrap_or(Lang::En)
 }
 
 /// Text of the key in the requested language, with no fallback to English.
@@ -164,7 +176,12 @@ pub(crate) use t;
 
 /// Integer with the language's thousands separator.
 pub fn thousands(n: u64) -> String {
-    let sep = if current() == Lang::En { ',' } else { '.' };
+    let sep = match current() {
+        Lang::En | Lang::ZhCn => ',',
+        Lang::PtBr | Lang::Es | Lang::De => '.',
+        // no-break space: the number never splits between two lines
+        Lang::Fr => '\u{a0}',
+    };
     let s = n.to_string();
     let mut out = String::with_capacity(s.len() + s.len() / 3);
     for (i, c) in s.chars().enumerate() {
@@ -179,10 +196,29 @@ pub fn thousands(n: u64) -> String {
 /// Number with one decimal place, with the language's separator.
 pub fn decimal(v: f64) -> String {
     let s = format!("{v:.1}");
-    if current() == Lang::En {
-        s
+    match current() {
+        Lang::En | Lang::ZhCn => s,
+        Lang::PtBr | Lang::Es | Lang::De | Lang::Fr => s.replace('.', ","),
+    }
+}
+
+/// `YYYY-MM-DD` in the language's format. English and Chinese keep the ISO date.
+pub fn date(iso: &str) -> String {
+    let parts: Vec<&str> = iso.split('-').collect();
+    let &[year, month, day] = parts.as_slice() else { return iso.to_string() };
+    match current() {
+        Lang::En | Lang::ZhCn => iso.to_string(),
+        Lang::PtBr | Lang::Es | Lang::Fr => format!("{day}/{month}/{year}"),
+        Lang::De => format!("{day}.{month}.{year}"),
+    }
+}
+
+/// Label in the middle of a sentence: lowercase, except in German, where nouns keep the capital.
+pub fn inline(label: &str) -> String {
+    if current() == Lang::De {
+        label.to_string()
     } else {
-        s.replace('.', ",")
+        label.to_lowercase()
     }
 }
 
@@ -197,8 +233,6 @@ pub struct Sources {
     pub env: Option<String>,
     /// `lang` key of molosk.toml.
     pub toml: Option<String>,
-    /// System language (`LC_ALL`, `LC_MESSAGES`, `LANG`; on Windows, the user's language).
-    pub system: Option<String>,
 }
 
 /// Requested language that Molosk does not know.
@@ -215,9 +249,9 @@ impl Unknown {
     }
 }
 
-/// `--lang`, then `MOLOSK_LANG`, then `lang` in molosk.toml, then the
-/// system language and, last, English. An unknown language requested
-/// explicitly is an error; an untranslated system language falls back to English.
+/// `--lang`, then `MOLOSK_LANG`, then `lang` in molosk.toml and, without any of them, English.
+/// The system language is not looked at: the report and the banners of a project come out the
+/// same on every machine. A requested language that Molosk does not know is an error.
 pub fn resolve(s: &Sources) -> Result<Lang, Unknown> {
     let explicit = [("--lang", &s.flag), ("MOLOSK_LANG", &s.env), ("molosk.toml", &s.toml)];
     for (source, value) in explicit {
@@ -225,48 +259,13 @@ pub fn resolve(s: &Sources) -> Result<Lang, Unknown> {
             return Lang::parse(v).ok_or_else(|| Unknown { value: v.trim().to_string(), source });
         }
     }
-    Ok(s.system.as_deref().and_then(Lang::parse).unwrap_or(Lang::En))
+    Ok(Lang::En)
 }
 
 /// Like `resolve`, but ignores invalid requests (used to pick the language
 /// in which to show the invalid-language error itself).
 pub fn resolve_lenient(s: &Sources) -> Lang {
-    [&s.flag, &s.env, &s.toml, &s.system].into_iter().flatten().find_map(|v| Lang::parse(v)).unwrap_or(Lang::En)
-}
-
-/// System language: the first of `LC_ALL`, `LC_MESSAGES` and `LANG` with a
-/// known language; on Windows, without them, the user's display language.
-pub fn system_locale() -> Option<String> {
-    for key in ["LC_ALL", "LC_MESSAGES", "LANG"] {
-        if let Ok(v) = std::env::var(key) {
-            if Lang::parse(&v).is_some() {
-                return Some(v);
-            }
-        }
-    }
-    windows_user_language().map(|l| l.code().to_string())
-}
-
-#[cfg(windows)]
-fn windows_user_language() -> Option<Lang> {
-    #[link(name = "kernel32")]
-    extern "system" {
-        fn GetUserDefaultUILanguage() -> u16;
-    }
-    // SAFETY: Windows API function with no parameters or side effects; it only returns the user's LANGID.
-    let langid = unsafe { GetUserDefaultUILanguage() };
-    // the low 10 bits are the primary language (LANG_PORTUGUESE, LANG_ENGLISH, LANG_SPANISH)
-    match langid & 0x3ff {
-        0x16 => Some(Lang::PtBr),
-        0x09 => Some(Lang::En),
-        0x0a => Some(Lang::Es),
-        _ => None,
-    }
-}
-
-#[cfg(not(windows))]
-fn windows_user_language() -> Option<Lang> {
-    None
+    [&s.flag, &s.env, &s.toml].into_iter().flatten().find_map(|v| Lang::parse(v)).unwrap_or(Lang::En)
 }
 
 #[cfg(test)]
@@ -274,51 +273,84 @@ mod tests {
     use super::*;
     use std::collections::BTreeSet;
 
-    fn src(flag: Option<&str>, env: Option<&str>, toml: Option<&str>, system: Option<&str>) -> Sources {
+    fn src(flag: Option<&str>, env: Option<&str>, toml: Option<&str>) -> Sources {
         let s = |v: Option<&str>| v.map(str::to_string);
-        Sources { flag: s(flag), env: s(env), toml: s(toml), system: s(system) }
+        Sources { flag: s(flag), env: s(env), toml: s(toml) }
     }
 
     #[test]
     fn parses_language_tags() {
-        for v in ["pt-BR", "pt_BR", "pt", "PT-br", "pt_BR.UTF-8", "pt-PT", " pt "] {
-            assert_eq!(Lang::parse(v), Some(Lang::PtBr), "{v}");
+        let cases: [(Lang, &[&str]); 6] = [
+            (Lang::PtBr, &["pt-BR", "pt_BR", "pt", "PT-br", "pt_BR.UTF-8", "pt-PT", " pt "]),
+            (Lang::En, &["en", "en-US", "en_GB.utf8", "EN", "en_US.UTF-8@euro"]),
+            (Lang::Es, &["es", "es-ES", "es_MX", "es-419", "es_ES.UTF-8"]),
+            (Lang::De, &["de", "de-DE", "de_AT.UTF-8", "DE", "deu"]),
+            (Lang::Fr, &["fr", "fr-FR", "fr_CA.UTF-8", "fra"]),
+            (Lang::ZhCn, &["zh", "zh-CN", "zh_CN.UTF-8", "zh-Hans", "zh-Hans-CN", "zh-TW", "zho"]),
+        ];
+        for (lang, tags) in cases {
+            for v in tags {
+                assert_eq!(Lang::parse(v), Some(lang), "{v}");
+            }
         }
-        for v in ["en", "en-US", "en_GB.utf8", "EN", "en_US.UTF-8@euro"] {
-            assert_eq!(Lang::parse(v), Some(Lang::En), "{v}");
-        }
-        for v in ["es", "es-ES", "es_MX", "es-419", "es_ES.UTF-8"] {
-            assert_eq!(Lang::parse(v), Some(Lang::Es), "{v}");
-        }
-        for v in ["", "C", "POSIX", "C.UTF-8", "fr", "fr-FR", "english", "pt-", "e s", "xx"] {
+        for v in ["", "C", "POSIX", "C.UTF-8", "it", "ja-JP", "english", "deutsch", "pt-", "e s", "xx"] {
             assert_eq!(Lang::parse(v), None, "{v}");
+        }
+        for lang in ALL {
+            assert_eq!(Lang::parse(lang.code()), Some(lang));
+        }
+    }
+
+    #[test]
+    fn enum_order_matches_the_list() {
+        for (i, lang) in ALL.iter().enumerate() {
+            assert_eq!(*lang as usize, i);
         }
     }
 
     #[test]
     fn selection_order() {
-        assert_eq!(resolve(&src(Some("en"), Some("es"), Some("pt"), Some("es_ES"))), Ok(Lang::En));
-        assert_eq!(resolve(&src(None, Some("es"), Some("en"), Some("pt_BR"))), Ok(Lang::Es));
-        assert_eq!(resolve(&src(None, None, Some("en"), Some("es_ES"))), Ok(Lang::En));
-        assert_eq!(resolve(&src(None, None, None, Some("es_ES.UTF-8"))), Ok(Lang::Es));
-        assert_eq!(resolve(&src(None, None, None, None)), Ok(Lang::En));
+        assert_eq!(resolve(&src(Some("en"), Some("es"), Some("pt"))), Ok(Lang::En));
+        assert_eq!(resolve(&src(None, Some("es"), Some("en"))), Ok(Lang::Es));
+        assert_eq!(resolve(&src(None, None, Some("de"))), Ok(Lang::De));
+        assert_eq!(resolve(&src(None, None, None)), Ok(Lang::En));
         // an empty variable is the same as a missing one
-        assert_eq!(resolve(&src(None, Some(""), Some("en"), None)), Ok(Lang::En));
-        // an untranslated system language falls back to English, with no error
-        assert_eq!(resolve(&src(None, None, None, Some("fr_FR.UTF-8"))), Ok(Lang::En));
-        assert_eq!(resolve(&src(None, None, None, Some("C"))), Ok(Lang::En));
-        assert_eq!(resolve(&src(None, None, None, Some("pt_BR.UTF-8"))), Ok(Lang::PtBr));
+        assert_eq!(resolve(&src(None, Some(""), Some("fr"))), Ok(Lang::Fr));
     }
 
     #[test]
-    fn unknown_explicit_language_is_an_error() {
-        assert_eq!(resolve(&src(Some("fr"), Some("en"), None, None)), Err(Unknown { value: "fr".into(), source: "--lang" }));
-        assert_eq!(resolve(&src(None, Some("klingon"), Some("en"), None)), Err(Unknown { value: "klingon".into(), source: "MOLOSK_LANG" }));
-        assert_eq!(resolve(&src(None, None, Some("de"), Some("en"))), Err(Unknown { value: "de".into(), source: "molosk.toml" }));
+    fn unknown_language_is_an_error() {
+        assert_eq!(resolve(&src(Some("it"), Some("en"), None)), Err(Unknown { value: "it".into(), source: "--lang" }));
+        assert_eq!(resolve(&src(None, Some("klingon"), Some("en"))), Err(Unknown { value: "klingon".into(), source: "MOLOSK_LANG" }));
+        assert_eq!(resolve(&src(None, None, Some("ja"))), Err(Unknown { value: "ja".into(), source: "molosk.toml" }));
         // the error is shown in the best valid language left
-        assert_eq!(resolve_lenient(&src(Some("fr"), Some("es"), None, None)), Lang::Es);
-        assert_eq!(resolve_lenient(&src(Some("fr"), None, None, None)), Lang::En);
-        assert_eq!(resolve_lenient(&src(Some("fr"), None, Some("pt-BR"), None)), Lang::PtBr);
+        assert_eq!(resolve_lenient(&src(Some("it"), Some("es"), None)), Lang::Es);
+        assert_eq!(resolve_lenient(&src(Some("it"), None, None)), Lang::En);
+        assert_eq!(resolve_lenient(&src(Some("it"), None, Some("pt-BR"))), Lang::PtBr);
+    }
+
+    #[test]
+    fn numbers_and_dates_in_each_language() {
+        let shown = ALL.map(|lang| {
+            set_for_test(lang);
+            format!("{} {} {}", thousands(1_234_567), decimal(12.34), date("2026-12-27"))
+        });
+        assert_eq!(
+            shown,
+            [
+                "1,234,567 12.3 2026-12-27",
+                "1.234.567 12,3 27/12/2026",
+                "1.234.567 12,3 27/12/2026",
+                "1.234.567 12,3 27.12.2026",
+                "1\u{a0}234\u{a0}567 12,3 27/12/2026",
+                "1,234,567 12.3 2026-12-27",
+            ]
+        );
+        assert_eq!(date("soon"), "soon");
+        set_for_test(Lang::De);
+        assert_eq!(inline("Sicherheit"), "Sicherheit");
+        set_for_test(Lang::Fr);
+        assert_eq!(inline("Sécurité"), "sécurité");
     }
 
     #[test]
@@ -326,7 +358,7 @@ mod tests {
         assert_eq!(interpolate("{a} e {b}; {a}", &[("a", &1), ("b", &"x")]), "1 e x; 1");
         assert_eq!(interpolate("sem parâmetros {x} { y", &[("a", &1)]), "sem parâmetros {x} { y");
         assert_eq!(interpolate("{a}", &[("a", &"{a}")]), "{a}");
-        assert_eq!(fmt_in(Lang::En, "lang.invalid", &[("value", &"fr"), ("source", &"--lang")]), "unknown language: \"fr\" in --lang (use pt-BR, en or es)");
+        assert_eq!(fmt_in(Lang::En, "lang.invalid", &[("value", &"it"), ("source", &"--lang")]), "unknown language: \"it\" in --lang (use en, pt-BR, es, de, fr or zh-CN)");
     }
 
     /// `{name}` parameters of a template.
@@ -347,8 +379,8 @@ mod tests {
 
     #[test]
     fn every_language_has_every_key() {
-        let base: BTreeSet<&str> = Lang::PtBr.messages().iter().map(|(k, _)| *k).collect();
-        assert!(base.len() > 150, "pt-BR catalog too small: {}", base.len());
+        let base: BTreeSet<&str> = Lang::En.messages().iter().map(|(k, _)| *k).collect();
+        assert!(base.len() > 150, "en catalog too small: {}", base.len());
         for lang in ALL {
             let keys: Vec<&str> = lang.messages().iter().map(|(k, _)| *k).collect();
             let unique: BTreeSet<&str> = keys.iter().copied().collect();
@@ -356,21 +388,23 @@ mod tests {
             let missing: Vec<&&str> = base.difference(&unique).collect();
             assert!(missing.is_empty(), "{}: missing keys {missing:?}", lang.code());
             let extra: Vec<&&str> = unique.difference(&base).collect();
-            assert!(extra.is_empty(), "{}: keys that do not exist in pt-BR: {extra:?}", lang.code());
+            assert!(extra.is_empty(), "{}: keys that do not exist in en: {extra:?}", lang.code());
             for (key, text) in lang.messages() {
                 assert!(!text.trim().is_empty(), "{}: {key} is empty", lang.code());
-                assert_eq!(params(text), params(tr_in(Lang::PtBr, key)), "{}: different parameters in {key}", lang.code());
+                assert_eq!(params(text), params(tr_in(Lang::En, key)), "{}: different parameters in {key}", lang.code());
             }
         }
     }
 
+    /// Sentences left in English: a translation may share a word with it ("Total", "info"), but
+    /// not a whole sentence.
     #[test]
-    fn translations_differ_from_portuguese() {
-        // sample of keys whose text must not have been left in Portuguese
-        for key in ["cli.molosk.about", "text.verdict_title", "verdict.none", "html.footer", "sarif.dep.short", "label.error"] {
-            let pt = tr_in(Lang::PtBr, key);
-            assert_ne!(tr_in(Lang::En, key), pt, "en: {key}");
-            assert_ne!(tr_in(Lang::Es, key), pt, "es: {key}");
+    fn sentences_are_translated() {
+        for lang in ALL.into_iter().filter(|l| *l != Lang::En) {
+            for (key, text) in lang.messages() {
+                let words = text.split_whitespace().filter(|w| w.chars().filter(|c| c.is_alphabetic()).count() > 2).count();
+                assert!(words < 4 || tr_in(Lang::En, key) != *text, "{key} was left in English in {}", lang.code());
+            }
         }
         assert_eq!(tr_in(Lang::En, "key.that.does.not.exist"), "");
     }

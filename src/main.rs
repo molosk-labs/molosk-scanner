@@ -1,7 +1,8 @@
 //! Molosk Scanner (community): local analysis of code and dependencies.
 //!
-//! The scanner never uploads source code, snippets or file contents.
-//! What leaves the machine: dependency names and versions, looked up on OSV
+//! The scanner never uploads files. Source code only leaves the machine when asked for with
+//! `--upload --with-code`: a few lines around each finding, with secrets hidden.
+//! What else leaves the machine: dependency names and versions, looked up on OSV
 //! (unless `--offline`; private libraries never), and, only with `--upload`, the
 //! results sent to the dashboard (see `upload.rs` for the exact list).
 
@@ -9,6 +10,7 @@ mod analyze;
 mod banner;
 mod config;
 mod engine;
+mod excerpt;
 mod http;
 mod i18n;
 mod manifest;
@@ -23,6 +25,7 @@ mod scan;
 mod tests;
 mod upload;
 mod util;
+mod wait;
 mod walk;
 
 use std::io::{IsTerminal, Write};
@@ -44,7 +47,8 @@ mod exit {
     pub const USAGE: u8 = 2;
     /// Scan failure (folder not found, read or write error).
     pub const SCAN: u8 = 3;
-    /// Upload to the dashboard or authentication failed (`--upload`, `login`).
+    /// Upload to the dashboard or authentication failed (`--upload`, `login`), or the platform
+    /// did not finish the analysis (it failed, or `--wait-timeout` ran out).
     pub const UPLOAD: u8 = 4;
 }
 
@@ -55,7 +59,7 @@ mod exit {
     about = "Molosk Scanner: the watchdog for your libraries.\nScans code and dependencies on your machine. Never uploads source code.\nWithout --offline, dependency names and versions are looked up on OSV (api.osv.dev)."
 )]
 struct Cli {
-    /// Output language: pt-BR, en or es (or MOLOSK_LANG, molosk.toml, system language)
+    /// Output language: en (default), pt-BR, es, de, fr or zh-CN (or MOLOSK_LANG, molosk.toml)
     #[arg(long, global = true, value_name = "LANGUAGE")]
     lang: Option<String>,
     #[command(subcommand)]
@@ -65,7 +69,7 @@ struct Cli {
 #[derive(Subcommand)]
 enum Cmd {
     /// Scan a folder: code, suspicious behavior and dependencies
-    Scan(ScanArgs),
+    Scan(Box<ScanArgs>),
     /// List the rule catalog
     Rules {
         /// Output format
@@ -175,12 +179,21 @@ struct ScanArgs {
     /// Make no network calls: no vulnerability lookup (which sends dependency names and versions to OSV) and no upload
     #[arg(long, conflicts_with = "upload")]
     offline: bool,
-    /// Send the results to the Molosk dashboard: metrics, project name, repository address, branch, commit and the dependency list with the path of each manifest (never source code)
+    /// Send the results to the Molosk dashboard: metrics, project name, repository address, branch, commit and the dependency list with the path of each manifest (source code only with --with-code)
     #[arg(long)]
     upload: bool,
     /// With --upload: include rule, file and line of each finding (never the snippet)
     #[arg(long, requires = "upload")]
     with_locations: bool,
+    /// With --upload: also send the lines of code around each finding, with secrets hidden, so that the dashboard can show and explain them (never whole files)
+    #[arg(long, requires = "upload")]
+    with_code: bool,
+    /// With --upload: exit as soon as the results are delivered, without waiting for the platform to finish the analysis
+    #[arg(long, requires = "upload", conflicts_with = "wait_timeout")]
+    no_wait: bool,
+    /// With --upload: how long to wait for the platform analysis, such as 90s, 45m or 2h (default: 30m)
+    #[arg(long, value_name = "DURATION", requires = "upload")]
+    wait_timeout: Option<String>,
     /// Address of the Molosk dashboard (or MOLOSK_SERVER, `molosk login`; default https://app.molosk.com). The molosk.toml of the project cannot choose it
     #[arg(long, env = "MOLOSK_SERVER", value_name = "URL")]
     server: Option<String>,
@@ -321,14 +334,14 @@ fn apply_lang(sources: &i18n::Sources) -> Result<(), ExitCode> {
 }
 
 fn main() -> ExitCode {
-    // language: --lang, MOLOSK_LANG, molosk.toml in the current folder, system language, English.
+    // language: --lang, MOLOSK_LANG, molosk.toml in the current folder, English. The system language is not
+    // looked at: the same command writes the same report and the same banners on every machine.
     // For `scan`, the molosk.toml that counts is the one in the scanned folder (see cmd_scan).
     let args: Vec<String> = std::env::args_os().map(|a| a.to_string_lossy().into_owned()).collect();
     let mut sources = i18n::Sources {
         flag: raw_lang_flag(&args),
         env: std::env::var("MOLOSK_LANG").ok().filter(|v| !v.trim().is_empty()),
         toml: None,
-        system: i18n::system_locale(),
     };
     if let Err(code) = apply_lang(&sources) {
         return code;
@@ -354,7 +367,7 @@ fn main() -> ExitCode {
         }
     }
     match cli.command {
-        Cmd::Scan(args) => cmd_scan(args, sources),
+        Cmd::Scan(args) => cmd_scan(*args, sources),
         Cmd::Rules { format } => {
             match format {
                 RulesFormat::Json => println!("{}", serde_json::to_string_pretty(&rules::catalog_json()).unwrap_or_default()),
@@ -600,6 +613,11 @@ fn cmd_scan(args: ScanArgs, mut lang: i18n::Sources) -> ExitCode {
         Err(e) => return fail(exit::USAGE, &e),
     };
 
+    let wait_limit = match args.wait_timeout.as_deref().map(wait::parse_duration).transpose() {
+        Ok(v) => v.unwrap_or(wait::DEFAULT_LIMIT),
+        Err(e) => return fail(exit::USAGE, &e),
+    };
+
     // upload target: resolved before the scan, to fail early
     let mut target: Option<(String, String)> = None;
     if args.upload {
@@ -630,6 +648,7 @@ fn cmd_scan(args: ScanArgs, mut lang: i18n::Sources) -> ExitCode {
     for w in &warnings {
         warn(w);
     }
+    rep.code_shared = args.with_code;
     rep.gate = report::evaluate_gate(&rep, fail_on, fail_on_rating);
 
     let body = match args.format {
@@ -675,9 +694,18 @@ fn cmd_scan(args: ScanArgs, mut lang: i18n::Sources) -> ExitCode {
         }
     }
     if let Some((server, token)) = target {
-        let (payload, dropped) = upload::build_payload(&rep, args.with_locations);
-        if dropped > 0 {
-            warn(&t!("upload.dropped_locations", n = dropped));
+        let detail = match (args.with_code, args.with_locations) {
+            (true, _) => upload::Detail::Code,
+            (_, true) => upload::Detail::Locations,
+            _ => upload::Detail::Totals,
+        };
+        let built = upload::build_payload(&rep, detail);
+        let payload = built.payload;
+        if built.dropped_locations > 0 {
+            warn(&t!("upload.dropped_locations", n = built.dropped_locations));
+        }
+        if built.dropped_excerpts > 0 {
+            warn(&t!("upload.code_dropped", n = built.dropped_excerpts));
         }
         let dropped_deps = upload::dropped_dependencies(&rep, &payload);
         if dropped_deps > 0 {
@@ -686,6 +714,9 @@ fn cmd_scan(args: ScanArgs, mut lang: i18n::Sources) -> ExitCode {
         match upload::send(&server, &token, &payload) {
             Ok(r) => {
                 eprintln!("molosk: {}", t!("upload.sent", id = if r.id.is_empty() { t!("upload.registered") } else { r.id.as_str() }));
+                if built.excerpts > 0 {
+                    eprintln!("molosk: {}", t!("upload.code_sent", n = built.excerpts));
+                }
                 if let Some(u) = r.url {
                     eprintln!("molosk: {}", t!("upload.see", url = u));
                 }
@@ -696,6 +727,17 @@ fn cmd_scan(args: ScanArgs, mut lang: i18n::Sources) -> ExitCode {
                 if args.path.is_dir() && (r.public_url.is_some() || std::fs::symlink_metadata(args.path.join(readme::PUBLIC_LINK_FILE)).is_ok()) {
                     if let Err(e) = readme::remember_public_link(&args.path, r.public_url.as_deref()) {
                         warn(&e);
+                    }
+                }
+                // the scan is only complete when the platform has assessed the libraries: that is the default
+                if !args.no_wait {
+                    match wait::for_analysis(&server, &token, &r.id, wait_limit) {
+                        Ok(wait::Outcome::Done(summary)) => eprintln!("molosk: {summary}"),
+                        Ok(wait::Outcome::Unsupported) => warn(t!("wait.unsupported")),
+                        Err(e) => {
+                            eprintln!("molosk: {}: {e}", t!("label.error"));
+                            code = exit::UPLOAD;
+                        }
                     }
                 }
             }

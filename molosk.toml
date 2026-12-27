@@ -1,8 +1,8 @@
 # Molosk Scanner configuration for the scanner's own repository.
 project = "molosk-scanner"
 
-# Output language: "en", "pt-BR" or "es". Without this key the system language is used,
-# falling back to English. The --lang option and the MOLOSK_LANG variable take precedence.
+# Output language: "en" (default), "pt-BR", "es", "de", "fr" or "zh-CN".
+# The --lang option and the MOLOSK_LANG variable take precedence.
 # lang = "en"
 
 exclude = [

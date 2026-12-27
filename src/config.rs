@@ -14,7 +14,7 @@ pub const PROJECT_FILE: &str = "molosk.toml";
 pub struct ProjectConfig {
     pub server: Option<String>,
     pub project: Option<String>,
-    /// Output language: pt-BR, en or es.
+    /// Output language: en, pt-BR, es, de, fr or zh-CN.
     pub lang: Option<String>,
     pub exclude: Vec<String>,
     pub private: Vec<String>,

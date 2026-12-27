@@ -308,7 +308,7 @@ impl Pal {
 
 // ---------- drawing pieces ----------
 
-const FONT: &str = "'Segoe UI','Helvetica Neue',Helvetica,Arial,sans-serif";
+const FONT: &str = "'Segoe UI','Helvetica Neue',Helvetica,Arial,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC','Noto Sans SC',sans-serif";
 
 /// Approximate width of a text, in pixels. There is no way to measure the font of
 /// whoever views the image: the estimate is generous, so the text fits in any of them.
@@ -321,6 +321,8 @@ fn text_width(s: &str, size: f64, bold: bool) -> f64 {
             'm' | 'w' | 'M' | 'W' | '%' | '@' => 0.9,
             '0'..='9' => 0.58,
             c if c.is_uppercase() => 0.7,
+            // Chinese characters are as wide as the font size
+            c if crate::util::char_width(c) == 2 => 1.0,
             _ => 0.56,
         })
         .sum();
@@ -563,17 +565,8 @@ fn stamp(d: &Data) -> String {
     if d.date.is_empty() {
         version
     } else {
-        format!("{} · {}", format_date(&d.date), version)
+        format!("{} · {}", i18n::date(&d.date), version)
     }
-}
-
-/// `YYYY-MM-DD` in the language's format: `DD/MM/YYYY` in pt-BR and es.
-fn format_date(iso: &str) -> String {
-    let parts: Vec<&str> = iso.split('-').collect();
-    if parts.len() != 3 || i18n::current() == i18n::Lang::En {
-        return iso.to_string();
-    }
-    format!("{}/{}/{}", parts[2], parts[1], parts[0])
 }
 
 fn count_text(key_one: &str, key_other: &str, n: u64) -> String {
@@ -717,7 +710,11 @@ fn code_card(p: &Pal, d: &Data) -> String {
     }
     let total = i18n::thousands(d.findings());
     s.text(24.0, 110.0, 40.0, 800, p.text, "start", &total);
-    s.text(24.0 + text_width(&total, 40.0, true) + 12.0, 108.0, 13.0, 400, p.text2, "start", if d.findings() == 1 { t!("banner.code.finding") } else { t!("banner.code.findings") });
+    // the full text, or only the word "findings" when a long number leaves no room before the ratings
+    let label_x = 24.0 + text_width(&total, 40.0, true) + 12.0;
+    let label = if d.findings() == 1 { t!("banner.code.finding") } else { t!("banner.code.findings") };
+    let label = if label_x + text_width(label, 13.0, false) > 226.0 { i18n::inline(t!("banner.md.findings")) } else { label.to_string() };
+    s.text(label_x, 108.0, 13.0, 400, p.text2, "start", &label);
     // the four ratings, on the right
     for (i, id) in RATING_IDS.iter().enumerate() {
         let x = 228.0 + i as f64 * 47.0;

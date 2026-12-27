@@ -8,6 +8,7 @@ use std::sync::Mutex;
 use serde::Serialize;
 
 use crate::analyze::{self, effective_sev, Extra, FileResult, RawFinding};
+use crate::excerpt::Excerpt;
 use crate::i18n::t;
 use crate::rules::{self, grade, maintainability_grade, sev_rank, type_rank};
 
@@ -29,6 +30,9 @@ pub struct Finding {
     pub line: u32,
     /// Snippet of the line. Only exists in the local reports; never uploaded.
     pub snippet: String,
+    /// The line and a few around it, with secrets hidden: for the HTML report and `--with-code`.
+    #[serde(skip)]
+    pub code: Option<Excerpt>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub detail: Option<String>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -271,6 +275,7 @@ pub fn analyze(inp: Inputs) -> CodeReport {
                     rule: rules::by_id("C014").index,
                     line: 1,
                     snippet: t!("detail.dup", n = dup),
+                    code: None,
                     extra: Extra { install: install.contains(&r.file), test: r.is_test, ..Default::default() },
                 },
             ));
@@ -289,6 +294,7 @@ pub fn analyze(inp: Inputs) -> CodeReport {
                 rule: rules::by_id("S068").index,
                 line: 1,
                 snippet: format!("{} KB", b.size / 1024),
+                code: None,
                 extra: Extra { test: analyze::is_test_path(&b.file), ..Default::default() },
             },
         ));
@@ -309,6 +315,7 @@ pub fn analyze(inp: Inputs) -> CodeReport {
                 rule: rules::by_id("S060").index,
                 line: 1,
                 snippet: t!("detail.build_rs").into(),
+                code: None,
                 extra: Extra::default(),
             },
         ));
@@ -328,6 +335,7 @@ pub fn analyze(inp: Inputs) -> CodeReport {
                 file,
                 line: f.line,
                 snippet: f.snippet,
+                code: f.code,
                 detail: f.extra.detail,
                 install: f.extra.install,
                 test: f.extra.test,
@@ -397,7 +405,7 @@ pub fn analyze(inp: Inputs) -> CodeReport {
     let suspicious: Vec<&Finding> = findings.iter().filter(|f| f.kind == "suspeita" && f.severity != "info").collect();
     let verdict = match suspicious.first() {
         None => t!("verdict.none").to_string(),
-        Some(first) => t!("verdict.some", n = suspicious.len(), title = first.title.to_lowercase()),
+        Some(first) => t!("verdict.some", n = suspicious.len(), title = crate::i18n::inline(first.title)),
     };
 
     let round1 = |v: f64| (v * 10.0).round() / 10.0;

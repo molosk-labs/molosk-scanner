@@ -1,14 +1,14 @@
 using System;
 
-namespace Exemplo
+namespace Sample
 {
-    public class Servico
+    public class Service
     {
-        public int Dobro(int valor)
+        public int Double(int value)
         {
             try
             {
-                return valor * 2;
+                return value * 2;
             }
             catch (Exception) {
                 return 0;

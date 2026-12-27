@@ -175,6 +175,25 @@ pub fn git_info(root: &Path) -> GitInfo {
     info
 }
 
+/// Columns taken by a character on a terminal: the East Asian wide ones take two.
+pub fn char_width(c: char) -> usize {
+    match c as u32 {
+        0x1100..=0x115f | 0x2e80..=0x303e | 0x3041..=0xa4cf | 0xac00..=0xd7a3 | 0xf900..=0xfaff | 0xfe30..=0xfe6f | 0xff00..=0xff60 | 0xffe0..=0xffe6 | 0x20000..=0x3fffd => 2,
+        _ => 1,
+    }
+}
+
+/// Columns taken by a text on a terminal.
+pub fn display_width(s: &str) -> usize {
+    s.chars().map(char_width).sum()
+}
+
+/// Fills the text with spaces up to `width` columns. `{:<10}` counts characters and would
+/// misalign the columns in Chinese.
+pub fn pad(s: &str, width: usize) -> String {
+    format!("{s}{}", " ".repeat(width.saturating_sub(display_width(s))))
+}
+
 pub fn html_escape(s: &str) -> String {
     let mut out = String::with_capacity(s.len() + 8);
     for c in s.chars() {
@@ -243,6 +262,15 @@ pub fn cmp_versions(a: &str, b: &str) -> std::cmp::Ordering {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn width_on_the_terminal() {
+        assert_eq!(display_width("Größe"), 5);
+        assert_eq!(display_width("安全 A"), 6);
+        assert_eq!(pad("ab", 4), "ab  ");
+        assert_eq!(pad("严重", 6), "严重  ");
+        assert_eq!(pad("longer", 3), "longer");
+    }
     use std::cmp::Ordering::*;
 
     #[test]
