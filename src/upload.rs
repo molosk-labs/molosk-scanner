@@ -172,6 +172,8 @@ fn body_len(p: &Payload) -> usize {
 pub struct Ingested {
     pub id: String,
     pub url: Option<String>,
+    /// Address of the project's public report. Only present when the owner published it in the dashboard.
+    pub public_url: Option<String>,
 }
 
 /// `POST /api/v1/ingest` with the personal scanner token.
@@ -190,7 +192,9 @@ pub fn send(server: &str, token: &str, payload: &Payload) -> Result<Ingested, St
             format!("{server}{}{u}", if u.starts_with('/') { "" } else { "/" })
         }
     });
-    Ok(Ingested { id, url })
+    // an absolute http(s) address or nothing: it ends up as a link in the README
+    let public_url = resp.get("publicUrl").and_then(Value::as_str).filter(|u| crate::readme::is_link(u)).map(str::to_string);
+    Ok(Ingested { id, url, public_url })
 }
 
 #[derive(Debug)]

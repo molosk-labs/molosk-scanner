@@ -127,7 +127,7 @@ enum Cmd {
         /// Models to show, comma-separated (default: the ones in the folder)
         #[arg(long, value_name = "MODELS")]
         model: Vec<String>,
-        /// Address opened when a banner is clicked
+        /// Address opened when a banner is clicked (default: the project's public report, when published)
         #[arg(long, value_name = "URL")]
         link: Option<String>,
         /// Does not write: exits with code 1 if the README needs to change
@@ -431,6 +431,9 @@ fn cmd_readme(path: &std::path::Path, file: &std::path::Path, dir: &std::path::P
     if let Some(Err(e)) = link.map(readme::check_link) {
         return fail(exit::USAGE, &e);
     }
+    // without --link, the banners lead to the project's public report, when the last upload said there is one
+    let remembered = if link.is_none() { readme::public_link(path) } else { None };
+    let link = link.or(remembered.as_deref());
     let wanted = match model.is_empty() {
         true => None,
         false => match banner::parse_models(model) {
@@ -651,6 +654,15 @@ fn cmd_scan(args: ScanArgs, mut lang: i18n::Sources) -> ExitCode {
                 eprintln!("molosk: {}", t!("upload.sent", id = if r.id.is_empty() { t!("upload.registered") } else { r.id.as_str() }));
                 if let Some(u) = r.url {
                     eprintln!("molosk: {}", t!("upload.see", url = u));
+                }
+                // the public report exists only when the owner published it: its address becomes the default link of `molosk readme`
+                if let Some(u) = &r.public_url {
+                    eprintln!("molosk: {}", t!("upload.public", url = u));
+                }
+                if args.path.is_dir() && (r.public_url.is_some() || args.path.join(readme::PUBLIC_LINK_FILE).exists()) {
+                    if let Err(e) = readme::remember_public_link(&args.path, r.public_url.as_deref()) {
+                        warn(&t!("err.write", path = args.path.join(readme::PUBLIC_LINK_FILE).display(), err = e));
+                    }
                 }
             }
             Err(e) => {
