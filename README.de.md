@@ -2,7 +2,7 @@
   <img src="docs/assets/logo.svg" alt="Logo von Molosk Scanner" width="112" />
   <h1>Molosk Scanner</h1>
   <p><strong>Der Wachhund für Ihre Bibliotheken</strong></p>
-  <p>Finden Sie verdächtigen Code, vergessene Geheimnisse, Bugs und anfällige Abhängigkeiten direkt von der Kommandozeile aus.<br/>Ihr Quellcode verlässt nie Ihren Rechner.</p>
+  <p>Finden Sie verdächtigen Code, vergessene Geheimnisse, Bugs und anfällige Abhängigkeiten direkt von der Kommandozeile aus.<br/>Die Analyse läuft auf Ihrem Rechner, und kein Code verlässt ihn, solange Sie es nicht verlangen.</p>
 
   <p>
     <a href="https://github.com/molosk-labs/molosk-scanner/actions/workflows/release.yml"><img alt="Build und Release" src="https://github.com/molosk-labs/molosk-scanner/actions/workflows/release.yml/badge.svg?branch=main"></a>
@@ -38,7 +38,7 @@ Er funktioniert eigenständig und ohne Konto. Verbunden mit [molosk.com](https:/
 - **Codequalität**: Schwachstellen, Security-Hotspots, Bugs und Code Smells. Insgesamt 84 Regeln, zusammengefasst in vier Bewertungen von A bis E.
 - **Abhängigkeiten aus 8 Ökosystemen**: npm, PyPI, crates.io, NuGet, Packagist, Go, Maven und RubyGems, mit bekannten Schwachstellen aus [OSV](https://osv.dev) und der Version, die die jeweilige Schwachstelle behebt.
 - **Für Pipelines gemacht**: Quality Gates, stabile Exit-Codes, JSON, SARIF 2.1.0, eine Laufübersicht und SVG-Banner für die README.
-- **Datenschutz von Grund auf**: Kein Modus lädt Quellcode hoch, private Bibliotheken werden nie extern abgefragt, und mit `--offline` gibt es keinerlei Netzwerkzugriffe.
+- **Datenschutz von Grund auf**: Ihre Dateien werden nie hochgeladen, die Zeilen eines Befunds nur mit `--with-code`, private Bibliotheken werden nie extern abgefragt, und mit `--offline` gibt es keinerlei Netzwerkzugriffe.
 - **Sechs Sprachen**: standardmäßig Englisch, außerdem brasilianisches Portugiesisch, Spanisch, Deutsch, Französisch und vereinfachtes Chinesisch.
 
 ## Schnellstart
@@ -89,7 +89,7 @@ flowchart LR
         E --> F[Bericht · Banner<br/>· Exit-Code]
     end
     D -. Ökosystem, Name, Version .-> O[(OSV)]
-    E -. nur mit --upload:<br/>Metriken, niemals Code .-> P
+    E -. nur mit --upload:<br/>Metriken, standardmäßig ohne Code .-> P
     subgraph molosk["molosk.com"]
         P[Reputationsanalyse] --> Q[Dashboard · Verlauf<br/>· öffentlicher Bericht]
     end
@@ -218,10 +218,11 @@ Die Banner werden dort gezeichnet, wo der Scan läuft, und enthalten nur Summen.
 | Nirgendwohin | Mit `--offline` | Nichts. |
 | [OSV](https://osv.dev) | Standard | Ökosystem, Name und Version jeder öffentlichen Abhängigkeit. Niemals Ihre privaten Bibliotheken. |
 | [molosk.com](https://molosk.com/#privacy) | Nur mit `--upload` | Projektname, Repository-Adresse, Branch und Commit, Bewertungen, Metriken, Anzahlen und die Abhängigkeitsliste. |
-| Irgendjemand | Niemals | Quellcode, Codeausschnitte, Dateiinhalte und lokale Pfade. |
+| Irgendjemand | Niemals | Ganze Dateien und der lokale Pfad des Projekts. |
 
 - Ihre privaten Bibliotheken erscheinen nur in Ihrem eigenen Dashboard und gelangen nie in den öffentlichen Katalog.
 - `--with-locations` ergänzt den Upload um Regel, Datei und Zeile jedes Befunds. Standardmäßig ist die Option deaktiviert.
+- `--with-code` ergänzt zusätzlich die wenigen Codezeilen rund um jeden Befund, damit das Dashboard sie zeigen und erklären kann. Standardmäßig ist die Option deaktiviert. Werte, die wie Geheimnisse aussehen, werden vor dem Senden verborgen, aber kein Filter erkennt jedes Geheimnis. Nur Sie sehen diese Zeilen: weder der öffentliche Bericht noch andere Benutzer noch die Ansichten der Administratoren zeigen sie.
 - Das Token geht nur an die von Ihnen gewählte Adresse, nur über `https://`, und ein gescanntes Projekt kann es nicht umleiten.
 
 Die vollständige Liste samt den Schutzmaßnahmen gegen bösartige Repositorys finden Sie im [Sicherheitsmodell](docs/security.md). Beachten Sie auch die [Datenschutzerklärung](https://molosk.com/privacy) und die [Nutzungsbedingungen](https://molosk.com/terms) der Plattform.

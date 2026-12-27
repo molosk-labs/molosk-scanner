@@ -32,8 +32,9 @@ molosk scan --fail-on critical   # for CI: exit code 1 on a critical finding or 
 | `--fail-on SEVERITY` | Fail when there is a finding with this severity or worse: `blocker`, `critical`, `major`, `minor`. |
 | `--fail-on-rating RATING` | Fail when any of the four ratings is this or worse: `A` to `E`. For example, `D` fails on D or E. |
 | `--offline` | Make no network calls: no vulnerability lookup (which sends dependency names and versions to OSV) and no upload. Cannot be combined with `--upload`. |
-| `--upload` | Send the results to the Molosk dashboard: metrics, project name, repository address, branch, commit, and the dependency list with the path of each manifest. Never the code. |
-| `--with-locations` | With `--upload`: include rule, file, and line of each finding. Never the snippet. |
+| `--upload` | Send the results to the Molosk dashboard: metrics, project name, repository address, branch, commit, and the dependency list with the path of each manifest. No code. |
+| `--with-locations` | With `--upload`: include rule, file, and line of each finding. No code. |
+| `--with-code` | With `--upload`: also include the few lines of code around each finding, so that the dashboard can show and explain them. Values that look like secrets are hidden first. See [Lines of code in the upload](security.md#lines-of-code-in-the-upload). |
 | `--no-wait` | With `--upload`: end right after the upload, without waiting for the platform analysis. See [Waiting for the platform](#waiting-for-the-platform). |
 | `--wait-timeout DURATION` | With `--upload`: how long to wait for the platform analysis, from `1s` to `24h`: `90s`, `45m`, `2h`. A plain number is minutes. Default: `30m`. |
 | `--server URL` | Dashboard address. Also: `MOLOSK_SERVER`, `molosk login`; default `https://app.molosk.com`. The project's `molosk.toml` cannot choose it (see [Dashboard access](configuration.md#dashboard-access)). |

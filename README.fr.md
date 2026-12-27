@@ -2,7 +2,7 @@
   <img src="docs/assets/logo.svg" alt="Logo de Molosk Scanner" width="112" />
   <h1>Molosk Scanner</h1>
   <p><strong>Le chien de garde de vos bibliothèques</strong></p>
-  <p>Détectez le code suspect, les secrets oubliés, les bugs et les dépendances vulnérables depuis la ligne de commande.<br/>Votre code source ne quitte jamais la machine.</p>
+  <p>Détectez le code suspect, les secrets oubliés, les bugs et les dépendances vulnérables depuis la ligne de commande.<br/>L'analyse s'exécute sur votre machine, et aucun code n'en sort sans votre demande.</p>
 
   <p>
     <a href="https://github.com/molosk-labs/molosk-scanner/actions/workflows/release.yml"><img alt="Build et publication" src="https://github.com/molosk-labs/molosk-scanner/actions/workflows/release.yml/badge.svg?branch=main"></a>
@@ -38,7 +38,7 @@ Il fonctionne seul, sans compte. Connecté à [molosk.com](https://molosk.com), 
 - **Qualité du code** : vulnérabilités, points sensibles de sécurité, bugs et défauts de conception. 84 règles au total, résumées en quatre notes de A à E.
 - **Dépendances de 8 écosystèmes** : npm, PyPI, crates.io, NuGet, Packagist, Go, Maven et RubyGems, avec les vulnérabilités connues issues d'[OSV](https://osv.dev) et la version qui corrige chacune d'elles.
 - **Conçu pour les pipelines** : seuils de qualité, codes de sortie stables, JSON, SARIF 2.1.0, un résumé d'exécution et des bannières SVG pour le README.
-- **Confidentiel par conception** : aucun mode n'envoie le code source, les bibliothèques privées ne sont jamais recherchées à l'extérieur, et `--offline` n'effectue aucun appel réseau.
+- **Confidentiel par conception** : vos fichiers ne sont jamais envoyés, les lignes d'un problème ne partent qu'avec `--with-code`, les bibliothèques privées ne sont jamais recherchées à l'extérieur, et `--offline` n'effectue aucun appel réseau.
 - **Six langues** : l'anglais par défaut, ainsi que le portugais du Brésil, l'espagnol, l'allemand, le français et le chinois simplifié.
 
 ## Démarrage rapide
@@ -89,7 +89,7 @@ flowchart LR
         E --> F[Rapport · bannières<br/>· code de sortie]
     end
     D -. écosystème, nom, version .-> O[(OSV)]
-    E -. uniquement avec --upload :<br/>métriques, jamais de code .-> P
+    E -. uniquement avec --upload :<br/>métriques, sans code par défaut .-> P
     subgraph molosk["molosk.com"]
         P[Analyse de réputation] --> Q[Tableau de bord · historique<br/>· rapport public]
     end
@@ -218,10 +218,11 @@ Elles sont dessinées là où s'exécute l'analyse et ne contiennent que des tot
 | Nulle part | Avec `--offline` | Rien. |
 | [OSV](https://osv.dev) | Par défaut | Écosystème, nom et version de chaque dépendance publique. Jamais vos bibliothèques privées. |
 | [molosk.com](https://molosk.com/#privacy) | Uniquement avec `--upload` | Nom du projet, adresse du dépôt, branche et commit, notes, métriques, décomptes et liste des dépendances. |
-| Qui que ce soit | Jamais | Code source, extraits de code, contenu des fichiers et chemins locaux. |
+| Qui que ce soit | Jamais | Fichiers entiers et chemin local du projet. |
 
 - Vos bibliothèques privées n'apparaissent que dans votre propre tableau de bord et n'entrent jamais dans le catalogue public.
 - `--with-locations` ajoute à l'envoi la règle, le fichier et la ligne de chaque problème. L'option est désactivée par défaut.
+- `--with-code` ajoute aussi les quelques lignes de code autour de chaque problème, pour que le tableau de bord puisse les montrer et les expliquer. L'option est désactivée par défaut. Les valeurs qui ressemblent à des secrets sont masquées avant l'envoi, mais aucun filtre ne reconnaît tous les secrets. Vous seul voyez ces lignes : elles n'apparaissent ni dans le rapport public, ni pour les autres utilisateurs, ni dans les écrans des administrateurs.
 - Le jeton n'est transmis qu'à l'adresse que vous avez choisie, uniquement via `https://`, et un projet analysé ne peut pas le rediriger.
 
 La liste complète, avec les protections contre les dépôts hostiles, figure dans le [modèle de sécurité](docs/security.md). Consultez également la [politique de confidentialité](https://molosk.com/privacy) et les [conditions d'utilisation](https://molosk.com/terms) de la plateforme.

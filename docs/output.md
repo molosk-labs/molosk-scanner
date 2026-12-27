@@ -34,7 +34,7 @@ Schema `molosk.report/1`. It is stable: new fields may appear, existing ones do 
 
 `snippet` exists only in local reports. For the secret rules (V001 and V002) the value is replaced with `…[hidden]` (`…[oculto]` in pt-BR) even in the local report.
 
-Free-text fields follow the output language: `findings[].title`, `findings[].group`, `findings[].detail`, `findings[].snippet` for whole-file rules, `capabilities`, `verdict`, `note`, `manifests[].error`, `vulnerabilities.reason`, `gate.reasons`, and the notices inside `dependencies[].declared`. Everything else is the same in every language: to integrate with another tool, use those fields, not the text. The same holds for `molosk rules --format json`: `id`, `type`, `sev`, `langs`, and `scope` are fixed; `label`, `plural`, `about`, `group`, `title`, and `why` follow the language.
+Free-text fields follow the output language: `findings[].title`, `findings[].group`, `findings[].detail`, `findings[].snippet` for whole-file rules, `capabilities`, `verdict`, `note`, `manifests[].error`, `vulnerabilities.reason`, `gate.reasons`, and the notices inside `dependencies[].declared`. Everything else is the same in every language: to integrate with another tool, use those fields, not the text. The same holds for `molosk rules --format json`: `id`, `type`, `sev`, `langs`, and `scope` are fixed; `label`, `plural`, `about`, `group`, `title`, `why`, and `fix` follow the language.
 
 ## `sarif`
 
@@ -42,4 +42,4 @@ SARIF 2.1.0, for GitHub code scanning and other tools. Each finding becomes a re
 
 ## `html`
 
-A single file with no external resources, with the same content as the text report and a filter by finding type.
+A single file with no external resources, with the same content as the text report and a filter by finding type. Each problem has its own card, the most serious first: why it matters, how to fix it, and every place where it is, with the line highlighted among the ones around it. Values that look like secrets are hidden here too.

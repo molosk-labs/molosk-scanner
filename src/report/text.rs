@@ -255,7 +255,7 @@ pub fn render(r: &Report, st: &Style) -> String {
         }
     }
     let _ = writeln!(o, "{}", st.dim(&rule));
-    let _ = writeln!(o, "{}", st.dim(t!("text.footer")));
+    let _ = writeln!(o, "{}", st.dim(if r.code_shared { t!("text.footer_shared") } else { t!("text.footer") }));
     o
 }
 
@@ -270,6 +270,7 @@ pub fn render_rules(st: &Style) -> String {
         for r in list {
             let _ = writeln!(o, "  {} {} {} {}", st.bold(r.id), st.sev(r.sev), rules::title(r), st.dim(&format!("[{}]", rules::group_label(r.group))));
             let _ = writeln!(o, "       {}", st.dim(rules::why(r)));
+            let _ = writeln!(o, "       → {}", rules::fix(r));
         }
     }
     let _ = writeln!(o, "\n{}", st.bold(t!("rules.severities")));

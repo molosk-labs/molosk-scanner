@@ -2,7 +2,7 @@
   <img src="docs/assets/logo.svg" alt="Logotipo do Molosk Scanner" width="112" />
   <h1>Molosk Scanner</h1>
   <p><strong>O cão de guarda das suas bibliotecas</strong></p>
-  <p>Encontre código suspeito, segredos esquecidos, bugs e dependências vulneráveis direto da linha de comando.<br/>Seu código-fonte nunca sai da máquina.</p>
+  <p>Encontre código suspeito, segredos esquecidos, bugs e dependências vulneráveis direto da linha de comando.<br/>A análise roda na sua máquina, e nenhum código sai dela sem você pedir.</p>
 
   <p>
     <a href="https://github.com/molosk-labs/molosk-scanner/actions/workflows/release.yml"><img alt="Build e release" src="https://github.com/molosk-labs/molosk-scanner/actions/workflows/release.yml/badge.svg?branch=main"></a>
@@ -38,7 +38,7 @@ Ele funciona sozinho, sem conta. Conectado ao [molosk.com](https://molosk.com), 
 - **Qualidade de código**: vulnerabilidades, pontos sensíveis de segurança, bugs e code smells. São 84 regras no total, resumidas em quatro notas de A a E.
 - **Dependências de 8 ecossistemas**: npm, PyPI, crates.io, NuGet, Packagist, Go, Maven e RubyGems, com as vulnerabilidades conhecidas do [OSV](https://osv.dev) e a versão que corrige cada uma.
 - **Feito para pipelines**: portões de qualidade, códigos de saída estáveis, JSON, SARIF 2.1.0, resumo da execução e banners SVG para o README.
-- **Privado desde a concepção**: nenhum modo envia código-fonte, bibliotecas privadas nunca são consultadas fora, e com `--offline` não há nenhuma chamada de rede.
+- **Privado desde a concepção**: seus arquivos nunca são enviados, as linhas de um achado só vão com `--with-code`, bibliotecas privadas nunca são consultadas fora, e com `--offline` não há nenhuma chamada de rede.
 - **Seis idiomas**: inglês por padrão, além de português do Brasil, espanhol, alemão, francês e chinês simplificado.
 
 ## Início rápido
@@ -89,7 +89,7 @@ flowchart LR
         E --> F[Relatório · banners<br/>· código de saída]
     end
     D -. ecossistema, nome, versão .-> O[(OSV)]
-    E -. somente com --upload:<br/>métricas, nunca código .-> P
+    E -. somente com --upload:<br/>métricas, sem código por padrão .-> P
     subgraph molosk["molosk.com"]
         P[Análise de reputação] --> Q[Painel · histórico<br/>· relatório público]
     end
@@ -218,10 +218,11 @@ Eles são desenhados onde a análise roda e contêm apenas totais. Os sete model
 | Nenhum | Com `--offline` | Nada. |
 | [OSV](https://osv.dev) | Por padrão | Ecossistema, nome e versão de cada dependência pública. Nunca as suas bibliotecas privadas. |
 | [molosk.com](https://molosk.com/#privacy) | Somente com `--upload` | Nome do projeto, endereço do repositório, branch e commit, notas, métricas, contagens e a lista de dependências. |
-| Qualquer um | Nunca | Código-fonte, trechos, conteúdo de arquivos e caminhos locais. |
+| Qualquer um | Nunca | Arquivos inteiros e o caminho local do projeto. |
 
 - Suas bibliotecas privadas aparecem somente no seu painel e nunca entram no catálogo público.
 - `--with-locations` acrescenta ao envio a regra, o arquivo e a linha de cada achado. Vem desativado por padrão.
+- `--with-code` acrescenta também as poucas linhas de código em volta de cada achado, para o painel mostrar e explicar. Vem desativado por padrão. Valores com cara de segredo são escondidos antes do envio, mas nenhum filtro reconhece todos os segredos. Só você vê essas linhas: elas não aparecem no relatório público, para outros usuários nem nas telas dos administradores.
 - O token vai apenas para o endereço que você escolheu, somente por `https://`, e um projeto analisado não consegue redirecioná-lo.
 
 A lista completa, com as proteções contra repositórios hostis, está em [Security model](docs/security.md). Veja também a [política de privacidade](https://molosk.com/privacy) e os [termos de uso](https://molosk.com/terms) da plataforma.

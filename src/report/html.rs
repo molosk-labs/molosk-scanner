@@ -2,6 +2,8 @@
 
 use std::fmt::Write;
 
+use crate::engine::Finding;
+use crate::excerpt::MASK;
 use crate::i18n::{self, decimal as dec, t, thousands as fmt_n};
 use crate::manifest::eco_label;
 use crate::osv;
@@ -33,13 +35,92 @@ code,.mono{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:
 .ok{color:var(--a)}.warn{color:var(--c)}.bad{color:var(--e)}a{color:var(--link)}
 .verdict{border-left:4px solid var(--link)}.fail{border-left-color:var(--e)}footer{margin-top:28px;color:var(--dim);font-size:12px}
 .scroll{overflow-x:auto}
+.find{padding:0;margin-top:12px;overflow:hidden;border-left:4px solid var(--line)}.find.f-blocker{border-left-color:var(--e)}.find.f-critical{border-left-color:var(--d)}.find.f-major{border-left-color:var(--c)}.find.f-minor{border-left-color:#3b82c4}
+.find header{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;padding:14px 16px 0}.find h3{font-size:15px;margin:0}
+.explain{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px;padding:12px 16px}.explain>div{background:var(--bg);border-radius:8px;padding:10px 12px}
+.explain b{display:block;font-size:12px;color:var(--dim);margin-bottom:2px}.explain .fix{box-shadow:inset 3px 0 var(--a)}.explain .fix b{color:var(--a)}
+.occ{padding:0 16px 14px}.occ>.mono{word-break:break-all}.find details{padding:0 0 4px}.find summary{cursor:pointer;color:var(--link);padding:0 16px 12px}
+.code{margin:6px 0 0;padding:6px 0;background:var(--bg);border:1px solid var(--line);border-radius:8px;overflow-x:auto;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:12px;line-height:1.6}
+.code div{display:flex;min-width:max-content;padding-right:12px}.code div::before{content:attr(data-n);flex:none;width:52px;padding-right:12px;text-align:right;color:var(--dim);user-select:none}
+.code span{white-space:pre}.code .hit{background:color-mix(in srgb,var(--c) 18%,transparent);box-shadow:inset 3px 0 var(--c)}.code .hit::before{color:var(--text);font-weight:700}
 "#;
 
 const JS: &str = r#"
 document.querySelectorAll('.filters button').forEach(function(b){b.addEventListener('click',function(){
 var t=b.getAttribute('data-t');document.querySelectorAll('.filters button').forEach(function(x){x.classList.toggle('on',x===b)});
-document.querySelectorAll('#findings tbody tr').forEach(function(r){r.style.display=(t==='all'||r.getAttribute('data-t')===t)?'':'none'})})});
+document.querySelectorAll('#findings>.find').forEach(function(r){r.style.display=(t==='all'||r.getAttribute('data-t')===t)?'':'none'})})});
 "#;
+
+/// Places shown right away in each card; the others open with a click.
+const PLACES: usize = 3;
+
+/// One rule: what it is, why it matters, how to fix it and every place where it was found.
+fn finding_card(o: &mut String, list: &[&Finding]) {
+    let f = list[0];
+    let def = rules::RULES.iter().find(|d| d.id == f.rule);
+    let _ = write!(
+        o,
+        "<article class=\"card find f-{sev}\" data-t=\"{kind}\"><header><span class=\"sev s-{sev}\">{}</span><h3>{}</h3><span class=\"small\"><span class=\"mono\">{}</span> · {} · {} · {}×</span></header>",
+        e(sev_label(f.severity)),
+        e(f.title),
+        f.rule,
+        e(rules::type_label(f.kind)),
+        e(f.group),
+        fmt_n(list.len() as u64),
+        sev = f.severity,
+        kind = f.kind,
+    );
+    if let Some(d) = def {
+        let _ = write!(
+            o,
+            "<div class=\"explain\"><div><b>{}</b>{}</div><div class=\"fix\"><b>{}</b>{}</div></div>",
+            e(t!("html.why")),
+            e(rules::why(d)),
+            e(t!("html.fix")),
+            e(rules::fix(d))
+        );
+    }
+    for f in list.iter().take(PLACES) {
+        finding_place(o, f);
+    }
+    if list.len() > PLACES {
+        let _ = write!(o, "<details><summary>{}</summary>", e(&t!("html.more", n = list.len() - PLACES)));
+        for f in &list[PLACES..] {
+            finding_place(o, f);
+        }
+        let _ = write!(o, "</details>");
+    }
+    let _ = write!(o, "</article>");
+}
+
+fn finding_place(o: &mut String, f: &Finding) {
+    let _ = write!(o, "<div class=\"occ\"><span class=\"mono\">{}", e(&f.file));
+    if f.code.is_some() {
+        let _ = write!(o, ":{}", f.line);
+    }
+    let _ = write!(o, "</span>");
+    for (on, tag) in [(f.install, "tag.install"), (f.test, "tag.test")] {
+        if on {
+            let _ = write!(o, "<span class=\"tag\">{}</span>", e(t!(tag)));
+        }
+    }
+    if let Some(d) = &f.detail {
+        let _ = write!(o, "<div class=\"small\">{}</div>", e(d));
+    }
+    match &f.code {
+        Some(c) => {
+            let _ = write!(o, "<div class=\"code\">");
+            for (n, line) in (c.start..).zip(&c.lines) {
+                let _ = write!(o, "<div data-n=\"{n}\"{}><span>{}</span></div>", if n == f.line { " class=\"hit\"" } else { "" }, e(line));
+            }
+            let _ = write!(o, "</div>");
+        }
+        None => {
+            let _ = write!(o, "<div class=\"small\">{} · {}</div>", e(&f.snippet), e(t!("html.whole_file")));
+        }
+    }
+    let _ = write!(o, "</div>");
+}
 
 pub fn render(r: &Report) -> String {
     let mut o = String::with_capacity(64 * 1024);
@@ -138,42 +219,22 @@ pub fn render(r: &Report) -> String {
                     let _ = write!(o, "<button data-t=\"{kind}\">{} ({n})</button>", e(rules::type_plural(kind)));
                 }
             }
-            let _ = write!(
-                o,
-                "</div><div class=\"card scroll\"><table id=\"findings\"><thead><tr><th>{}</th><th>{}</th><th>{}</th><th>{}</th></tr></thead><tbody>",
-                e(t!("col.severity")),
-                e(t!("col.rule")),
-                e(t!("col.finding")),
-                e(t!("col.location"))
-            );
+            let _ = write!(o, "</div><p class=\"small\">{}</p><div id=\"findings\">", e(t!("html.findings_intro")));
+            // one card per rule: the explanation once, then every place. The list is already sorted by severity
+            let mut by_rule: Vec<(&str, Vec<&Finding>)> = Vec::new();
             for f in &r.findings {
-                let mut tags = String::new();
-                if f.install {
-                    tags.push_str(&format!("<span class=\"tag\">{}</span>", e(t!("tag.install"))));
+                match by_rule.iter_mut().find(|(id, _)| *id == f.rule) {
+                    Some((_, list)) => list.push(f),
+                    None => by_rule.push((f.rule, vec![f])),
                 }
-                if f.test {
-                    tags.push_str(&format!("<span class=\"tag\">{}</span>", e(t!("tag.test"))));
-                }
-                let extra = f.detail.clone().unwrap_or_default();
-                let _ = write!(
-                    o,
-                    "<tr data-t=\"{}\"><td><span class=\"sev s-{}\">{}</span></td><td class=\"mono\">{}</td><td>{}{}<div class=\"small\">{} · {}{}</div></td>\
-                     <td><span class=\"mono\">{}:{}</span><code class=\"snip\">{}</code></td></tr>",
-                    f.kind,
-                    f.severity,
-                    e(sev_label(f.severity)),
-                    f.rule,
-                    e(f.title),
-                    tags,
-                    e(rules::type_label(f.kind)),
-                    e(f.group),
-                    if extra.is_empty() { String::new() } else { format!(" · {}", e(&extra)) },
-                    e(&f.file),
-                    f.line,
-                    e(&f.snippet)
-                );
             }
-            let _ = write!(o, "</tbody></table></div>");
+            for (_, list) in &by_rule {
+                finding_card(&mut o, list);
+            }
+            let _ = write!(o, "</div>");
+            if r.findings.iter().any(|f| f.code.as_ref().is_some_and(|c| c.lines.iter().any(|l| l.contains(MASK)))) {
+                let _ = write!(o, "<p class=\"small\">{}</p>", e(&t!("html.masked", mask = MASK)));
+            }
         }
     }
 
@@ -259,7 +320,11 @@ pub fn render(r: &Report) -> String {
         }
     }
 
-    let footer = t!("html.footer", version = r.scanner.version, os = r.scanner.os, arch = r.scanner.arch);
+    let footer = if r.code_shared {
+        t!("html.footer_shared", version = r.scanner.version, os = r.scanner.os, arch = r.scanner.arch)
+    } else {
+        t!("html.footer", version = r.scanner.version, os = r.scanner.os, arch = r.scanner.arch)
+    };
     let _ = writeln!(o, "<footer>{}</footer></main><script>{JS}</script></body></html>", e(&footer));
     o
 }

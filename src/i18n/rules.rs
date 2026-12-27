@@ -4,7 +4,7 @@
 //! official catalog). The translations live in `rules.<language>.json`, embedded in the
 //! binary and indexed by the ids, which do not change with the language.
 //! The group name is indexed by its pt-BR name. Untranslated text falls back to
-//! pt-BR.
+//! pt-BR. How to fix each finding is in `fixes.<language>.json`, pt-BR included.
 
 use std::collections::HashMap;
 use std::sync::OnceLock;
@@ -61,6 +61,24 @@ pub fn translation(lang: Lang) -> Option<&'static Translation> {
     Some(CELLS[lang as usize].get_or_init(|| serde_json::from_str(text).expect("invalid rule catalog translation")))
 }
 
+/// How to fix the findings of each rule, by rule id.
+pub fn fixes(lang: Lang) -> &'static HashMap<String, String> {
+    static CELLS: [OnceLock<HashMap<String, String>>; ALL.len()] = [const { OnceLock::new() }; ALL.len()];
+    let text = match lang {
+        Lang::En => include_str!("fixes.en.json"),
+        Lang::PtBr => include_str!("fixes.pt-BR.json"),
+        Lang::Es => include_str!("fixes.es.json"),
+        Lang::De => include_str!("fixes.de.json"),
+        Lang::Fr => include_str!("fixes.fr.json"),
+        Lang::ZhCn => include_str!("fixes.zh-CN.json"),
+    };
+    CELLS[lang as usize].get_or_init(|| serde_json::from_str(text).expect("invalid fix texts"))
+}
+
+pub fn fix_in(lang: Lang, d: &RuleDef) -> &'static str {
+    fixes(lang).get(d.id).map_or("", String::as_str)
+}
+
 pub fn title_in(lang: Lang, d: &RuleDef) -> &'static str {
     translation(lang).and_then(|t| t.rules.get(d.id)).map_or(d.title, |r| r.title.as_str())
 }
@@ -101,6 +119,10 @@ pub fn title(d: &RuleDef) -> &'static str {
 
 pub fn why(d: &RuleDef) -> &'static str {
     why_in(current(), d)
+}
+
+pub fn fix(d: &RuleDef) -> &'static str {
+    fix_in(current(), d)
 }
 
 pub fn group(group: &'static str) -> &'static str {
@@ -169,6 +191,19 @@ mod tests {
                 || t.ratings.values().any(|x| x.label.is_empty() || x.about.is_empty())
                 || t.severities.values().chain(t.groups.values()).any(String::is_empty);
             assert!(!empty, "{code}: empty text");
+        }
+    }
+
+    #[test]
+    fn every_rule_says_how_to_fix_it() {
+        for lang in ALL {
+            let code = lang.code();
+            assert_eq!(fixes(lang).len(), RULES.len(), "{code}: one text per rule, no more, no less");
+            for r in RULES {
+                let fix = fix_in(lang, r);
+                assert!(fix.ends_with(['.', '。']), "{code}: how to fix {}: {fix:?}", r.id);
+                assert!(lang == Lang::En || fix != fix_in(Lang::En, r), "{code}: how to fix {} was left in English", r.id);
+            }
         }
     }
 

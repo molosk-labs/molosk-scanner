@@ -99,7 +99,7 @@ make docker-scan-published
 
 Bug reports and proposals are welcome. Before opening a pull request:
 
-1. Keep the privacy guarantees: no code, snippet, or file content may leave the machine, and every network call must be covered by a test in `tests/cli.rs`.
+1. Keep the privacy guarantees: no file content may leave the machine, the lines of a finding only with `--with-code` and only through `src/excerpt.rs`, which hides the secrets, and every network call must be covered by a test in `tests/cli.rs`.
 2. Add a positive and a negative case for every new or changed rule, and its text in every language.
 3. Keep the message tables in sync; English is the default and the fallback.
 4. Write commit messages as [Conventional Commits](https://www.conventionalcommits.org): the release version is computed from them. Enable the hook with `git config core.hooksPath .githooks`.

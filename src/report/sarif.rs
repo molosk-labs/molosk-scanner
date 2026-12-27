@@ -71,7 +71,7 @@ pub fn render(r: &Report) -> Value {
                 "name": d.id,
                 "shortDescription": { "text": rules::title(d) },
                 "fullDescription": { "text": rules::why(d) },
-                "help": { "text": t!("sarif.help", why = rules::why(d), kind = type_label(d.kind), severity = sev_label(d.sev)) },
+                "help": { "text": t!("sarif.help", why = rules::why(d), fix = rules::fix(d), kind = type_label(d.kind), severity = sev_label(d.sev)) },
                 "defaultConfiguration": { "level": level(d.sev) },
                 "properties": props,
             })

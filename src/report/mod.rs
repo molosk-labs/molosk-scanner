@@ -89,6 +89,9 @@ pub struct GateResult {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Report {
+    /// The lines of code of the findings go to the dashboard in this run (`--with-code`).
+    #[serde(skip)]
+    pub code_shared: bool,
     pub schema: &'static str,
     pub project: Project,
     /// Scanned folder (local report only).

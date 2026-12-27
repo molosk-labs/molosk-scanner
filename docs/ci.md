@@ -41,7 +41,7 @@ jobs:
           if git diff --cached --quiet; then echo "Banners unchanged."; exit 0; fi
           git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "docs(readme): update Molosk banners [skip ci]"
           git push
-      # optional: results on the Molosk dashboard (metrics, project and git data, dependency list; never the code)
+      # optional: results on the Molosk dashboard (metrics, project and git data, dependency list; no code unless you add --with-code)
       - name: Upload metrics to the dashboard
         if: github.event_name == 'push'
         run: molosk scan . --upload

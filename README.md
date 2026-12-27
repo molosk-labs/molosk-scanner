@@ -2,7 +2,7 @@
   <img src="docs/assets/logo.svg" alt="Molosk Scanner logo" width="112" />
   <h1>Molosk Scanner</h1>
   <p><strong>The watchdog for your libraries</strong></p>
-  <p>Find suspicious code, forgotten secrets, bugs, and vulnerable dependencies from the command line.<br/>Your source code never leaves the machine.</p>
+  <p>Find suspicious code, forgotten secrets, bugs, and vulnerable dependencies from the command line.<br/>The analysis runs on your machine, and no code leaves it unless you ask.</p>
 
   <p>
     <a href="https://github.com/molosk-labs/molosk-scanner/actions/workflows/release.yml"><img alt="Build and release" src="https://github.com/molosk-labs/molosk-scanner/actions/workflows/release.yml/badge.svg?branch=main"></a>
@@ -38,7 +38,7 @@ It works on its own, with no account. Connected to [molosk.com](https://molosk.c
 - **Code quality**: vulnerabilities, security hotspots, bugs, and code smells. 84 rules in total, summed up in four ratings from A to E.
 - **Dependencies from 8 ecosystems**: npm, PyPI, crates.io, NuGet, Packagist, Go, Maven, and RubyGems, with known vulnerabilities from [OSV](https://osv.dev) and the version that fixes each one.
 - **Made for pipelines**: quality gates, stable exit codes, JSON, SARIF 2.1.0, a run summary, and SVG banners for the README.
-- **Private by design**: no mode uploads source code, private libraries are never looked up outside, and `--offline` makes no network calls at all.
+- **Private by design**: your files are never uploaded, the lines of a finding go only with `--with-code`, private libraries are never looked up outside, and `--offline` makes no network calls at all.
 - **Six languages**: English by default, plus Brazilian Portuguese, Spanish, German, French, and Simplified Chinese.
 
 ## Quick start
@@ -89,7 +89,7 @@ flowchart LR
         E --> F[Report · banners<br/>· exit code]
     end
     D -. ecosystem, name, version .-> O[(OSV)]
-    E -. only with --upload:<br/>metrics, never code .-> P
+    E -. only with --upload:<br/>metrics, no code by default .-> P
     subgraph molosk["molosk.com"]
         P[Reputation analysis] --> Q[Dashboard · history<br/>· public report]
     end
@@ -218,10 +218,11 @@ They are drawn where the scan runs and carry only totals. Seven models, in dark 
 | Nowhere | With `--offline` | Nothing. |
 | [OSV](https://osv.dev) | Default | Ecosystem, name, and version of each public dependency. Never your private libraries. |
 | [molosk.com](https://molosk.com/#privacy) | Only with `--upload` | Project name, repository address, branch and commit, ratings, metrics, counts, and the dependency list. |
-| Anybody | Never | Source code, snippets, file contents, and local paths. |
+| Anybody | Never | Whole files and the local path of the project. |
 
 - Your private libraries appear only in your own dashboard and never enter the public catalog.
 - `--with-locations` adds the rule, file, and line of each finding to the upload. It is off by default.
+- `--with-code` adds the few lines of code around each finding too, so the dashboard can show and explain them. It is off by default. Values that look like secrets are hidden before anything is sent, but no filter recognizes every secret. Only you see these lines: not the public report, not other users, not the administrators' screens.
 - The token goes only to the address you chose, only over `https://`, and a scanned project cannot redirect it.
 
 The full list, with the protections against hostile repositories, is in the [Security model](docs/security.md). See also the platform's [privacy policy](https://molosk.com/privacy) and [terms of use](https://molosk.com/terms).

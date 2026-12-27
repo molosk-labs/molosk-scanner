@@ -1,7 +1,8 @@
 //! Molosk Scanner (community): local analysis of code and dependencies.
 //!
-//! The scanner never uploads source code, snippets or file contents.
-//! What leaves the machine: dependency names and versions, looked up on OSV
+//! The scanner never uploads files. Source code only leaves the machine when asked for with
+//! `--upload --with-code`: a few lines around each finding, with secrets hidden.
+//! What else leaves the machine: dependency names and versions, looked up on OSV
 //! (unless `--offline`; private libraries never), and, only with `--upload`, the
 //! results sent to the dashboard (see `upload.rs` for the exact list).
 
@@ -9,6 +10,7 @@ mod analyze;
 mod banner;
 mod config;
 mod engine;
+mod excerpt;
 mod http;
 mod i18n;
 mod manifest;
@@ -177,12 +179,15 @@ struct ScanArgs {
     /// Make no network calls: no vulnerability lookup (which sends dependency names and versions to OSV) and no upload
     #[arg(long, conflicts_with = "upload")]
     offline: bool,
-    /// Send the results to the Molosk dashboard: metrics, project name, repository address, branch, commit and the dependency list with the path of each manifest (never source code)
+    /// Send the results to the Molosk dashboard: metrics, project name, repository address, branch, commit and the dependency list with the path of each manifest (source code only with --with-code)
     #[arg(long)]
     upload: bool,
     /// With --upload: include rule, file and line of each finding (never the snippet)
     #[arg(long, requires = "upload")]
     with_locations: bool,
+    /// With --upload: also send the lines of code around each finding, with secrets hidden, so that the dashboard can show and explain them (never whole files)
+    #[arg(long, requires = "upload")]
+    with_code: bool,
     /// With --upload: exit as soon as the results are delivered, without waiting for the platform to finish the analysis
     #[arg(long, requires = "upload", conflicts_with = "wait_timeout")]
     no_wait: bool,
@@ -643,6 +648,7 @@ fn cmd_scan(args: ScanArgs, mut lang: i18n::Sources) -> ExitCode {
     for w in &warnings {
         warn(w);
     }
+    rep.code_shared = args.with_code;
     rep.gate = report::evaluate_gate(&rep, fail_on, fail_on_rating);
 
     let body = match args.format {
@@ -688,9 +694,18 @@ fn cmd_scan(args: ScanArgs, mut lang: i18n::Sources) -> ExitCode {
         }
     }
     if let Some((server, token)) = target {
-        let (payload, dropped) = upload::build_payload(&rep, args.with_locations);
-        if dropped > 0 {
-            warn(&t!("upload.dropped_locations", n = dropped));
+        let detail = match (args.with_code, args.with_locations) {
+            (true, _) => upload::Detail::Code,
+            (_, true) => upload::Detail::Locations,
+            _ => upload::Detail::Totals,
+        };
+        let built = upload::build_payload(&rep, detail);
+        let payload = built.payload;
+        if built.dropped_locations > 0 {
+            warn(&t!("upload.dropped_locations", n = built.dropped_locations));
+        }
+        if built.dropped_excerpts > 0 {
+            warn(&t!("upload.code_dropped", n = built.dropped_excerpts));
         }
         let dropped_deps = upload::dropped_dependencies(&rep, &payload);
         if dropped_deps > 0 {
@@ -699,6 +714,9 @@ fn cmd_scan(args: ScanArgs, mut lang: i18n::Sources) -> ExitCode {
         match upload::send(&server, &token, &payload) {
             Ok(r) => {
                 eprintln!("molosk: {}", t!("upload.sent", id = if r.id.is_empty() { t!("upload.registered") } else { r.id.as_str() }));
+                if built.excerpts > 0 {
+                    eprintln!("molosk: {}", t!("upload.code_sent", n = built.excerpts));
+                }
                 if let Some(u) = r.url {
                     eprintln!("molosk: {}", t!("upload.see", url = u));
                 }

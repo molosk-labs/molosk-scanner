@@ -384,6 +384,7 @@ fn sample_report() -> Report {
         ("src/keys.js", &secret),
     ]);
     Report {
+        code_shared: false,
         schema: report::REPORT_SCHEMA,
         project: Project { name: "demo".into(), repo_url: Some("https://example.com/a/b.git".into()), branch: Some("main".into()), commit: None },
         root: "/tmp/demo".into(),
@@ -441,8 +442,9 @@ fn upload_payload_follows_the_contract_and_has_no_code() {
     let r = sample_report();
     assert!(r.findings.iter().any(|f| !f.snippet.is_empty()), "the local report has snippets");
 
-    let (payload, dropped) = upload::build_payload(&r, false);
-    assert_eq!(dropped, 0);
+    let built = upload::build_payload(&r, upload::Detail::Totals);
+    assert_eq!((built.dropped_locations, built.excerpts, built.dropped_excerpts), (0, 0, 0));
+    let payload = built.payload;
     let v = serde_json::to_value(&payload).unwrap();
     let top: HashSet<&str> = v.as_object().unwrap().keys().map(String::as_str).collect();
     let expected: HashSet<&str> =
@@ -481,7 +483,7 @@ fn upload_payload_follows_the_contract_and_has_no_code() {
     }
 
     // with --with-locations: only rule, file and line
-    let (payload, _) = upload::build_payload(&r, true);
+    let payload = upload::build_payload(&r, upload::Detail::Locations).payload;
     let v = serde_json::to_value(&payload).unwrap();
     let findings = v["findings"].as_array().unwrap();
     assert_eq!(findings.len(), r.findings.len());
@@ -497,9 +499,61 @@ fn upload_payload_fits_the_api_limit() {
     let mut r = sample_report();
     let base = r.findings[0].clone();
     r.findings = (0..60_000).map(|i| engine::Finding { file: format!("src/modulo/arquivo_com_nome_bem_longo_{i}.js"), line: i, ..base.clone() }).collect();
-    let (payload, dropped) = upload::build_payload(&r, true);
-    assert!(dropped > 0);
-    assert!(serde_json::to_vec(&payload).unwrap().len() <= 2 * 1024 * 1024);
+    let built = upload::build_payload(&r, upload::Detail::Locations);
+    assert!(built.dropped_locations > 0);
+    assert!(serde_json::to_vec(&built.payload).unwrap().len() <= 2 * 1024 * 1024);
+
+    // the lines of code of the least severe findings are the first to go; the locations stay
+    let big = crate::excerpt::Excerpt { start: 1, lines: vec!["é".repeat(200); 7] };
+    r.findings.truncate(1_500);
+    r.findings.iter_mut().for_each(|f| f.code = Some(big.clone()));
+    let built = upload::build_payload(&r, upload::Detail::Code);
+    assert!(serde_json::to_vec(&built.payload).unwrap().len() <= 2 * 1024 * 1024);
+    let sent = built.payload.findings.unwrap();
+    assert_eq!((sent.len(), built.dropped_locations), (1_500, 0));
+    assert!(built.excerpts > 300 && built.excerpts + built.dropped_excerpts == 1_500, "{} + {}", built.excerpts, built.dropped_excerpts);
+    assert!(sent[..built.excerpts].iter().all(|f| f.code.is_some()) && sent[built.excerpts..].iter().all(|f| f.code.is_none()));
+}
+
+#[test]
+fn code_goes_with_the_upload_only_when_asked_for_and_without_secrets() {
+    let r = sample_report();
+    let payload = upload::build_payload(&r, upload::Detail::Code).payload;
+    let v = serde_json::to_value(&payload).unwrap();
+    let findings = v["findings"].as_array().unwrap();
+    let keys = |x: &serde_json::Value| -> Vec<String> { x.as_object().unwrap().keys().cloned().collect() };
+    let nan = findings.iter().find(|f| f["rule"] == "B001").unwrap();
+    assert_eq!(keys(nan), ["code", "file", "line", "rule"]);
+    assert_eq!(keys(&nan["code"]), ["lines", "start"]);
+    assert_eq!((&nan["line"], &nan["code"]["start"]), (&3.into(), &1.into()));
+    assert_eq!(nan["code"]["lines"][2], "if (x === NaN) y();");
+    // the key of the example is hidden in the excerpt of its own finding too
+    let key = findings.iter().find(|f| f["rule"] == "V001").unwrap();
+    assert_eq!(key["code"]["lines"][0], format!("const k = \"{}\";", crate::excerpt::MASK));
+    let body = serde_json::to_string(&payload).unwrap();
+    assert!(!body.contains("AKIA") && !body.contains("/tmp/demo") && !body.contains("snippet"));
+    // the JSON report keeps its schema: the excerpt is not in it
+    assert!(serde_json::to_value(&r).unwrap()["findings"][0].get("code").is_none());
+}
+
+#[test]
+fn html_report_explains_each_problem_once_and_shows_the_code() {
+    // this test asserts the pt-BR texts
+    crate::i18n::set_for_test(crate::i18n::Lang::PtBr);
+    let mut r = sample_report();
+    let one = r.findings.iter().find(|f| f.rule == "B001").unwrap().clone();
+    r.findings.extend((0..4).map(|i| engine::Finding { file: format!("src/<{i}>.js"), ..one.clone() }));
+    let html = report::html::render(&r);
+    let title = r.findings.iter().find(|f| f.rule == "B001").unwrap().title;
+    assert_eq!(html.matches(&format!("<h3>{title}</h3>")).count(), 1, "one card per rule");
+    for needle in ["Por que importa", "Como corrigir", "Number.isNaN(value)", "<div data-n=\"3\" class=\"hit\"><span>if (x === NaN) y();</span></div>", "Mostrar mais 2", "src/&lt;3&gt;.js:3", "nenhum código saiu"] {
+        assert!(html.contains(needle), "missing: {needle}");
+    }
+    assert!(!html.contains("src/<3>") && !html.contains("AKIA"));
+    r.code_shared = true;
+    let html = report::html::render(&r);
+    assert!(html.contains("--with-code") && !html.contains("nenhum código saiu"));
+    assert!(report::text::render(&r, &report::text::Style { color: false }).contains("--with-code"));
 }
 
 #[test]
@@ -622,7 +676,7 @@ fn payload_passes_api_ingest_validation() {
     long.local = false;
     r.dependencies.push(odd);
     r.dependencies.push(long);
-    let (payload, _) = upload::build_payload(&r, true);
+    let payload = upload::build_payload(&r, upload::Detail::Locations).payload;
     assert_eq!(upload::dropped_dependencies(&r, &payload), 1);
     let v = serde_json::to_value(&payload).unwrap();
     walk(&v, "", 0);

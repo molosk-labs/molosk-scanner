@@ -80,7 +80,7 @@ pub fn sev_rank(sev: &str) -> u8 {
 
 /// Catalog labels and texts in the output language (those in `RULES`, `TYPES`,
 /// `SEVERITIES` and `RATINGS` are always the source ones, in pt-BR).
-pub use crate::i18n::rules::{group as group_label, rating_about, rating_label, sev_label, title, type_about, type_label, type_plural, why};
+pub use crate::i18n::rules::{group as group_label, rating_about, rating_label, fix, sev_label, title, type_about, type_label, type_plural, why};
 
 pub fn type_rank(kind: &str) -> u8 {
     match kind {
@@ -282,7 +282,7 @@ pub fn catalog_json() -> serde_json::Value {
     }
     let rules: Vec<Value> = RULES
         .iter()
-        .map(|r| json!({ "id": r.id, "type": r.kind, "sev": r.sev, "group": group_label(r.group), "title": title(r), "why": why(r), "langs": r.langs, "scope": if r.combo { "combo" } else if r.file { "file" } else { "line" } }))
+        .map(|r| json!({ "id": r.id, "type": r.kind, "sev": r.sev, "group": group_label(r.group), "title": title(r), "why": why(r), "fix": fix(r), "langs": r.langs, "scope": if r.combo { "combo" } else if r.file { "file" } else { "line" } }))
         .collect();
     json!({ "types": types, "severities": sevs, "ratings": ratings, "rules": rules })
 }

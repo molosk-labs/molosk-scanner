@@ -2,7 +2,7 @@
   <img src="docs/assets/logo.svg" alt="Molosk Scanner 标志" width="112" />
   <h1>Molosk Scanner</h1>
   <p><strong>依赖库的看门犬</strong></p>
-  <p>在命令行中发现可疑代码、遗留的密钥、Bug 和有漏洞的依赖。<br/>源代码绝不离开本机。</p>
+  <p>在命令行中发现可疑代码、遗留的密钥、Bug 和有漏洞的依赖。<br/>分析在您的机器上运行，除非您主动要求，否则任何代码都不会离开本机。</p>
 
   <p>
     <a href="https://github.com/molosk-labs/molosk-scanner/actions/workflows/release.yml"><img alt="构建与发布" src="https://github.com/molosk-labs/molosk-scanner/actions/workflows/release.yml/badge.svg?branch=main"></a>
@@ -38,7 +38,7 @@ Molosk Scanner 是一个用 Rust 编写的单一可执行文件，**在您自己
 - **代码质量** ：漏洞、安全热点、Bug 和代码异味。共 84 条规则，汇总为四项从 A 到 E 的评级。
 - **8 个生态系统的依赖** ：npm、PyPI、crates.io、NuGet、Packagist、Go、Maven 和 RubyGems，提供来自 [OSV](https://osv.dev) 的已知漏洞以及各漏洞的修复版本。
 - **为流水线而设计** ：质量门禁、稳定的退出码、JSON、SARIF 2.1.0、运行摘要，以及用于 README 的 SVG 横幅。
-- **以隐私为先** ：任何模式都不会上传源代码，私有库绝不在外部查询，`--offline` 则完全不发起网络请求。
+- **以隐私为先** ：您的文件绝不会被上传，问题所在的代码行仅在使用 `--with-code` 时发送，私有库绝不在外部查询，`--offline` 则完全不发起网络请求。
 - **六种语言** ：默认英语，另支持巴西葡萄牙语、西班牙语、德语、法语和简体中文。
 
 ## 快速开始
@@ -89,7 +89,7 @@ flowchart LR
         E --> F[报告 · 横幅<br/>· 退出码]
     end
     D -. 生态系统、名称、版本 .-> O[(OSV)]
-    E -. 仅在使用 --upload 时：<br/>发送指标，绝不发送代码 .-> P
+    E -. 仅在使用 --upload 时：<br/>发送指标，默认不含代码 .-> P
     subgraph molosk["molosk.com"]
         P[信誉分析] --> Q[控制台 · 历史记录<br/>· 公开报告]
     end
@@ -218,10 +218,11 @@ molosk readme                        # 在 README.md 中添加或更新横幅
 | 无 | 使用 `--offline` 时 | 不发送任何内容。 |
 | [OSV](https://osv.dev) | 默认 | 每个公共依赖的生态系统、名称和版本。绝不包含私有库。 |
 | [molosk.com](https://molosk.com/#privacy) | 仅在使用 `--upload` 时 | 项目名称、仓库地址、分支和提交、评级、指标、各项计数和依赖列表。 |
-| 任何人 | 绝不 | 源代码、代码片段、文件内容和本地路径。 |
+| 任何人 | 绝不 | 完整文件和项目的本地路径。 |
 
 - 私有库只出现在您自己的控制台中，绝不进入公共目录。
 - `--with-locations` 会在上传内容中附带每个问题的规则、文件和行号。该选项默认关闭。
+- `--with-code` 还会附带每个问题前后的几行代码，以便控制台展示并解释。该选项默认关闭。疑似机密的值会在发送前隐藏，但没有任何过滤器能识别所有机密。只有您能看到这些代码行：公开报告、其他用户以及管理员界面都不会显示。
 - 令牌只会通过 `https://` 发送到您选择的地址，被扫描的项目无法将其重定向。
 
 完整清单以及针对恶意仓库的防护措施见[安全模型](docs/security.md)。另请参阅平台的[隐私政策](https://molosk.com/privacy)和[使用条款](https://molosk.com/terms)。

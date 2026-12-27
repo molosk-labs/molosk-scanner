@@ -9,6 +9,7 @@ use std::sync::OnceLock;
 
 use regex::Regex;
 
+use crate::excerpt::{self, Excerpt};
 use crate::i18n::t;
 use crate::rules::{self, Rule};
 
@@ -144,6 +145,8 @@ pub struct RawFinding {
     pub rule: usize,
     pub line: u32,
     pub snippet: String,
+    /// The line and a few around it, with secrets hidden. `None` when the finding is about the whole file.
+    pub code: Option<Excerpt>,
     pub extra: Extra,
 }
 
@@ -392,8 +395,13 @@ pub fn analyze_file(file: &str, text: &str, install: bool) -> Option<FileResult>
                 continue;
             }
             let snippet = truncate_chars(&format!("\"{hook}\": \"{cmd}\""), 240);
+            // the line of the file where the hook is written
+            let key = format!("\"{hook}\"");
+            let at = lines.iter().position(|l| l.trim_start().strip_prefix(&key).is_some_and(|rest| rest.trim_start().starts_with(':')));
+            let line = at.map_or(1, |i| i as u32 + 1);
+            let code = at.map(|i| excerpt::build(&lines, i, 0));
             if hook != "prepare" {
-                res.findings.push(RawFinding { rule: rules::by_id("S060").index, line: 1, snippet: snippet.clone(), extra: base_extra.clone() });
+                res.findings.push(RawFinding { rule: rules::by_id("S060").index, line, snippet: snippet.clone(), code: code.clone(), extra: base_extra.clone() });
             }
             for c in hook_script().captures_iter(cmd) {
                 let rel = c[1].strip_prefix("./").unwrap_or(&c[1]);
@@ -403,11 +411,11 @@ pub fn analyze_file(file: &str, text: &str, install: bool) -> Option<FileResult>
             for id in ["S001", "S020", "S031", "S032", "S042", "S066"] {
                 let r = rules::by_id(id);
                 if r.find(cmd).is_some() {
-                    res.findings.push(RawFinding { rule: r.index, line: 1, snippet: snippet.clone(), extra: as_install.clone() });
+                    res.findings.push(RawFinding { rule: r.index, line, snippet: snippet.clone(), code: code.clone(), extra: as_install.clone() });
                 }
             }
             if hook_danger().is_match(cmd) {
-                res.findings.push(RawFinding { rule: rules::by_id("S061").index, line: 1, snippet: snippet.clone(), extra: as_install });
+                res.findings.push(RawFinding { rule: rules::by_id("S061").index, line, snippet: snippet.clone(), code: code.clone(), extra: as_install });
             }
         }
         return Some(res);
@@ -499,6 +507,7 @@ pub fn analyze_file(file: &str, text: &str, install: bool) -> Option<FileResult>
                     rule: r.index,
                     line: (i + 1) as u32,
                     snippet: snippet_of(line, start, end, mask),
+                    code: Some(excerpt::build(&lines, i, start)),
                     extra: Extra { detail, ..base_extra.clone() },
                 });
             }
@@ -511,7 +520,7 @@ pub fn analyze_file(file: &str, text: &str, install: bool) -> Option<FileResult>
     res.decisions = decisions_n;
     res.functions = funcs_n.max(1);
     let add = |res: &mut FileResult, id: &str, snippet: String, extra: Extra| {
-        res.findings.push(RawFinding { rule: rules::by_id(id).index, line: 1, snippet, extra });
+        res.findings.push(RawFinding { rule: rules::by_id(id).index, line: 1, snippet, code: None, extra });
     };
     if minified {
         add(&mut res, "S019", t!("detail.minified", kb = text.len() / 1024, lines = code_lines), base_extra.clone());
