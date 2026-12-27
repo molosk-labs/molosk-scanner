@@ -23,6 +23,10 @@ ureq = { version = "3", default-features = false, features = ["rustls-no-provide
 rustls = { version = "0.23", default-features = false, features = ["std", "tls12"] }
 rustls-rustcrypto = { version = "0.0.2-alpha", optional = true }
 
+# only to turn the terminal echo off while `molosk login` asks for the token
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
 [features]
 default = ["tls-rustcrypto"]
 # Pure-Rust TLS (RustCrypto): builds without a C compiler on any target.

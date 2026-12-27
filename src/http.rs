@@ -32,6 +32,7 @@ pub fn agent() -> Agent {
         .user_agent(concat!("molosk-scanner/", env!("CARGO_PKG_VERSION")))
         // the status is handled here, so the error message can be read from the body
         .http_status_as_error(false)
+        .redirect_auth_headers(ureq::config::RedirectAuthHeaders::Never)
         .tls_config(TlsConfig::builder().provider(TlsProvider::Rustls).root_certs(RootCerts::WebPki).build())
         .build()
         .into()
@@ -40,6 +41,12 @@ pub fn agent() -> Agent {
 fn finish(result: Result<ureq::http::Response<ureq::Body>, ureq::Error>) -> Result<Value, String> {
     let mut resp = result.map_err(|e| t!("http.network", err = e))?;
     let status = resp.status().as_u16();
+    if (300..400).contains(&status) {
+        // only reached by the requests that carry a token, which never follow a redirect
+        let to = resp.headers().get("location").and_then(|v| v.to_str().ok()).unwrap_or("?");
+        let to: String = to.chars().filter(|c| !c.is_control()).take(200).collect();
+        return Err(t!("http.redirect", status = status, to = to));
+    }
     let body: Option<Value> = resp.body_mut().with_config().limit(64 * 1024 * 1024).read_json().ok();
     if (200..300).contains(&status) {
         return body.ok_or_else(|| t!("http.not_json").to_string());
@@ -48,22 +55,24 @@ fn finish(result: Result<ureq::http::Response<ureq::Body>, ureq::Error>) -> Resu
     Err(if msg.is_empty() { t!("http.status", status = status) } else { t!("http.status_msg", status = status, msg = msg) })
 }
 
-fn bearer(token: Option<&str>) -> Option<String> {
-    token.map(|t| format!("Bearer {t}"))
-}
+// A request that carries the token goes to the address it was meant for and nowhere
+// else: a redirect is not followed (it comes back as an error naming the new address),
+// so neither the token nor the body can be led to another host or down to http://.
+// Requests without a token (OSV) follow redirects as usual; ureq never forwards an
+// Authorization header across a redirect, which `redirect_auth_headers` makes explicit.
 
 pub fn post_json(agent: &Agent, url: &str, token: Option<&str>, body: &Value) -> Result<Value, String> {
-    let mut req = agent.post(url);
-    if let Some(auth) = bearer(token) {
-        req = req.header("Authorization", auth);
-    }
-    finish(req.send_json(body))
+    let req = agent.post(url);
+    finish(match token {
+        Some(t) => req.header("Authorization", format!("Bearer {t}")).config().max_redirects(0).build().send_json(body),
+        None => req.send_json(body),
+    })
 }
 
 pub fn get_json(agent: &Agent, url: &str, token: Option<&str>) -> Result<Value, String> {
-    let mut req = agent.get(url);
-    if let Some(auth) = bearer(token) {
-        req = req.header("Authorization", auth);
-    }
-    finish(req.call())
+    let req = agent.get(url);
+    finish(match token {
+        Some(t) => req.header("Authorization", format!("Bearer {t}")).config().max_redirects(0).build().call(),
+        None => req.call(),
+    })
 }

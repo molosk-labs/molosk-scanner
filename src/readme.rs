@@ -118,7 +118,7 @@ pub fn apply(content: &str, block: &str, project: &str) -> Result<String, String
                 None => ("", content),
             };
             if body.trim().is_empty() {
-                return Ok(format!("{bom}# {project}{eol}{eol}{block}{eol}"));
+                return Ok(format!("{bom}# {}{eol}{eol}{block}{eol}", crate::util::md_text(project)));
             }
             // after the level 1 title, when the file starts with it
             let mut offset = 0;
@@ -172,23 +172,33 @@ pub fn check_link(url: &str) -> Result<(), String> {
 
 /// Keeps (or forgets, with `None`) the address of the project's public report after an upload.
 /// Nothing is written when the file already says the same; forgetting a file that does not exist is not an error.
-pub fn remember_public_link(root: &Path, url: Option<&str>) -> std::io::Result<()> {
+pub fn remember_public_link(root: &Path, url: Option<&str>) -> Result<(), String> {
     let file = root.join(PUBLIC_LINK_FILE);
+    let failed = |e: std::io::Error| t!("err.write", path = file.display(), err = e);
     match url.filter(|u| is_link(u)) {
         Some(url) => {
             let text = format!("{}\n", serde_json::json!({ "url": url }));
+            // never through a symbolic link, never outside the project (see `util::guard_write`)
+            crate::util::guard_write(root, &file)?;
             if std::fs::read_to_string(&file).is_ok_and(|current| current == text) {
                 return Ok(());
             }
             if let Some(dir) = file.parent() {
-                std::fs::create_dir_all(dir)?;
+                crate::util::guard_write(root, dir)?;
+                std::fs::create_dir_all(dir).map_err(failed)?;
             }
-            std::fs::write(&file, text)
+            std::fs::write(&file, text).map_err(failed)
         }
-        None => match std::fs::remove_file(&file) {
-            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
-            _ => Ok(()),
-        },
+        None => {
+            if std::fs::symlink_metadata(&file).is_err() {
+                return Ok(());
+            }
+            crate::util::guard_write(root, &file)?;
+            match std::fs::remove_file(&file) {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(failed(e)),
+                _ => Ok(()),
+            }
+        }
     }
 }
 

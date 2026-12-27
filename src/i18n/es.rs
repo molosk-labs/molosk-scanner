@@ -4,7 +4,10 @@ const TEMPLATE: &str = r#"# Configuración de Molosk Scanner para este proyecto.
 # Este archivo puede ir al repositorio. El token NUNCA va aquí:
 # use `molosk login` o la variable de entorno MOLOSK_TOKEN.
 
-# Dirección del panel Molosk (solo se usa con --upload).
+# Dirección del panel Molosk al que este proyecto envía (solo se usa con --upload).
+# Es una comprobación, no un destino: el token solo va al servidor de
+# `molosk login`, de --server o de MOLOSK_SERVER, y el envío se rechaza cuando
+# ese servidor no es el que está escrito aquí.
 # server = "https://molosk.ejemplo.com"
 
 # Nombre del proyecto en el panel. Por defecto: el nombre de la carpeta.
@@ -42,7 +45,7 @@ private = [
 
 pub static MESSAGES: &[(&str, &str)] = &[
     // ----- command line -----
-    ("cli.molosk.about", "Molosk Scanner: el perro guardián de sus bibliotecas.\nAnaliza código y dependencias en su máquina. Nunca envía código fuente."),
+    ("cli.molosk.about", "Molosk Scanner: el perro guardián de sus bibliotecas.\nAnaliza código y dependencias en su máquina. Nunca envía código fuente.\nSin --offline, los nombres y versiones de las dependencias se consultan en OSV (api.osv.dev)."),
     ("cli.molosk.lang", "Idioma de la salida: pt-BR, en o es (o MOLOSK_LANG, molosk.toml, idioma del sistema)"),
     ("cli.molosk.lang.value", "IDIOMA"),
     ("cli.usage", "Uso"),
@@ -60,10 +63,10 @@ pub static MESSAGES: &[(&str, &str)] = &[
     ("cli.scan.fail_on.value", "GRAVEDAD"),
     ("cli.scan.fail_on_rating", "Falla (código 1) si alguna nota es esta o peor: A, B, C, D, E"),
     ("cli.scan.fail_on_rating.value", "NOTA"),
-    ("cli.scan.offline", "No hace ninguna llamada de red (sin consulta de vulnerabilidades, sin envío)"),
-    ("cli.scan.upload", "Envía las métricas al panel Molosk (nunca el código)"),
+    ("cli.scan.offline", "No hace ninguna llamada de red: sin consulta de vulnerabilidades (que envía nombres y versiones de las dependencias a OSV) y sin envío"),
+    ("cli.scan.upload", "Envía los resultados al panel Molosk: métricas, nombre del proyecto, dirección del repositorio, rama, commit y la lista de dependencias con la ruta de cada manifiesto (nunca código fuente)"),
     ("cli.scan.with_locations", "Con --upload: incluye regla, archivo y línea de cada hallazgo (nunca el fragmento)"),
-    ("cli.scan.server", "Dirección del panel Molosk (o MOLOSK_SERVER, molosk.toml, `molosk login`)"),
+    ("cli.scan.server", "Dirección del panel Molosk (o MOLOSK_SERVER, `molosk login`; por defecto https://app.molosk.com). El molosk.toml del proyecto no puede elegirla"),
     ("cli.scan.token", "Token personal del scanner (o MOLOSK_TOKEN, `molosk login`)"),
     ("cli.scan.project", "Nombre del proyecto en el informe y en el panel (por defecto: molosk.toml o el nombre de la carpeta)"),
     ("cli.scan.project.value", "NOMBRE"),
@@ -78,7 +81,7 @@ pub static MESSAGES: &[(&str, &str)] = &[
     ("cli.init.force", "Sobrescribe un molosk.toml existente"),
     ("cli.login.about", "Valida el token y guarda el acceso al panel en la carpeta de configuración del usuario"),
     ("cli.login.server", "Dirección del panel Molosk (o variable MOLOSK_SERVER)"),
-    ("cli.login.token", "Token personal del scanner, mlk_... (o variable MOLOSK_TOKEN)"),
+    ("cli.login.token", "Token personal del scanner, mlk_... Mejor omítalo: el token se lee de MOLOSK_TOKEN, de la entrada estándar o se pide sin eco"),
     ("cli.logout.about", "Elimina el acceso guardado"),
     ("cli.version.about", "Muestra la versión"),
     // ----- general messages -----
@@ -96,13 +99,12 @@ pub static MESSAGES: &[(&str, &str)] = &[
     ("init.created", "Creado {path}. Ajuste las exclusiones, las bibliotecas privadas y las puertas de calidad."),
     ("init.template", TEMPLATE),
     ("login.bad_token", "token con formato inesperado. El token del scanner empieza con mlk_ y tiene 44 caracteres."),
-    ("login.http_warning", "la dirección usa http:// (sin cifrado). El token viajará en texto plano."),
     ("login.connected", "Conectado a {server} como {who}."),
     ("login.saved", "Acceso guardado en {path} (fuera del proyecto)."),
     ("login.validate_failed", "no se pudo validar el token en {server}: {err}"),
     ("config.invalid", "{path} no válido: {err}"),
     ("config.no_user_dir", "no se pudo localizar la carpeta de configuración del usuario"),
-    ("config.bad_server", "dirección del servidor no válida: \"{url}\" (use https://...)"),
+    ("config.bad_server", "dirección del servidor no válida: \"{url}\" (use https://host, sin usuario, query ni fragmento)"),
     ("config.bad_severity", "gravedad no válida: \"{value}\" (use blocker, critical, major o minor)"),
     ("config.bad_rating", "nota no válida: \"{value}\" (use A, B, C, D o E)"),
     ("walk.not_found", "carpeta no encontrada: {path} ({err})"),
@@ -112,12 +114,22 @@ pub static MESSAGES: &[(&str, &str)] = &[
     ("http.not_json", "respuesta no válida (no es JSON)"),
     ("http.status", "el servidor respondió {status}"),
     ("http.status_msg", "el servidor respondió {status}: {msg}"),
+    ("config.http_server", "la dirección del servidor \"{url}\" usa http:// (sin cifrado): el token viajaría en texto plano. Use https://. http:// solo se acepta para esta máquina (localhost, 127.0.0.1, [::1])."),
+    ("http.redirect", "el servidor respondió {status}, una redirección a {to}. El token nunca acompaña una redirección: indique la dirección final en --server."),
+    ("upload.project_server_untrusted", "el molosk.toml de este proyecto apunta a {project}, pero su token es de {trusted}. Un archivo del proyecto no puede elegir adónde va su token, así que no se envió nada. Si confía en {project}, indíquelo usted mismo: ejecute `molosk login --server {project}`, o pase --server {project} (o MOLOSK_SERVER) junto con un token de ese servidor."),
+    ("upload.stored_token_other_server", "el token guardado por `molosk login` es de {stored}, no de {server}, y solo se envía al servidor para el que se guardó. Ejecute `molosk login --server {server}`, o pase un token de ese servidor en MOLOSK_TOKEN."),
+    ("login.prompt", "Token del scanner (mlk_...)"),
+    ("login.read_failed", "no se pudo leer el token: {err}"),
+    ("login.no_token", "no se indicó ningún token. Escríbalo cuando se pida, páselo por la entrada estándar o defina MOLOSK_TOKEN."),
+    ("login.token_flag_warning", "un token pasado con --token queda en el historial del shell y aparece en la lista de procesos. Prefiera `molosk login` sin --token (pide el token sin eco), la entrada estándar o MOLOSK_TOKEN."),
+    ("write.err.symlink", "escritura rechazada en {path}: es un enlace simbólico"),
+    ("write.err.outside", "escritura rechazada en {path}: la ruta lleva fuera de la carpeta del proyecto ({root})"),
     // ----- upload to the dashboard -----
-    ("upload.need_server", "--upload necesita la dirección del panel: use --server, MOLOSK_SERVER, molosk.toml o `molosk login`."),
+    ("upload.need_server", "--upload necesita la dirección del panel: use --server, MOLOSK_SERVER o `molosk login`."),
     ("upload.need_token", "--upload necesita un token: use `molosk login`, --token o MOLOSK_TOKEN."),
     ("upload.dropped_locations", "{n} ubicación(es) de hallazgos quedaron fuera del envío para caber en los límites de la API."),
     ("upload.dropped_deps", "{n} dependencia(s) quedaron fuera del envío (nombre fuera del patrón aceptado por la API o por encima del límite de 20.000)."),
-    ("upload.sent", "métricas enviadas al panel (análisis {id})."),
+    ("upload.sent", "resultados enviados al panel (análisis {id})."),
     ("upload.registered", "registrado"),
     ("upload.see", "véalo en {url}"),
     ("upload.public", "informe público: {url}"),

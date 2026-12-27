@@ -31,7 +31,7 @@ One command scans a folder and prints the ratings, the findings with `file:line`
 
 `molosk` is a single command-line binary, written in Rust, that analyzes a project **on your machine**. It plays the role of the SonarQube and Qodana scanners, with one more rule type: **suspicion**, the techniques used to hide malicious code inside packages.
 
-The scanner **never uploads source code**. Only if you ask for it with `--upload` does it send aggregate metrics to your Molosk dashboard.
+The scanner **never uploads source code**. Two things do leave the machine, and both can be turned off: the ecosystem, name, and version of each dependency go to [OSV](https://osv.dev) for the vulnerability lookup (not with `--offline`, and never for libraries you mark as private), and, only if you ask for it with `--upload`, the scan results go to your Molosk dashboard: metrics and counts, the project name, the repository address, branch and commit, and the dependency list with the path of the file that declares each one. The exact list is in the [security model](#security-model).
 
 ### Key features
 
@@ -62,7 +62,7 @@ flowchart LR
     F --> H[SVG banners<br/>and README block]
     F --> I{Quality gate}
     I --> J[Exit code for CI]
-    F -. only with --upload:<br/>aggregate metrics .-> K[Molosk dashboard]
+    F -. only with --upload:<br/>metrics, project and git data,<br/>dependency list .-> K[Molosk dashboard]
 ```
 
 A scan has four steps:
@@ -83,7 +83,7 @@ Solid arrows stay on the machine. Dotted arrows are the only network calls, and 
 | Dependency hygiene | Known vulnerabilities per dependency, with severity and the version that fixes each one. |
 | Air-gapped or regulated environments | `--offline` analysis with no network calls and no source code leaving the machine. |
 | Project status at a glance | SVG banners with ratings and totals, updated in the README by the pipeline. |
-| Team dashboards | Optional upload of aggregate metrics to a Molosk dashboard, never the code. |
+| Team dashboards | Optional upload of the results (metrics, project and git data, dependency list) to a Molosk dashboard, never the code. |
 
 ## Quick start with Docker
 
@@ -183,7 +183,7 @@ Windows (PowerShell):
 irm https://app.molosk.com/install.ps1 | iex
 ```
 
-Both scripts ([`install.sh`](install.sh) and [`install.ps1`](install.ps1)) read `manifest.json` from the download address, download the archive for the platform, **check its SHA-256**, and only then install. Neither asks for `sudo` or administrator rights. If the hash does not match, or no binary has been published for the platform, the script stops with a message and installs nothing.
+Both scripts ([`install.sh`](install.sh) and [`install.ps1`](install.ps1)) read `manifest.json` from the download address, download the archive for the platform, **check its SHA-256**, and only then install. Neither asks for `sudo` or administrator rights. If the hash does not match, or no binary has been published for the platform, the script stops with a message and installs nothing. The download only travels over `https://`, redirects included: a redirect to anything else is refused, and so is a download address that is not `https://` (plain `http://` is accepted only for `localhost`, which is how the installers are tested). `install.sh` is a single function called on its last line, so a download of the script that is cut short runs nothing.
 
 | Platform | Prebuilt binary |
 | --- | --- |
@@ -197,7 +197,7 @@ Both scripts ([`install.sh`](install.sh) and [`install.ps1`](install.ps1)) read 
 | Default destination | `/usr/local/bin` when it is writable (container, CI as root); otherwise `~/.local/bin` | `%LOCALAPPDATA%\Molosk\bin` |
 | Change the destination | `MOLOSK_INSTALL_DIR` | `-InstallDir` or `MOLOSK_INSTALL_DIR` |
 | PATH | Left untouched; warns when the folder is not on the PATH | Adds the folder to the user PATH (`-NoPath` or `MOLOSK_NO_PATH=1` to leave it untouched) |
-| Change the source | `MOLOSK_DOWNLOAD_URL` | `-DownloadUrl` or `MOLOSK_DOWNLOAD_URL` |
+| Change the source (`https://`) | `MOLOSK_DOWNLOAD_URL` | `-DownloadUrl` or `MOLOSK_DOWNLOAD_URL` |
 | Message language | `MOLOSK_LANG`, then the system locale, then English | `MOLOSK_LANG`, then the Windows display language, then English |
 | Requires | `curl` or `wget`; `sha256sum`, `shasum`, or `openssl`; `tar` | Windows PowerShell 5.1 or PowerShell 7 |
 
@@ -249,7 +249,7 @@ molosk scan --fail-on critical   # for CI: exit code 1 on a critical finding or 
 | `molosk scan [PATH]` | Scan a folder: code, suspicious behavior, and dependencies. |
 | `molosk rules` | List the 84 rules with type, severity, and explanation. `--format json` prints the same catalog as JSON. |
 | `molosk init [PATH]` | Create a commented `molosk.toml`. `--force` overwrites an existing one. |
-| `molosk login --server URL --token TOKEN` | Validate the token and store dashboard access in the user's configuration folder. |
+| `molosk login --server URL` | Ask for the token without echo (or read it from the standard input or from `MOLOSK_TOKEN`), validate it, and store dashboard access in the user's configuration folder. `--token TOKEN` still works, with a warning: an argument stays in the shell history and shows in the process list. |
 | `molosk logout` | Remove the stored access. |
 | `molosk banner --from report.json` | Write the SVG banners from a JSON scan report, without scanning again. |
 | `molosk readme [PATH]` | Add or update the banners in the README, between the Molosk markers. |
@@ -263,10 +263,10 @@ molosk scan --fail-on critical   # for CI: exit code 1 on a critical finding or 
 | `-o, --output FILE` | Write the report to the file instead of printing it. |
 | `--fail-on SEVERITY` | Fail when there is a finding with this severity or worse: `blocker`, `critical`, `major`, `minor`. |
 | `--fail-on-rating RATING` | Fail when any of the four ratings is this or worse: `A` to `E`. For example, `D` fails on D or E. |
-| `--offline` | Make no network calls. Cannot be combined with `--upload`. |
-| `--upload` | Send the metrics to the Molosk dashboard. Never the code. |
+| `--offline` | Make no network calls: no vulnerability lookup (which sends dependency names and versions to OSV) and no upload. Cannot be combined with `--upload`. |
+| `--upload` | Send the results to the Molosk dashboard: metrics, project name, repository address, branch, commit, and the dependency list with the path of each manifest. Never the code. |
 | `--with-locations` | With `--upload`: include rule, file, and line of each finding. Never the snippet. |
-| `--server URL` | Dashboard address. Also: `MOLOSK_SERVER`, `molosk.toml`, `molosk login`. |
+| `--server URL` | Dashboard address. Also: `MOLOSK_SERVER`, `molosk login`; default `https://app.molosk.com`. The project's `molosk.toml` cannot choose it (see [Dashboard access](#dashboard-access)). |
 | `--token TOKEN` | Scanner token. Also: `MOLOSK_TOKEN`, `molosk login`. |
 | `--project NAME` | Project name. Default: `molosk.toml` or the folder name. |
 | `--exclude GLOB` | Leave files out of the scan, `.gitignore` style. Repeatable. |
@@ -493,7 +493,7 @@ jobs:
           if git diff --cached --quiet; then echo "Banners unchanged."; exit 0; fi
           git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "docs(readme): update Molosk banners [skip ci]"
           git push
-      # optional: metrics on the Molosk dashboard (never the code)
+      # optional: results on the Molosk dashboard (metrics, project and git data, dependency list; never the code)
       - name: Upload metrics to the dashboard
         if: github.event_name == 'push'
         run: molosk scan . --upload
@@ -610,7 +610,7 @@ Without `--offline`, the scanner queries [OSV](https://osv.dev) and shows, per d
 `molosk init` creates the commented file in the project. Fields:
 
 ```toml
-server = "https://molosk.example.com"      # dashboard, only used with --upload
+server = "https://molosk.example.com"      # dashboard this project reports to: a check, not a destination (see below)
 project = "my-project"                      # name on the dashboard; default: the folder name
 lang = "en"                                 # output language: en, pt-BR or es; default: the system language
 
@@ -629,11 +629,24 @@ Command-line options take priority over the file. The file does not accept a tok
 
 ### Dashboard access
 
-Lookup order for the address: `--server`, `MOLOSK_SERVER`, `molosk.toml`, `molosk login`. For the token: `--token`, `MOLOSK_TOKEN`, `molosk login`.
+The token and the address it is sent to are chosen only by whoever runs the command. The scanned project may be somebody else's repository, so its `molosk.toml` **cannot redirect a token**:
+
+| Token comes from | Address given by `--server` or `MOLOSK_SERVER` | No address given |
+| --- | --- | --- |
+| `--token` or `MOLOSK_TOKEN` | Sent to that address. | Sent to the address of `molosk login`, when there is one; otherwise to `https://app.molosk.com`. |
+| `molosk login` (stored) | Sent only if it is the address of that login; otherwise refused. | Sent to the address of that login. |
+
+- Precedence: flag, then environment variable, then what `molosk login` stored, then the default. `molosk.toml` is not in the list.
+- The `server` key of `molosk.toml` is a check: when no address is given by flag or environment and the file names a different dashboard than the one above, the upload is **refused** (exit code 2) before anything is sent, with a message saying how to authorize it: `molosk login --server URL`, or `--server URL`/`MOLOSK_SERVER` together with a token for that server.
+- `https://` only. `http://` is accepted just for the machine itself (`localhost`, `127.0.0.1`, `[::1]`), in `scan` and in `login`; addresses with a user (`user@host`), a query, or a fragment are refused.
+- A request that carries the token never follows a redirect: the answer is reported as an error naming the new address.
+- In CI, set both `MOLOSK_SERVER` and `MOLOSK_TOKEN`, as the generated workflows do.
+
+`molosk login --server URL` asks for the token without echo. It also reads it from the standard input (`molosk login --server URL < token.txt`) or from `MOLOSK_TOKEN`. Avoid `--token`: the value stays in the shell history and shows in the process list.
 
 `molosk login` validates the token at `GET /api/v1/whoami` and writes `config.toml` to:
 
-- Linux: `$XDG_CONFIG_HOME/molosk` or `~/.config/molosk` (mode 600)
+- Linux: `$XDG_CONFIG_HOME/molosk` or `~/.config/molosk` (mode 600, also when the file already existed)
 - macOS: `~/Library/Application Support/molosk` (mode 600)
 - Windows: `%APPDATA%\molosk`
 
@@ -745,6 +758,7 @@ Useful Make targets are also available:
 ```bash
 make build
 make test
+make test-linux
 make lint
 make scan
 make docker-build
@@ -779,12 +793,14 @@ The scanner is built so that the analysis itself is never a data leak.
    - `findings`: `null`. With `--with-locations`, the list of `{ rule, file, line }`.
 
    Never sent: code snippets, file contents, the local folder, vulnerability details. Private libraries are part of the uploaded dependency list, because the dashboard shows you your own; by the platform contract they stay only in the owner's document and never enter the public base.
-7. **The token stays out of the project.** `molosk login` writes the address and the token to the user's configuration folder. `molosk.toml` does not accept a token.
-8. **Secrets found are not copied.** For rules V001 and V002 the value is hidden even in the local report.
-9. **The container runs unprivileged.** The image runs as a non-root user, and the Compose service mounts the scanned folder read-only, with a read-only root filesystem and no capabilities.
+7. **The token stays out of the project, and the project cannot move it.** `molosk login` writes the address and the token to the user's configuration folder. `molosk.toml` does not accept a token, and its `server` key cannot send your token anywhere: the token only goes to the address you gave yourself (see [Dashboard access](#dashboard-access)), over `https://`, and never along a redirect.
+8. **Nothing is written through a symbolic link.** The scanned folder may carry links planted by somebody else. Whatever the scanner writes inside the project (the README, `.molosk/banners` and each SVG, `.molosk/public-report.json`, `molosk.toml`, and `--output`, `--summary`, or `--banner-dir` when they point into the project) is refused when the target is a symbolic link or when its real location is outside the project folder. A path that does not go through the project, such as `--summary "$RUNNER_TEMP/molosk.md"`, is your explicit choice and is written as given. The scan itself does not follow links either: a linked file or folder is not read.
+9. **Names are plain text.** The project name goes into the README title, the Markdown summary, and the SVG banners as a single line, with control characters removed and Markdown and HTML neutralized.
+10. **Secrets found are not copied.** For rules V001 and V002 the value is hidden even in the local report.
+11. **The container runs unprivileged.** The image runs as a non-root user, and the Compose service mounts the scanned folder read-only, with a read-only root filesystem and no capabilities.
 
 > [!IMPORTANT]
-> The installers verify the SHA-256 of the download against `manifest.json`, served from the same address. That protects against a corrupted download, not against a compromised download address. Review [`install.sh`](install.sh) or [`install.ps1`](install.ps1) before piping them into a shell when that matters to you.
+> The installers download only over `https://` and verify the SHA-256 of the archive against `manifest.json`, served from the same address. That protects against a corrupted download and against tampering on the network, not against a compromised download address. Review [`install.sh`](install.sh) or [`install.ps1`](install.ps1) before piping them into a shell when that matters to you.
 
 ## Limits
 

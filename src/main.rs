@@ -1,7 +1,9 @@
 //! Molosk Scanner (community): local analysis of code and dependencies.
 //!
 //! The scanner never uploads source code, snippets or file contents.
-//! Sending metrics to the dashboard is optional (`--upload`).
+//! What leaves the machine: dependency names and versions, looked up on OSV
+//! (unless `--offline`; private libraries never), and, only with `--upload`, the
+//! results sent to the dashboard (see `upload.rs` for the exact list).
 
 mod analyze;
 mod banner;
@@ -11,6 +13,7 @@ mod http;
 mod i18n;
 mod manifest;
 mod osv;
+mod prompt;
 mod readme;
 mod report;
 mod rules;
@@ -49,7 +52,7 @@ mod exit {
 #[command(
     name = "molosk",
     version,
-    about = "Molosk Scanner: the watchdog for your libraries.\nScans code and dependencies on your machine. Never uploads source code."
+    about = "Molosk Scanner: the watchdog for your libraries.\nScans code and dependencies on your machine. Never uploads source code.\nWithout --offline, dependency names and versions are looked up on OSV (api.osv.dev)."
 )]
 struct Cli {
     /// Output language: pt-BR, en or es (or MOLOSK_LANG, molosk.toml, system language)
@@ -83,9 +86,9 @@ enum Cmd {
         /// Address of the Molosk dashboard (or the MOLOSK_SERVER variable)
         #[arg(long, env = "MOLOSK_SERVER")]
         server: String,
-        /// Personal scanner token, mlk_... (or the MOLOSK_TOKEN variable)
+        /// Personal scanner token, mlk_... Prefer leaving it out: the token is then read from MOLOSK_TOKEN, from the standard input, or asked for without echo
         #[arg(long, env = "MOLOSK_TOKEN", hide_env_values = true)]
-        token: String,
+        token: Option<String>,
     },
     /// Remove the stored access
     Logout,
@@ -169,16 +172,16 @@ struct ScanArgs {
     /// Fail (exit code 1) if any rating is this or worse: A, B, C, D, E
     #[arg(long, value_name = "RATING")]
     fail_on_rating: Option<String>,
-    /// Make no network calls (no vulnerability lookup, no upload)
+    /// Make no network calls: no vulnerability lookup (which sends dependency names and versions to OSV) and no upload
     #[arg(long, conflicts_with = "upload")]
     offline: bool,
-    /// Send the metrics to the Molosk dashboard (never the code)
+    /// Send the results to the Molosk dashboard: metrics, project name, repository address, branch, commit and the dependency list with the path of each manifest (never source code)
     #[arg(long)]
     upload: bool,
     /// With --upload: include rule, file and line of each finding (never the snippet)
     #[arg(long, requires = "upload")]
     with_locations: bool,
-    /// Address of the Molosk dashboard (or MOLOSK_SERVER, molosk.toml, `molosk login`)
+    /// Address of the Molosk dashboard (or MOLOSK_SERVER, `molosk login`; default https://app.molosk.com). The molosk.toml of the project cannot choose it
     #[arg(long, env = "MOLOSK_SERVER", value_name = "URL")]
     server: Option<String>,
     /// Personal scanner token (or MOLOSK_TOKEN, `molosk login`)
@@ -360,7 +363,11 @@ fn main() -> ExitCode {
             ExitCode::from(exit::OK)
         }
         Cmd::Init { path, force } => cmd_init(path, force),
-        Cmd::Login { server, token } => cmd_login(&server, &token),
+        Cmd::Login { server, token } => {
+            // a token typed as an argument stays in the shell history and shows in the process list
+            let typed = matches.subcommand_matches("login").and_then(|m| m.value_source("token")) == Some(clap::parser::ValueSource::CommandLine);
+            cmd_login(&server, token, typed)
+        }
         Cmd::Logout => match config::clear_user() {
             Ok(true) => {
                 println!("{}", t!("logout.removed"));
@@ -382,14 +389,15 @@ fn main() -> ExitCode {
 }
 
 /// Writes the banners and the Markdown summary of a report. Returns the error message.
-fn write_banners(report: &serde_json::Value, models: &[banner::Model], dir: &std::path::Path, theme: banner::Theme, with_date: bool, summary: Option<&PathBuf>) -> Result<(), String> {
+/// `root` is the project folder, which bounds what is written inside it (see `util::guard_write`).
+fn write_banners(root: &std::path::Path, report: &serde_json::Value, models: &[banner::Model], dir: &std::path::Path, theme: banner::Theme, with_date: bool, summary: Option<&PathBuf>) -> Result<(), String> {
     let data = banner::Data::from_report(report, with_date)?;
     if !models.is_empty() {
-        let (files, changed) = banner::write_all(dir, models, theme, &data)?;
+        let (files, changed) = banner::write_all(root, dir, models, theme, &data)?;
         eprintln!("molosk: {}", t!("banner.written", n = files.len(), dir = dir.display(), changed = changed));
     }
     if let Some(path) = summary {
-        std::fs::write(path, banner::summary_markdown(&data)).map_err(|e| t!("err.write", path = path.display(), err = e))?;
+        util::write_guarded(root, path, banner::summary_markdown(&data).as_bytes())?;
         eprintln!("molosk: {}", t!("banner.summary_written", path = path.display()));
     }
     Ok(())
@@ -418,7 +426,8 @@ fn cmd_banner(from: Option<PathBuf>, model: &[String], dir: &std::path::Path, th
         Ok(v) => v,
         Err(e) => return fail(exit::USAGE, &t!("banner.err.json", path = from.display(), err = e)),
     };
-    match write_banners(&report, &models, dir, theme, !no_date, summary.as_ref()) {
+    // no project folder is given to this command: the current folder plays that part
+    match write_banners(std::path::Path::new("."), &report, &models, dir, theme, !no_date, summary.as_ref()) {
         Ok(()) => ExitCode::from(exit::OK),
         Err(e) => fail(if e.contains(report::REPORT_SCHEMA) { exit::USAGE } else { exit::SCAN }, &e),
     }
@@ -443,6 +452,12 @@ fn cmd_readme(path: &std::path::Path, file: &std::path::Path, dir: &std::path::P
     };
     let target = path.join(file);
     let banners = path.join(dir);
+    // the README and the banner folder belong to the project: no symbolic links, nothing that leads outside it
+    for checked in [&target, &banners] {
+        if let Err(e) = util::guard_write(path, checked) {
+            return fail(exit::SCAN, &e);
+        }
+    }
     let mut found = readme::detect(&banners);
     if let Some(wanted) = &wanted {
         if let Some(missing) = wanted.iter().find(|m| !found.iter().any(|(f, _, _)| f == *m)) {
@@ -462,7 +477,13 @@ fn cmd_readme(path: &std::path::Path, file: &std::path::Path, dir: &std::path::P
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
         Err(e) => return fail(exit::SCAN, &t!("err.read", path = target.display(), err = e)),
     };
-    let project = config::load_project(path).ok().and_then(|c| c.project).or_else(|| std::fs::canonicalize(path).ok().and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()))).unwrap_or_else(|| "README".into());
+    let project = config::load_project(path)
+        .ok()
+        .and_then(|c| c.project)
+        .or_else(|| std::fs::canonicalize(path).ok().and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned())))
+        .map(|n| util::clean_name(&n))
+        .filter(|n| !n.is_empty())
+        .unwrap_or_else(|| "README".into());
     let next = match readme::apply(&current, &readme::block(&base, &found, link), &project) {
         Ok(n) => n,
         Err(e) => return fail(exit::USAGE, &e),
@@ -475,12 +496,12 @@ fn cmd_readme(path: &std::path::Path, file: &std::path::Path, dir: &std::path::P
         println!("{}", t!("readme.outdated", path = target.display()));
         return ExitCode::from(exit::GATE);
     }
-    match std::fs::write(&target, next.as_bytes()) {
+    match util::write_guarded(path, &target, next.as_bytes()) {
         Ok(()) => {
             println!("{}", t!("readme.updated", path = target.display(), n = found.len()));
             ExitCode::from(exit::OK)
         }
-        Err(e) => fail(exit::SCAN, &t!("err.write", path = target.display(), err = e)),
+        Err(e) => fail(exit::SCAN, &e),
     }
 }
 
@@ -492,26 +513,46 @@ fn cmd_init(path: PathBuf, force: bool) -> ExitCode {
     if file.exists() && !force {
         return fail(exit::USAGE, &t!("init.exists", path = file.display()));
     }
-    match std::fs::write(&file, config::template()) {
+    match util::write_guarded(&path, &file, config::template().as_bytes()) {
         Ok(()) => {
             println!("{}", t!("init.created", path = file.display()));
             ExitCode::from(exit::OK)
         }
-        Err(e) => fail(exit::SCAN, &t!("err.write", path = file.display(), err = e)),
+        Err(e) => fail(exit::SCAN, &e),
     }
 }
 
-fn cmd_login(server: &str, token: &str) -> ExitCode {
+/// The token for `molosk login` when it was not given by `--token` or `MOLOSK_TOKEN`:
+/// asked for without echo on a terminal, or read from the first line of the standard input
+/// (`molosk login --server ... < token.txt`). Neither way leaves it in the shell history
+/// or in the process list.
+fn read_token() -> Result<String, String> {
+    if std::io::stdin().is_terminal() {
+        return prompt::secret(t!("login.prompt")).map_err(|e| t!("login.read_failed", err = e));
+    }
+    let mut line = String::new();
+    std::io::stdin().read_line(&mut line).map_err(|e| t!("login.read_failed", err = e))?;
+    Ok(line)
+}
+
+fn cmd_login(server: &str, token: Option<String>, typed: bool) -> ExitCode {
     let server = match config::normalize_server(server) {
         Ok(s) => s,
         Err(e) => return fail(exit::USAGE, &e),
     };
+    if typed {
+        warn(t!("login.token_flag_warning"));
+    }
+    let token = match token.filter(|t| !t.trim().is_empty()).map(Ok).unwrap_or_else(read_token) {
+        Ok(t) => t,
+        Err(e) => return fail(exit::USAGE, &e),
+    };
     let token = token.trim();
+    if token.is_empty() {
+        return fail(exit::USAGE, t!("login.no_token"));
+    }
     if !upload::token_looks_valid(token) {
         return fail(exit::USAGE, t!("login.bad_token"));
-    }
-    if server.starts_with("http://") && !server.contains("://localhost") && !server.contains("://127.0.0.1") {
-        warn(t!("login.http_warning"));
     }
     match upload::whoami(&server, token) {
         Ok(id) => match config::save_user(&config::UserConfig { server: Some(server.clone()), token: Some(token.to_string()) }) {
@@ -562,17 +603,10 @@ fn cmd_scan(args: ScanArgs, mut lang: i18n::Sources) -> ExitCode {
     // upload target: resolved before the scan, to fail early
     let mut target: Option<(String, String)> = None;
     if args.upload {
-        let user = config::load_user();
-        let server = args.server.clone().or(project_cfg.server.clone()).or(user.server);
-        let token = args.token.clone().or(user.token);
-        let Some(server) = server else {
-            return fail(exit::USAGE, t!("upload.need_server"));
-        };
-        let Some(token) = token else {
-            return fail(exit::USAGE, t!("upload.need_token"));
-        };
-        match config::normalize_server(&server) {
-            Ok(s) => target = Some((s, token.trim().to_string())),
+        // `args.server` and `args.token` come from the flag or the environment, never from the project;
+        // the `server` of the project's molosk.toml cannot redirect a token (see `config::resolve_upload`)
+        match config::resolve_upload(args.server.as_deref(), args.token.as_deref(), &config::load_user(), project_cfg.server.as_deref()) {
+            Ok(t) => target = Some(t),
             Err(e) => return fail(exit::USAGE, &e),
         }
     }
@@ -606,8 +640,8 @@ fn cmd_scan(args: ScanArgs, mut lang: i18n::Sources) -> ExitCode {
     };
     match &args.output {
         Some(path) => {
-            if let Err(e) = std::fs::write(path, body.as_bytes()) {
-                return fail(exit::SCAN, &t!("err.write", path = path.display(), err = e));
+            if let Err(e) = util::write_guarded(&args.path, path, body.as_bytes()) {
+                return fail(exit::SCAN, &e);
             }
             eprintln!(
                 "molosk: {}",
@@ -635,7 +669,7 @@ fn cmd_scan(args: ScanArgs, mut lang: i18n::Sources) -> ExitCode {
     if !banner_models.is_empty() || args.summary.is_some() {
         let dir = args.banner_dir.clone().unwrap_or_else(|| args.path.join(banner::DEFAULT_DIR));
         let value = serde_json::to_value(&rep).unwrap_or_default();
-        if let Err(e) = write_banners(&value, &banner_models, &dir, banner_theme, !args.banner_no_date, args.summary.as_ref()) {
+        if let Err(e) = write_banners(&args.path, &value, &banner_models, &dir, banner_theme, !args.banner_no_date, args.summary.as_ref()) {
             eprintln!("molosk: {}: {e}", t!("label.error"));
             code = exit::SCAN;
         }
@@ -659,9 +693,9 @@ fn cmd_scan(args: ScanArgs, mut lang: i18n::Sources) -> ExitCode {
                 if let Some(u) = &r.public_url {
                     eprintln!("molosk: {}", t!("upload.public", url = u));
                 }
-                if args.path.is_dir() && (r.public_url.is_some() || args.path.join(readme::PUBLIC_LINK_FILE).exists()) {
+                if args.path.is_dir() && (r.public_url.is_some() || std::fs::symlink_metadata(args.path.join(readme::PUBLIC_LINK_FILE)).is_ok()) {
                     if let Err(e) = readme::remember_public_link(&args.path, r.public_url.as_deref()) {
-                        warn(&t!("err.write", path = args.path.join(readme::PUBLIC_LINK_FILE).display(), err = e));
+                        warn(&e);
                     }
                 }
             }

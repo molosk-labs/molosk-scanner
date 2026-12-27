@@ -183,7 +183,8 @@ impl Data {
         let deps = report["dependencies"].as_array().map(Vec::as_slice).unwrap_or(&[]);
         let count = |f: &dyn Fn(&Value) -> bool| deps.iter().filter(|d| f(d)).count() as u64;
         let mut d = Data {
-            project: report["project"]["name"].as_str().unwrap_or("").to_string(),
+            // the report may have been written by anything: the name is cleaned again here
+            project: crate::util::clean_name(report["project"]["name"].as_str().unwrap_or("")),
             version: report["scanner"]["version"].as_str().unwrap_or("").to_string(),
             date: if with_date { report["scannedAt"].as_str().unwrap_or("").chars().take(10).collect() } else { String::new() },
             code_analyzed: report["codeAnalyzed"].as_bool().unwrap_or(true),
@@ -540,11 +541,10 @@ fn vulns_badge(p: &Pal, d: &Data) -> String {
         pieces.push(Piece::Gap(6.0));
         pieces.push(Piece::Text(t!("banner.vulns.none").to_string(), p.grades[0], 700));
     } else {
-        for i in 0..4 {
+        for (i, &n) in d.vuln_severities.iter().enumerate() {
             if i > 0 {
                 pieces.push(Piece::Gap(12.0));
             }
-            let n = d.vuln_severities[i];
             pieces.push(Piece::Dot(if n > 0 { p.vuln(i) } else { p.gray }));
             pieces.push(Piece::Gap(5.0));
             pieces.push(Piece::Text(i18n::thousands(n), if n > 0 { p.text } else { p.muted }, 700));
@@ -633,12 +633,12 @@ fn summary_card(p: &Pal, d: &Data) -> String {
         if d.vulns == 0 {
             s.text(x, base + 40.0, 12.5, 400, p.text2, "start", t!("banner.vulns.none"));
         } else {
-            for i in 0..4 {
-                let n = i18n::thousands(d.vuln_severities[i]);
-                s.circle(x + 4.5, base + 35.5, 4.5, if d.vuln_severities[i] > 0 { p.vuln(i) } else { p.gray });
+            for (i, &count) in d.vuln_severities.iter().enumerate() {
+                let n = i18n::thousands(count);
+                s.circle(x + 4.5, base + 35.5, 4.5, if count > 0 { p.vuln(i) } else { p.gray });
                 s.text(x + 13.0, base + 40.0, 12.5, 700, p.text, "start", &n);
                 let after = x + 13.0 + text_width(&n, 12.5, true) + 4.0;
-                let label = vuln_label(i, d.vuln_severities[i]);
+                let label = vuln_label(i, count);
                 s.text(after, base + 40.0, 12.0, 400, p.muted, "start", label);
                 x = after + text_width(label, 12.0, false) + 11.0;
             }
@@ -797,7 +797,10 @@ pub fn render(model: Model, d: &Data, light: bool) -> String {
 
 /// Writes the requested models to `dir`. A file that already has the same content
 /// is not rewritten. Returns the files written and how many changed.
-pub fn write_all(dir: &Path, models: &[Model], theme: Theme, d: &Data) -> Result<(Vec<PathBuf>, usize), String> {
+/// `root` is the project folder: nothing is written through a symbolic link or to a
+/// place that really is outside it (see `util::guard_write`).
+pub fn write_all(root: &Path, dir: &Path, models: &[Model], theme: Theme, d: &Data) -> Result<(Vec<PathBuf>, usize), String> {
+    crate::util::guard_write(root, dir)?;
     std::fs::create_dir_all(dir).map_err(|e| t!("err.write", path = dir.display(), err = e))?;
     let mut files = Vec::new();
     let mut changed = 0;
@@ -808,6 +811,7 @@ pub fn write_all(dir: &Path, models: &[Model], theme: Theme, d: &Data) -> Result
             }
             let path = dir.join(file_name(model, light));
             let svg = render(model, d, light);
+            crate::util::guard_write(root, &path)?;
             if std::fs::read_to_string(&path).ok().as_deref() != Some(svg.as_str()) {
                 std::fs::write(&path, svg.as_bytes()).map_err(|e| t!("err.write", path = path.display(), err = e))?;
                 changed += 1;
@@ -830,7 +834,7 @@ pub fn summary_markdown(d: &Data) -> String {
         'D' => "🟠",
         _ => "🔴",
     };
-    let _ = writeln!(out, "## {}\n", t!("banner.md.title", project = d.project));
+    let _ = writeln!(out, "## {}\n", t!("banner.md.title", project = crate::util::md_text(&d.project)));
     if d.code_analyzed {
         let _ = writeln!(out, "| {} | {} | {} |", t!("banner.md.rating"), t!("banner.md.grade"), t!("banner.md.findings"));
         let _ = writeln!(out, "| --- | :---: | ---: |");

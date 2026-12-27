@@ -95,9 +95,11 @@ pub fn run(opts: &Options) -> Result<(Report, Vec<String>), String> {
     let git = util::git_info(&root);
     let name = opts
         .project
-        .clone()
-        .filter(|n| !n.trim().is_empty())
-        .or_else(|| root.file_name().map(|n| n.to_string_lossy().to_string()))
+        .as_deref()
+        // the name ends up in reports, banners and the README: one line, no control characters
+        .map(util::clean_name)
+        .filter(|n| !n.is_empty())
+        .or_else(|| root.file_name().map(|n| util::clean_name(&n.to_string_lossy())).filter(|n| !n.is_empty()))
         .unwrap_or_else(|| "projeto".into());
 
     // ---------- code ----------
