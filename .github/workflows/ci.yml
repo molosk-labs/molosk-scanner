@@ -14,7 +14,7 @@ env:
 jobs:
   commits:
     name: Conventional Commits
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
@@ -29,11 +29,18 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        # no runner local só há Linux; Windows e macOS entram quando houver executores hospedados
+        os: ${{ fromJSON(vars.RUNNER && format('["{0}"]', vars.RUNNER) || '["ubuntu-latest","windows-latest","macos-latest"]') }}
     steps:
       - uses: actions/checkout@v4
       - name: Rust estável
-        run: rustup toolchain install stable --profile minimal --component clippy && rustup default stable
+        shell: bash
+        run: |
+          if ! command -v rustup > /dev/null; then
+            curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
+            echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"; export PATH="$HOME/.cargo/bin:$PATH"
+          fi
+          rustup toolchain install stable --profile minimal --component clippy && rustup default stable
       - uses: actions/cache@v4
         with:
           path: |

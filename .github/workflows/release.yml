@@ -25,6 +25,7 @@ jobs:
     outputs:
       version: ${{ steps.v.outputs.version }}
       released: ${{ steps.v.outputs.released }}
+      matrix: ${{ steps.m.outputs.matrix }}
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
@@ -35,6 +36,23 @@ jobs:
       - name: Próxima versão
         id: v
         run: bash .github/scripts/next-version.sh release-notes.md
+      - name: Plataformas a compilar
+        id: m
+        # Linux x86_64 compila nativo; Linux ARM64 e Windows saem por compilação cruzada no mesmo
+        # executor (funciona no runner local). macOS só compila em executor da Apple: entra na
+        # lista quando a variável MACOS_RUNNER do repositório estiver definida (ex.: macos-latest).
+        env:
+          LINUX: ${{ vars.RUNNER || 'ubuntu-latest' }}
+          MACOS: ${{ vars.MACOS_RUNNER }}
+        run: |
+          m='{"target":"x86_64-unknown-linux-musl","os":"'$LINUX'","ext":"","native":true}'
+          m="$m"',{"target":"aarch64-unknown-linux-musl","os":"'$LINUX'","ext":"","native":false}'
+          m="$m"',{"target":"x86_64-pc-windows-gnu","os":"'$LINUX'","ext":".exe","native":false}'
+          if [ -n "$MACOS" ]; then
+            m="$m"',{"target":"aarch64-apple-darwin","os":"'$MACOS'","ext":"","native":true}'
+            m="$m"',{"target":"x86_64-apple-darwin","os":"'$MACOS'","ext":"","native":false}'
+          fi
+          echo "matrix=[$m]" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         with: { name: release-notes, path: release-notes.md }
 
@@ -48,13 +66,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          # Linux: binário estático (musl), roda em qualquer distribuição
-          - { target: x86_64-unknown-linux-musl, os: "${{ vars.RUNNER || 'ubuntu-latest' }}", ext: "" }
-          - { target: aarch64-unknown-linux-musl, os: ubuntu-24.04-arm, ext: "" }
-          - { target: x86_64-pc-windows-msvc, os: windows-latest, ext: ".exe" }
-          - { target: x86_64-apple-darwin, os: macos-latest, ext: "" }
-          - { target: aarch64-apple-darwin, os: macos-latest, ext: "" }
+        include: ${{ fromJSON(needs.version.outputs.matrix) }}
     steps:
       - uses: actions/checkout@v4
 
@@ -77,19 +89,32 @@ jobs:
           rustup default stable
           rustup target add ${{ matrix.target }}
 
-      - name: Ferramentas musl
-        if: contains(matrix.target, 'musl')
-        run: command -v musl-gcc > /dev/null || (sudo apt-get update && sudo apt-get install -y musl-tools)
+      - name: Compiladores para o alvo
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          pkgs=""
+          case "${{ matrix.target }}" in
+            x86_64-unknown-linux-musl)  command -v musl-gcc > /dev/null || pkgs="musl-tools" ;;
+            aarch64-unknown-linux-musl) command -v aarch64-linux-gnu-gcc > /dev/null || pkgs="gcc-aarch64-linux-gnu" ;;
+            x86_64-pc-windows-gnu)      command -v x86_64-w64-mingw32-gcc > /dev/null || pkgs="gcc-mingw-w64-x86-64" ;;
+          esac
+          if [ -n "$pkgs" ]; then
+            SUDO=""; [ "$(id -u)" = 0 ] || SUDO="sudo"
+            $SUDO apt-get update -qq && $SUDO apt-get install -y -qq --no-install-recommends $pkgs
+          fi
+          echo "CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER=aarch64-linux-gnu-gcc" >> "$GITHUB_ENV"
+          echo "CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER=x86_64-w64-mingw32-gcc" >> "$GITHUB_ENV"
 
       - name: Testes
-        # o alvo x86_64 do macOS é compilado num runner arm64: lá só compila
-        if: matrix.target != 'x86_64-apple-darwin'
+        # só onde o binário roda no próprio executor; os alvos cruzados apenas compilam
+        if: matrix.native
         run: cargo test --locked --target ${{ matrix.target }}
 
       - name: Compilar
         run: cargo build --locked --release --target ${{ matrix.target }}
         env:
-          # no Windows, embute o runtime C para não depender do VC++ Redistributable
+          # no Windows, embute o runtime C para o .exe não depender de DLL nenhuma
           RUSTFLAGS: ${{ contains(matrix.target, 'windows') && '-C target-feature=+crt-static' || '' }}
 
       - name: Empacotar
@@ -98,8 +123,8 @@ jobs:
           name="molosk-v${VERSION}-${{ matrix.target }}"
           mkdir "$name"
           cp "target/${{ matrix.target }}/release/molosk${{ matrix.ext }}" README.md LICENSE "$name/"
-          if [ "${{ runner.os }}" = "Windows" ]; then
-            7z a "$name.zip" "$name" > /dev/null
+          if [ "${{ matrix.ext }}" = ".exe" ]; then
+            if command -v zip > /dev/null; then zip -qr "$name.zip" "$name"; else 7z a "$name.zip" "$name" > /dev/null; fi
             echo "ASSET=$name.zip" >> "$GITHUB_ENV"
           else
             tar -czf "$name.tar.gz" "$name"
