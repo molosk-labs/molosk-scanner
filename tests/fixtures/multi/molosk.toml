@@ -1,0 +1,5 @@
+project = "exemplo-multi"
+private = ["nuget:Acme.*", "interna-*"]
+
+[gate]
+fail_on = "blocker"

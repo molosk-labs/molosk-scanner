@@ -1,0 +1,2 @@
+# Bibliotecas internas: nunca consultadas fora desta máquina.
+private = ["@acme/*"]

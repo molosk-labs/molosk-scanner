@@ -1,0 +1,19 @@
+{
+  "name": "node-suspeito",
+  "version": "1.0.0",
+  "description": "Exemplo para os testes do Molosk Scanner",
+  "main": "src/index.js",
+  "scripts": {
+    "postinstall": "node scripts/setup.js",
+    "test": "node src/index.js"
+  },
+  "dependencies": {
+    "lodash": "^4.17.20",
+    "minimist": "1.2.5",
+    "@acme/interno": "2.0.0",
+    "vizinho": "file:../vizinho"
+  },
+  "devDependencies": {
+    "left-pad": "1.3.0"
+  }
+}
