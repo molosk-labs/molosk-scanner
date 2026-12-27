@@ -85,6 +85,7 @@ Opções do `scan`:
 | `--no-deps` | Não lê os arquivos de dependências. |
 | `--no-code` | Não analisa o código, só as dependências. |
 | `--no-color` | Desliga as cores do relatório de texto. A variável `NO_COLOR` faz o mesmo. |
+| `--lang IDIOMA` | Idioma da saída: `pt-BR`, `en` ou `es`. Vale para todos os comandos. Veja [Idiomas](#idiomas). |
 
 Outros comandos:
 
@@ -96,6 +97,26 @@ molosk login --server https://molosk.exemplo.com.br --token mlk_...
 molosk logout
 molosk version
 ```
+
+### Idiomas
+
+A saída sai em português do Brasil (`pt-BR`), inglês (`en`) ou espanhol (`es`). O idioma é escolhido nesta ordem:
+
+1. opção `--lang` (em qualquer comando): `molosk scan --lang en`, `molosk --lang es rules`;
+2. variável de ambiente `MOLOSK_LANG`;
+3. chave `lang` do `molosk.toml` (no `scan`, o da pasta analisada; nos outros comandos, o da pasta atual);
+4. idioma do sistema: `LC_ALL`, `LC_MESSAGES` e `LANG`; no Windows, sem essas variáveis, a língua de exibição do usuário;
+5. `pt-BR`.
+
+Variantes regionais são aceitas e caem no idioma correspondente: `pt`, `pt_BR`, `en-US`, `es-ES`, `es_MX.UTF-8`. Um idioma desconhecido em `--lang`, `MOLOSK_LANG` ou `molosk.toml` é erro de uso (código 2). Um idioma de sistema sem tradução (`fr_FR`, `C`) cai para `pt-BR`, sem erro.
+
+Em CI, fixe o idioma (`MOLOSK_LANG=pt-BR` ou `--lang`) se algum passo lê o texto da saída: sem isso, vale o idioma da máquina.
+
+O que muda com o idioma: a ajuda, as mensagens de progresso, de erro e de aviso, os relatórios `text` e `html` (inclusive o atributo `lang` da página), os textos do SARIF (`message.text`, descrições e `tags` das regras), o `molosk rules`, o modelo criado pelo `molosk init` e os rótulos de tipo, gravidade e nota. Números seguem o idioma (`1.234,5` em pt-BR e es; `1,234.5` em en).
+
+O que **não** muda: códigos de saída, ids de regra, nomes de campos e valores enumerados (`suspeita`, `vuln`, `blocker`, `CRITICAL`, `prod`...), o esquema `molosk.report/1` e o envio `molosk.scan/1`, que é idêntico em qualquer idioma (não leva texto traduzido). No JSON, só os campos de texto livre seguem o idioma; a lista está em [`json`](#json).
+
+Ficam em inglês alguns textos gerados pelo próprio analisador de argumentos (clap): os erros de argumento inválido (`error: unexpected argument...`), os marcadores `[OPTIONS]`/`<COMMAND>` da linha de uso e os sufixos `[default: ...]`, `[possible values: ...]` e `[env: ...]` da ajuda. Mensagens que vêm de fora (erro do sistema operacional, resposta do painel, resumo de uma vulnerabilidade no OSV) aparecem como chegaram.
 
 ### Quais arquivos entram na análise
 
@@ -110,7 +131,7 @@ molosk version
 
 ### `text`
 
-Relatório de terminal em português: notas de A a E, métricas, achados agrupados por tipo com `arquivo:linha`, tabela de dependências e veredito. Sai colorido quando a saída é um terminal.
+Relatório de terminal, no [idioma](#idiomas) escolhido: notas de A a E, métricas, achados agrupados por tipo com `arquivo:linha`, tabela de dependências e veredito. Sai colorido quando a saída é um terminal.
 
 ### `json`
 
@@ -138,11 +159,13 @@ Esquema `molosk.report/1`. É estável: campos novos podem aparecer, os existent
 | `vulnerabilities` | `{ checked, reason, source, queried, total, depsAffected, bySeverity, truncated }` |
 | `gate` | `{ failed, reasons }`: resultado de `--fail-on` e `--fail-on-rating` |
 
-`snippet` existe só nos relatórios locais. Nas regras de segredo (V001 e V002) o valor é trocado por `…[oculto]` até no relatório local.
+`snippet` existe só nos relatórios locais. Nas regras de segredo (V001 e V002) o valor é trocado por `…[oculto]` (`…[hidden]` em inglês) até no relatório local.
+
+Campos de texto livre, que seguem o [idioma](#idiomas) da saída: `findings[].title`, `findings[].group`, `findings[].detail`, `findings[].snippet` nas regras de arquivo inteiro (ex.: "usa rede"; nas regras de linha é o trecho do código), `capabilities`, `verdict`, `note`, `manifests[].error`, `vulnerabilities.reason`, `gate.reasons` e, em `dependencies[].declared`, os avisos "herdada do projeto pai" e "caminho ou git". Todo o resto (nomes de campos, `rule`, `type`, `severity`, `counts`, `ratings`, `scope`, `eco`...) é igual em qualquer idioma: para integrar com outra ferramenta, use esses campos, não o texto. O mesmo vale para `molosk rules --format json`: `id`, `type`, `sev`, `langs` e `scope` são fixos; `label`, `plural`, `about`, `group`, `title` e `why` seguem o idioma.
 
 ### `sarif`
 
-SARIF 2.1.0, para o GitHub code scanning e outras ferramentas. Cada achado vira um resultado com regra, nível (`error` para bloqueante e crítica, `warning` para alta, `note` para baixa e informativa), arquivo e linha. Vulnerabilidades conhecidas de dependências entram como a regra `D001`, apontando para o arquivo de dependências. O SARIF não leva trechos de código.
+SARIF 2.1.0, para o GitHub code scanning e outras ferramentas. Cada achado vira um resultado com regra, nível (`error` para bloqueante e crítica, `warning` para alta, `note` para baixa e informativa), arquivo e linha. Vulnerabilidades conhecidas de dependências entram como a regra `D001`, apontando para o arquivo de dependências. O SARIF não leva trechos de código. As mensagens, as descrições e as `tags` das regras seguem o [idioma](#idiomas); `ruleId`, `level`, `partialFingerprints` e as propriedades `molosk/type` e `molosk/severity` não.
 
 ### `html`
 
@@ -278,6 +301,7 @@ Para conferir: `molosk scan --offline` não abre conexão nenhuma, e os testes e
 ```toml
 server = "https://molosk.exemplo.com.br"   # painel, usado só com --upload
 project = "meu-projeto"                     # nome no painel; padrão: nome da pasta
+lang = "pt-BR"                              # idioma da saída: pt-BR, en ou es; padrão: o do sistema
 
 exclude = ["legacy/**", "**/*.generated.cs"]
 
@@ -310,6 +334,8 @@ Ordem de busca do endereço: `--server`, `MOLOSK_SERVER`, `molosk.toml`, `molosk
 | --- | --- |
 | `MOLOSK_SERVER`, `MOLOSK_TOKEN` | Painel e token para `--upload` e `login`. |
 | `MOLOSK_CONFIG_DIR` | Pasta de configuração do usuário. |
+| `MOLOSK_LANG` | Idioma da saída: `pt-BR`, `en` ou `es`. Perde só para `--lang`. |
+| `LC_ALL`, `LC_MESSAGES`, `LANG` | Idioma do sistema, usado quando não há `--lang`, `MOLOSK_LANG` nem `lang` no `molosk.toml`. |
 | `MOLOSK_OSV_URL` | Endereço de um espelho do OSV (padrão `https://api.osv.dev`). |
 | `NO_COLOR` | Desliga as cores. `FORCE_COLOR` liga mesmo fora de um terminal. |
 | `MOLOSK_TIMING` | Com `1`, mostra no fim o tempo gasto por regra (diagnóstico). |
@@ -321,7 +347,7 @@ Ordem de busca do endereço: `--server`, `MOLOSK_SERVER`, `molosk.toml`, `molosk
 | --- | --- |
 | 0 | Análise concluída. Portões de qualidade aprovados ou não configurados. |
 | 1 | Portão de qualidade reprovado (`--fail-on`, `--fail-on-rating` ou `[gate]` do `molosk.toml`). |
-| 2 | Erro de uso ou de configuração: argumento inválido, `molosk.toml` inválido, `--upload` sem servidor ou token. |
+| 2 | Erro de uso ou de configuração: argumento inválido, `molosk.toml` inválido, idioma desconhecido, `--upload` sem servidor ou token. |
 | 3 | Falha na análise: pasta não encontrada, erro ao gravar o relatório. |
 | 4 | Falha no envio ao painel ou na validação do token. O relatório local sai mesmo assim. |
 
@@ -364,6 +390,7 @@ Organização do código:
 | `src/upload.rs` | Corpo `molosk.scan/1` e chamadas ao painel. |
 | `src/report/` | Saídas `text`, `json`, `sarif` e `html`. |
 | `src/config.rs` | `molosk.toml` e credenciais do usuário. |
+| `src/i18n/` | Idiomas: escolha do idioma (`mod.rs`), mensagens (`pt_br.rs`, `en.rs`, `es.rs`) e traduções do catálogo de regras (`rules.en.json`, `rules.es.json`). |
 
 Para atualizar o catálogo de regras a partir da plataforma:
 
@@ -371,6 +398,14 @@ Para atualizar o catálogo de regras a partir da plataforma:
 node tools/gen-rules.mjs caminho/para/collector/rules.mjs > src/rules_data.rs
 cargo test
 ```
+
+O gerador avisa (na saída de erro) quais regras estão sem tradução em `src/i18n/rules.en.json` e `rules.es.json`, e `cargo test` falha enquanto faltar alguma.
+
+Para mexer nos textos:
+
+- Mensagens: cada texto tem uma chave em `src/i18n/pt_br.rs` (a referência), `en.rs` e `es.rs`, com parâmetros no formato `{nome}`. No código, `t!("chave")` ou `t!("chave", nome = valor)`. Os testes exigem as mesmas chaves e os mesmos parâmetros nos três arquivos; se uma chave faltar em tempo de execução, sai o texto em pt-BR.
+- Regras: o pt-BR vem do catálogo (`rules_data.rs`, gerado). As traduções de título, descrição, grupo, tipo, gravidade e nota ficam em `src/i18n/rules.<idioma>.json`, indexadas pelo id.
+- Idioma novo: uma variante em `Lang` (`src/i18n/mod.rs`), uma tabela de mensagens e um `rules.<idioma>.json`.
 
 ## Licença
 

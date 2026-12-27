@@ -1,6 +1,10 @@
 # Configuração do Molosk Scanner para o próprio repositório do scanner.
 project = "molosk-scanner"
 
+# Idioma da saída: "pt-BR", "en" ou "es". Sem esta chave vale o idioma do sistema.
+# A opção --lang e a variável MOLOSK_LANG têm prioridade.
+# lang = "pt-BR"
+
 exclude = [
     # catálogo de regras: as expressões casam com os padrões que elas mesmas descrevem
     "src/rules_data.rs",
