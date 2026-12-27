@@ -1,4 +1,4 @@
-﻿# Instalador do Molosk Scanner para Windows.
+# Instalador do Molosk Scanner para Windows.
 #
 #   irm https://app.molosk.com/install.ps1 | iex
 #
@@ -31,6 +31,9 @@ if ($env:MOLOSK_NO_PATH -eq '1') { $NoPath = $true }
 
 $lang = if ($env:MOLOSK_LANG) { $env:MOLOSK_LANG } else { (Get-UICulture).Name }
 $lang = switch -Regex ($lang) { '^pt' { 'pt'; break } '^es' { 'es'; break } default { 'en' } }
+# Este arquivo é UTF-8 sem BOM (com BOM, o `irm | iex` não consegue ler o bloco param). O Windows PowerShell 5.1,
+# ao rodar o arquivo salvo em disco, lê como ANSI e embaralha os acentos: nesse caso as mensagens saem em inglês.
+if ('ã'.Length -ne 1) { $lang = 'en' }
 function Say([string]$pt, [string]$en, [string]$es) {
     $text = switch ($lang) { 'pt' { $pt } 'es' { $es } default { $en } }
     Write-Host "molosk: $text"

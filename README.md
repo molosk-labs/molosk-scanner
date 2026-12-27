@@ -47,6 +47,8 @@ Os dois scripts ([`install.sh`](install.sh) e [`install.ps1`](install.ps1)) faze
 
 Se o hash não confere, ou se ainda não há binário publicado para a plataforma, o script para com uma mensagem e não instala nada.
 
+O `install.ps1` é UTF-8 **sem BOM**: com BOM, o `irm | iex` não consegue ler o bloco `param`. Quem serve o arquivo precisa mandar `Content-Type: text/plain; charset=utf-8` (o nginx do `molosk-web` faz isso). Rodado como arquivo salvo em disco no Windows PowerShell 5.1, que lê sem BOM como ANSI, ele mostra as mensagens em inglês em vez de acentos embaralhados.
+
 #### O endereço de download
 
 `MOLOSK_DOWNLOAD_URL` (padrão `https://app.molosk.com/download`) é uma pasta com `manifest.json` e os arquivos. Quem publica é o `molosk-web` (`scripts/fetch-scanner.sh`). Formato do manifest (`molosk.download/1`):
@@ -75,7 +77,7 @@ A imagem ([`Dockerfile`](Dockerfile)) é o binário estático numa base Alpine, 
 
 - Para o scanner gravar na pasta montada (relatório, banners, README), rode com o seu usuário: `--user "$(id -u):$(id -g)"`.
 - Para enviar ao painel: `-e MOLOSK_SERVER -e MOLOSK_TOKEN` (sem o valor na linha de comando, o Docker repassa as variáveis do ambiente).
-- Para compilar a imagem: `docker buildx build --platform linux/amd64,linux/arm64 -t molosk-scanner .`. Só o binário de uma arquitetura: `docker buildx build --target binary --platform linux/arm64 --output type=local,dest=out .`.
+- Para compilar a imagem: `docker buildx build --platform linux/amd64,linux/arm64 -t molosk-scanner .`. Só o binário de uma arquitetura: `docker buildx build --target binary --platform linux/arm64 --output type=local,dest=out .`. A compilação é cruzada no estágio de build e o estágio final não tem `RUN`, então a imagem `arm64` sai de um runner `amd64` sem emulação. Em máquina pequena, `--build-arg JOBS=4` limita as tarefas do cargo.
 
 ### Binário pronto
 

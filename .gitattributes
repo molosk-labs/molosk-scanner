@@ -1,2 +1,6 @@
 *.sh text eol=lf
 .githooks/* text eol=lf
+Dockerfile text eol=lf
+.dockerignore text eol=lf
+# sem BOM e com LF: o `irm | iex` lê o install.ps1 como texto
+*.ps1 text eol=lf

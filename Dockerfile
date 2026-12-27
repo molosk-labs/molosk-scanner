@@ -11,8 +11,10 @@
 # 1) compila
 FROM --platform=$BUILDPLATFORM docker.io/library/rust:1-alpine AS build
 ARG TARGETARCH
-# versão gravada no binário; vazia = a do Cargo.toml
+# versão gravada no binário; vazia = a do Cargo.toml (o sed é o do busybox: nada de extensão do GNU; sem âncora de fim de linha, para valer também com CRLF)
 ARG VERSION=""
+# limite de tarefas paralelas do cargo, para compilar em máquina pequena; vazio = todos os núcleos
+ARG JOBS=""
 WORKDIR /build
 RUN case "$TARGETARCH" in \
       amd64) echo x86_64-unknown-linux-musl ;; \
@@ -23,11 +25,12 @@ RUN case "$TARGETARCH" in \
 COPY Cargo.toml Cargo.lock ./
 COPY src ./src
 RUN if [ -n "$VERSION" ]; then \
-      sed -i "0,/^version = \"[^\"]*\"/s//version = \"$VERSION\"/" Cargo.toml \
-   && sed -i "/^name = \"molosk-scanner\"$/{n;s/^version = \"[^\"]*\"/version = \"$VERSION\"/}" Cargo.lock; \
+      sed -i "1,/^version = /s/^version = \"[^\"]*\"/version = \"$VERSION\"/" Cargo.toml \
+   && sed -i "/^name = \"molosk-scanner\"/{n;s/^version = \"[^\"]*\"/version = \"$VERSION\"/;}" Cargo.lock \
+   && grep -q "^version = \"$VERSION\"" Cargo.toml; \
     fi
 # o projeto não tem dependência em C: o rust-lld do próprio toolchain liga o binário de qualquer das duas arquiteturas
-RUN RUSTFLAGS="-C linker=rust-lld -C link-self-contained=yes" cargo build --locked --release --target "$(cat /target-triple)" \
+RUN RUSTFLAGS="-C linker=rust-lld -C link-self-contained=yes" cargo build --locked --release ${JOBS:+-j "$JOBS"} --target "$(cat /target-triple)" \
  && cp "target/$(cat /target-triple)/release/molosk" /molosk
 
 # 2) só o binário, para quem quer tirá-lo da imagem:
@@ -36,11 +39,12 @@ FROM scratch AS binary
 COPY --from=build /molosk /molosk
 
 # 3) imagem final
+# Sem RUN neste estágio: ele é da arquitetura de destino, e um RUN aqui exigiria emulação (QEMU) para a
+# imagem arm64. O usuário sem root é só o número: não precisa existir em /etc/passwd.
 FROM docker.io/library/alpine:3.22
-RUN adduser -D -H -u 10001 molosk
 COPY --from=build /molosk /usr/local/bin/molosk
 # os certificados das autoridades vão dentro do binário (webpki-roots): não precisa de ca-certificates
-USER 10001
+USER 10001:10001
 WORKDIR /src
 ENTRYPOINT ["molosk"]
 CMD ["scan", "."]
