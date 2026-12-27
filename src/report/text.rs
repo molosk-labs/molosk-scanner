@@ -1,4 +1,4 @@
-//! Relatório de terminal, no idioma da saída. Colorido quando a saída é um terminal.
+//! Terminal report, in the output language. Colored when the output is a terminal.
 
 use std::fmt::Write;
 
@@ -8,7 +8,7 @@ use crate::osv;
 use crate::report::Report;
 use crate::rules::{self, sev_label, TYPE_ORDER};
 
-/// Máximo de achados listados por tipo no relatório de texto.
+/// Maximum number of findings listed per type in the text report.
 const MAX_PER_TYPE: usize = 40;
 const MAX_DEP_ROWS: usize = 60;
 
@@ -76,13 +76,13 @@ pub fn render(r: &Report, st: &Style) -> String {
     let _ = writeln!(o, "{}{} · {} ms", t!("text.date"), r.scanned_at, thousands(r.duration_ms));
 
     if r.code_analyzed {
-        // ----- notas -----
+        // ----- ratings -----
         let _ = writeln!(o, "\n{}", st.bold(t!("text.ratings_title")));
         for (id, value) in r.ratings.all() {
             let _ = writeln!(o, "  {} {}", st.rating(value), rules::rating_label(id));
         }
 
-        // ----- métricas -----
+        // ----- metrics -----
         let m = &r.metrics;
         let _ = writeln!(o, "\n{}", st.bold(t!("text.metrics_title")));
         let _ = writeln!(
@@ -118,7 +118,7 @@ pub fn render(r: &Report, st: &Style) -> String {
             let _ = writeln!(o, "  {}", t!("report.install_files", list = r.install_files.join(", ")));
         }
 
-        // ----- achados -----
+        // ----- findings -----
         let total = r.findings.len();
         let _ = writeln!(o, "\n{}", st.bold(&t!("text.findings_title", n = total)));
         if total == 0 {
@@ -158,7 +158,7 @@ pub fn render(r: &Report, st: &Style) -> String {
         let _ = writeln!(o, "\n{}", st.dim(t!("code.not_analyzed")));
     }
 
-    // ----- dependências -----
+    // ----- dependencies -----
     if r.deps_analyzed {
         let deps = &r.dependencies;
         let direct = deps.iter().filter(|d| d.direct).count();
@@ -194,7 +194,7 @@ pub fn render(r: &Report, st: &Style) -> String {
             let _ = writeln!(o, "  {}", t!("text.unpinned_count", n = unpinned));
         }
 
-        // linhas: primeiro as que têm falhas, depois as diretas
+        // rows: first the ones with vulnerabilities, then the direct ones
         let mut rows: Vec<_> = deps.iter().filter(|d| d.direct || !d.vulns.is_empty()).collect();
         rows.sort_by(|a, b| {
             let worst = |d: &crate::report::DepEntry| d.vulns.iter().map(|v| osv::sev_rank(&v.severity)).max().map(|x| x + 1).unwrap_or(0);
@@ -237,7 +237,7 @@ pub fn render(r: &Report, st: &Style) -> String {
         }
     }
 
-    // ----- veredito -----
+    // ----- verdict -----
     let _ = writeln!(o, "\n{}", st.bold(t!("text.verdict_title")));
     let _ = writeln!(o, "  {}", r.verdict);
     if let Some(n) = &r.note {
@@ -258,7 +258,7 @@ pub fn render(r: &Report, st: &Style) -> String {
     o
 }
 
-/// Lista o catálogo de regras (`molosk rules`).
+/// Lists the rule catalog (`molosk rules`).
 pub fn render_rules(st: &Style) -> String {
     let mut o = String::new();
     let _ = writeln!(o, "{}", st.bold(&t!("rules.title", n = rules::RULES.len())));

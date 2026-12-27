@@ -1,5 +1,5 @@
-//! Percorre a pasta do projeto respeitando o .gitignore e as pastas que nunca
-//! entram na análise (dependências baixadas, saídas de build, ambientes virtuais).
+//! Walks the project folder honoring .gitignore and the folders that never
+//! take part in the scan (downloaded dependencies, build outputs, virtual environments).
 
 use std::collections::HashSet;
 use std::io::Read;
@@ -13,19 +13,19 @@ use crate::engine::Binary;
 use crate::i18n::t;
 use crate::manifest;
 
-/// Pastas sempre ignoradas, em qualquer nível.
+/// Folders always ignored, at any level.
 pub const SKIP_DIRS: &[&str] = &[
     ".git", ".hg", ".svn", "node_modules", "bower_components", "jspm_packages", "target", "vendor", "dist", "build", "out",
     ".venv", "venv", "__pycache__", ".tox", ".mypy_cache", ".pytest_cache", ".ruff_cache", ".gradle", ".idea", ".vs", ".next", ".nuxt",
     ".angular", ".svelte-kit", ".turbo", ".cache", ".parcel-cache", "coverage", ".nyc_output", ".terraform", "site-packages", "packages",
 ];
 
-/// Arquivos de manifesto e de trava maiores que isto não são lidos.
+/// Manifest and lock files larger than this are not read.
 const MAX_MANIFEST: u64 = 32 * 1024 * 1024;
 
 pub struct Tree {
     pub root: PathBuf,
-    /// Arquivos de código (caminho relativo com "/").
+    /// Code files (relative path with "/").
     pub sources: Vec<String>,
     pub manifests: Vec<String>,
     pub binaries: Vec<Binary>,
@@ -48,13 +48,13 @@ fn has_dotnet_project(dir: &Path) -> bool {
 fn skip_dir(path: &Path) -> bool {
     let Some(name) = path.file_name().map(|n| n.to_string_lossy().to_string()) else { return false };
     if SKIP_DIRS.contains(&name.as_str()) {
-        // "packages" só é pasta de dependências baixadas no .NET antigo (ao lado de um .sln)
+        // "packages" is a downloaded-dependencies folder only in old .NET (next to a .sln)
         if name == "packages" {
             return path.parent().is_some_and(has_dotnet_project);
         }
         return true;
     }
-    // bin/ e obj/ são saídas de build quando há um projeto .NET ao lado
+    // bin/ and obj/ are build outputs when there is a .NET project next to them
     if name.eq_ignore_ascii_case("bin") || name.eq_ignore_ascii_case("obj") {
         return path.parent().is_some_and(has_dotnet_project);
     }
@@ -107,7 +107,7 @@ pub fn walk(root: &Path, excludes: &[String]) -> Result<Tree, String> {
         let ext = analyze::ext_of(&rel);
         let by_name = analyze::is_binary_name(&rel);
         let is_src = analyze::is_source(&rel);
-        // assinatura de executável: lê só os 4 primeiros bytes
+        // executable signature: read only the first 4 bytes
         let magic = !by_name && !is_src && size >= 4 && {
             let mut head = [0u8; 4];
             std::fs::File::open(entry.path()).and_then(|mut f| f.read_exact(&mut head)).is_ok() && analyze::is_binary_magic(&head)
@@ -132,8 +132,8 @@ pub fn walk(root: &Path, excludes: &[String]) -> Result<Tree, String> {
     Ok(tree)
 }
 
-/// Lê um arquivo de código como texto. `Ok(None)` = não é texto ou é grande demais;
-/// `Err` = o sistema não deixou ler (permissão, antivírus, arquivo em uso).
+/// Reads a code file as text. `Ok(None)` = not text or too large;
+/// `Err` = the system refused the read (permissions, antivirus, file in use).
 pub fn read_source(root: &Path, rel: &str) -> std::io::Result<Option<String>> {
     let bytes = std::fs::read(root.join(rel))?;
     if bytes.len() as u64 > analyze::MAX_FILE || bytes.iter().take(4096).any(|&b| b == 0) {
@@ -149,7 +149,7 @@ pub fn read_source(root: &Path, rel: &str) -> std::io::Result<Option<String>> {
     }))
 }
 
-/// Lê um manifesto ou arquivo de trava (texto), com limite de tamanho.
+/// Reads a manifest or lock file (text), with a size limit.
 pub fn read_text(path: &Path) -> Option<String> {
     let meta = std::fs::metadata(path).ok()?;
     if !meta.is_file() || meta.len() > MAX_MANIFEST {

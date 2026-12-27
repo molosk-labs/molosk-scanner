@@ -1,4 +1,4 @@
-//! Relatório HTML num único arquivo, sem recursos externos.
+//! HTML report in a single file, with no external resources.
 
 use std::fmt::Write;
 
@@ -60,7 +60,7 @@ pub fn render(r: &Report) -> String {
     }
     let _ = write!(o, "<p class=\"sub\">{sub}<br>{}</p>", e(&r.root));
 
-    // veredito
+    // verdict
     let _ = write!(o, "<div class=\"card verdict{}\"><strong>{}</strong>", if r.gate.failed { " fail" } else { "" }, e(&r.verdict));
     if let Some(n) = &r.note {
         let _ = write!(o, "<br><span class=\"small\">{}</span>", e(n));
@@ -80,7 +80,7 @@ pub fn render(r: &Report) -> String {
     let _ = write!(o, "</div>");
 
     if r.code_analyzed {
-        // notas
+        // ratings
         let _ = write!(o, "<h2>{}</h2><div class=\"grid\">", e(t!("html.ratings")));
         for (id, value) in r.ratings.all() {
             let _ = write!(
@@ -92,7 +92,7 @@ pub fn render(r: &Report) -> String {
         }
         let _ = write!(o, "</div>");
 
-        // métricas
+        // metrics
         let m = &r.metrics;
         let _ = write!(o, "<h2>{}</h2><div class=\"grid\">", e(t!("html.metrics")));
         let cards: [(&str, String); 8] = [
@@ -126,7 +126,7 @@ pub fn render(r: &Report) -> String {
             let _ = write!(o, "<p class=\"small\">{}</p>", t!("report.install_files", list = files));
         }
 
-        // achados
+        // findings
         let _ = write!(o, "<h2>{}</h2>", e(&t!("html.findings", n = r.findings.len())));
         if r.findings.is_empty() {
             let _ = write!(o, "<div class=\"card ok\">{}</div>", e(t!("report.no_findings")));
@@ -177,7 +177,7 @@ pub fn render(r: &Report) -> String {
         }
     }
 
-    // dependências
+    // dependencies
     if r.deps_analyzed {
         let direct = r.dependencies.iter().filter(|d| d.direct).count();
         let _ = write!(o, "<h2>{}</h2>", e(&t!("html.deps_title", direct = direct, transitive = r.dependencies.len() - direct)));

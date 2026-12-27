@@ -1,5 +1,5 @@
-// ARQUIVO GERADO por tools/gen-rules.mjs a partir do catálogo de regras do Molosk.
-// Não edite à mão: altere o catálogo de origem e gere de novo.
+// GENERATED FILE: produced by tools/gen-rules.mjs from the Molosk rule catalog.
+// Do not edit by hand: change the source catalog and regenerate.
 #![allow(clippy::all)]
 use crate::rules::{RatingDef, RuleDef, SeverityDef, TypeDef};
 

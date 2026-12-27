@@ -1,16 +1,16 @@
-# Configuração do Molosk Scanner para o próprio repositório do scanner.
+# Molosk Scanner configuration for the scanner's own repository.
 project = "molosk-scanner"
 
-# Idioma da saída: "pt-BR", "en" ou "es". Sem esta chave vale o idioma do sistema.
-# A opção --lang e a variável MOLOSK_LANG têm prioridade.
-# lang = "pt-BR"
+# Output language: "en", "pt-BR" or "es". Without this key the system language is used,
+# falling back to English. The --lang option and the MOLOSK_LANG variable take precedence.
+# lang = "en"
 
 exclude = [
-    # catálogo de regras: as expressões casam com os padrões que elas mesmas descrevem
+    # rule catalog: the expressions match the very patterns they describe
     "src/rules_data.rs",
-    # projetos de exemplo com problemas de propósito
+    # sample projects with problems on purpose
     "tests/fixtures/**",
-    # testes das regras: cada um traz de propósito o padrão que a regra procura
+    # rule tests: each one deliberately contains the pattern its rule looks for
     "src/tests/**",
 ]
 

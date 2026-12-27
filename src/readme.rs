@@ -1,8 +1,8 @@
-//! Bloco do Molosk no README: os banners entre dois marcadores.
+//! Molosk block in the README: the banners between two markers.
 //!
-//! `molosk readme` cria o bloco na primeira vez e, nas seguintes, troca só o
-//! que está entre `<!-- molosk:start -->` e `<!-- molosk:end -->`. O resto do
-//! arquivo não é tocado, e rodar de novo sem mudança não regrava nada.
+//! `molosk readme` creates the block the first time and, after that, replaces only
+//! what is between `<!-- molosk:start -->` and `<!-- molosk:end -->`. The rest of
+//! the file is left untouched, and running it again with no change rewrites nothing.
 
 use std::path::{Component, Path};
 
@@ -13,7 +13,7 @@ use crate::util::html_escape as esc;
 pub const START: &str = "<!-- molosk:start -->";
 pub const END: &str = "<!-- molosk:end -->";
 
-/// Modelos que têm arquivo na pasta, na ordem canônica, e se há a versão clara e a escura.
+/// Models that have a file in the folder, in canonical order, and whether the light and dark versions exist.
 pub fn detect(dir: &Path) -> Vec<(Model, bool, bool)> {
     MODELS
         .iter()
@@ -22,7 +22,7 @@ pub fn detect(dir: &Path) -> Vec<(Model, bool, bool)> {
         .collect()
 }
 
-/// Caminho da pasta dos banners visto da pasta do README, com `/`.
+/// Path of the banner folder as seen from the README's folder, with `/`.
 pub fn relative_dir(readme: &Path, dir: &Path) -> Result<String, String> {
     let clean = |p: &Path| -> Vec<String> {
         let mut parts: Vec<String> = Vec::new();
@@ -67,7 +67,7 @@ fn image(base: &str, model: Model, dark: bool, light: bool, link: Option<&str>, 
     }
 }
 
-/// O bloco inteiro, dos marcadores para dentro. Sem quebra de linha no fim.
+/// The whole block, markers included. No trailing line break.
 pub fn block(base: &str, found: &[(Model, bool, bool)], link: Option<&str>) -> String {
     let mut lines = vec![START.to_string(), format!("<!-- {} -->", t!("readme.note"))];
     for row in 0..3u8 {
@@ -76,7 +76,7 @@ pub fn block(base: &str, found: &[(Model, bool, bool)], link: Option<&str>) -> S
             continue;
         }
         match row {
-            // modelos largos: um por linha
+            // wide models: one per line
             0 => {
                 for (m, dark, light) in models {
                     lines.push(format!(r#"<p align="center">{}</p>"#, image(base, *m, *dark, *light, link, None)));
@@ -96,9 +96,9 @@ pub fn block(base: &str, found: &[(Model, bool, bool)], link: Option<&str>) -> S
     lines.join("\n")
 }
 
-/// Põe o bloco no texto do README. Com os marcadores, troca o que está entre
-/// eles; sem eles, cria o bloco logo depois do título (ou no começo). As
-/// quebras de linha seguem as do arquivo.
+/// Puts the block into the README text. With the markers, replaces what is between
+/// them; without them, creates the block right after the title (or at the top). Line
+/// breaks follow the file's.
 pub fn apply(content: &str, block: &str, project: &str) -> Result<String, String> {
     let eol = if content.contains("\r\n") { "\r\n" } else { "\n" };
     let block = block.replace('\n', eol);
@@ -117,7 +117,7 @@ pub fn apply(content: &str, block: &str, project: &str) -> Result<String, String
             if body.trim().is_empty() {
                 return Ok(format!("{bom}# {project}{eol}{eol}{block}{eol}"));
             }
-            // depois do título de nível 1, quando o arquivo começa por ele
+            // after the level 1 title, when the file starts with it
             let mut offset = 0;
             let mut lines = body.split_inclusive('\n');
             let mut after_title = None;
@@ -153,7 +153,7 @@ pub fn apply(content: &str, block: &str, project: &str) -> Result<String, String
     }
 }
 
-/// Aceita só endereços http(s) como destino do clique nos banners.
+/// Accepts only http(s) addresses as the click target of the banners.
 pub fn check_link(url: &str) -> Result<(), String> {
     let ok = (url.starts_with("https://") || url.starts_with("http://")) && !url.chars().any(|c| c.is_whitespace() || c.is_control());
     if ok {

@@ -1,8 +1,8 @@
-//! Análise de um arquivo: aplica as regras linha a linha, mede complexidade,
-//! aninhamento e duplicação e avalia as regras de arquivo inteiro.
+//! Analysis of a single file: applies the rules line by line, measures complexity,
+//! nesting and duplication, and evaluates the whole-file rules.
 //!
-//! É a mesma lógica da análise de pacotes da plataforma Molosk, aplicada a
-//! arquivos locais. Nada é executado: o conteúdo é só lido como texto.
+//! It is the same logic as the package analysis of the Molosk platform, applied to
+//! local files. Nothing is executed: the content is only read as text.
 
 use std::collections::BTreeSet;
 use std::sync::OnceLock;
@@ -16,7 +16,7 @@ macro_rules! re {
     ($name:ident, $pat:expr) => {
         fn $name() -> &'static Regex {
             static CELL: OnceLock<Regex> = OnceLock::new();
-            CELL.get_or_init(|| Regex::new($pat).expect("expressão interna inválida"))
+            CELL.get_or_init(|| Regex::new($pat).expect("invalid internal expression"))
         }
     };
 }
@@ -53,15 +53,15 @@ fn fingerprint_marks() -> &'static [Regex] {
             r#"dns\.lookup|dns\.resolve|\.burpcollaborator|package\.json['"]\s*\)\.(?:name|version)"#,
         ]
         .iter()
-        .map(|p| Regex::new(p).expect("expressão interna inválida"))
+        .map(|p| Regex::new(p).expect("invalid internal expression"))
         .collect()
     })
 }
 
-/// Tamanho máximo de um arquivo de texto analisado.
+/// Maximum size of an analyzed text file.
 pub const MAX_FILE: u64 = 3 * 1024 * 1024;
 
-/// Linguagem interna (usada pelas regras) a partir da extensão.
+/// Internal language (used by the rules) from the file extension.
 pub fn lang_of_ext(ext: &str) -> Option<&'static str> {
     Some(match ext {
         "js" | "mjs" | "cjs" | "jsx" | "ts" | "tsx" | "mts" | "cts" => "js",
@@ -75,7 +75,7 @@ pub fn lang_of_ext(ext: &str) -> Option<&'static str> {
     })
 }
 
-/// Nome de exibição da linguagem (métrica `languages`).
+/// Display name of the language (`languages` metric).
 pub fn language_name(ext: &str, base: &str) -> &'static str {
     if base == "package.json" {
         return "JSON";
@@ -102,7 +102,7 @@ pub fn base_of(file: &str) -> String {
     file.rsplit('/').next().unwrap_or(file).to_ascii_lowercase()
 }
 
-/// O arquivo é analisável (tem linguagem conhecida ou é um package.json)?
+/// Can the file be analyzed (known language, or a package.json)?
 pub fn is_source(file: &str) -> bool {
     base_of(file) == "package.json" || lang_of_ext(&ext_of(file)).is_some()
 }
@@ -115,7 +115,7 @@ pub fn is_binary_name(file: &str) -> bool {
     binary_ext().is_match(file)
 }
 
-/// Assinaturas de executáveis: PE (MZ), ELF, Mach-O e arquivos "fat"/classe Java.
+/// Executable signatures: PE (MZ), ELF, Mach-O and "fat"/Java class files.
 pub fn is_binary_magic(head: &[u8]) -> bool {
     if head.len() < 4 {
         return head.len() >= 2 && head[0] == 0x4d && head[1] == 0x5a;
@@ -138,7 +138,7 @@ pub struct Extra {
     pub detail: Option<String>,
 }
 
-/// Achado ainda sem a gravidade final (ajustada em `effective_sev`).
+/// Finding without its final severity yet (adjusted in `effective_sev`).
 #[derive(Debug, Clone)]
 pub struct RawFinding {
     pub rule: usize,
@@ -158,18 +158,18 @@ pub struct FileResult {
     pub decisions: u64,
     pub functions: u64,
     pub findings: Vec<RawFinding>,
-    /// (índice da regra, ocorrências no arquivo) das regras de linha.
+    /// (rule index, occurrences in the file) for the line rules.
     pub hits: Vec<(usize, u32)>,
     pub caps: BTreeSet<&'static str>,
-    /// Hashes das janelas de 8 linhas (passo 4), para a detecção de duplicação.
+    /// Hashes of the 8-line windows (step 4), for duplication detection.
     pub dup_windows: Vec<u64>,
     pub dup_base: u64,
-    /// Arquivos que os ganchos de instalação deste package.json executam.
+    /// Files run by the install hooks of this package.json.
     pub install_files: Vec<String>,
 }
 
-/// Gravidade final de um achado: capacidades comuns pesam mais em scripts de
-/// instalação e tudo pesa um nível a menos em testes e exemplos.
+/// Final severity of a finding: common capabilities weigh more in install
+/// scripts, and everything weighs one level less in tests and examples.
 pub fn effective_sev(rule: &Rule, file: &str, extra: &Extra) -> &'static str {
     let d = rule.def;
     let mut sev = d.sev;
@@ -212,12 +212,12 @@ pub fn truncate_chars(s: &str, max: usize) -> String {
     }
 }
 
-/// Trecho mostrado nos relatórios locais: até 60 caracteres antes da ocorrência e 220 no total.
+/// Snippet shown in the local reports: up to 60 characters before the match and 220 in total.
 fn snippet_of(line: &str, start: usize, end: usize, mask: bool) -> String {
     let at = floor_boundary(line, start.saturating_sub(60));
     let stop = floor_boundary(line, at + 220);
     let out = if mask && end > start && end <= line.len() && start >= at {
-        // segredos não são copiados nem para o relatório local
+        // secrets are not copied, not even into the local report
         let m = &line[start..end];
         let keep = match m.find(['"', '\'']) {
             Some(q) => q + 1,
@@ -277,7 +277,7 @@ fn decode_maybe(s: &str) -> Vec<String> {
     out
 }
 
-/// Regra S030: endereço guardado em base64, hex, invertido, em pedaços ou em códigos de caractere.
+/// Rule S030: address stored as base64, hex, reversed, in pieces or as character codes.
 pub fn hidden_url(line: &str) -> Option<String> {
     let line = &line[..floor_boundary(line, 20_000)];
     for c in hidden_quoted().captures_iter(line) {
@@ -299,12 +299,12 @@ pub fn hidden_url(line: &str) -> Option<String> {
     None
 }
 
-/// Conta os pontos de decisão de uma linha (if, for, &&, ||, ??, ternário...).
+/// Counts the decision points of a line (if, for, &&, ||, ??, ternary...).
 fn count_decisions(raw: &str) -> u64 {
     let mut n = 0;
     for m in decisions().find_iter(raw) {
         if m.as_str() == "?" {
-            // ternário: precisa de ":" adiante antes de ".", "?" ou outro ":"
+            // ternary: needs a ":" ahead, before a ".", "?" or another ":"
             let rest = &raw[m.end()..];
             match rest.find(['.', ':', '?']) {
                 Some(i) if rest.as_bytes()[i] == b':' => n += 1,
@@ -358,8 +358,8 @@ fn is_comment_start(t: &str) -> bool {
         || (t.starts_with("...") && t[3..].chars().next().is_some_and(char::is_whitespace))
 }
 
-/// Analisa um arquivo. `file` é o caminho relativo à raiz, com "/".
-/// `install` indica que o arquivo roda durante a instalação ou o build.
+/// Analyzes a file. `file` is the path relative to the root, with "/".
+/// `install` means the file runs during installation or the build.
 pub fn analyze_file(file: &str, text: &str, install: bool) -> Option<FileResult> {
     let ext = ext_of(file);
     let base = base_of(file);
@@ -383,7 +383,7 @@ pub fn analyze_file(file: &str, text: &str, install: bool) -> Option<FileResult>
     };
     let base_extra = Extra { install, test: is_test, soft: false, detail: None };
 
-    // package.json: ganchos de instalação
+    // package.json: install hooks
     if lang == "json" {
         let Ok(j) = serde_json::from_str::<serde_json::Value>(text) else { return Some(res) };
         for hook in ["preinstall", "install", "postinstall", "prepare"] {
@@ -421,7 +421,7 @@ pub fn analyze_file(file: &str, text: &str, install: bool) -> Option<FileResult>
             (r.re.is_some() || d.func == Some("hiddenUrl"))
                 && d.langs.contains(&lang)
                 && (d.ext.is_empty() || d.ext.contains(&ext.as_str()))
-                // bugs, smells e pontos sensíveis: só no código de produção legível
+                // bugs, smells and hotspots: only in readable production code
                 && !(d.kind != "suspeita" && d.id != "V001" && (is_test || minified))
         })
         .collect();
@@ -438,7 +438,7 @@ pub fn analyze_file(file: &str, text: &str, install: bool) -> Option<FileResult>
             continue;
         }
         let t = raw.trim_start();
-        // comentários: a maioria das regras não olha para eles
+        // comments: most rules do not look at them
         let mut is_comment = comment
             || (is_comment_start(t) && !(lang == "cs" && t.starts_with('#')) && !(lang == "rs" && t.starts_with("#[")));
         if lang != "py" && lang != "sh" {
@@ -506,7 +506,7 @@ pub fn analyze_file(file: &str, text: &str, install: bool) -> Option<FileResult>
     }
     res.hits = per_rule.iter().enumerate().filter(|(_, &n)| n > 0).map(|(i, &n)| (i, n)).collect();
 
-    // regras de arquivo inteiro
+    // whole-file rules
     let funcs_n = if text.len() < 2_000_000 { funcs().find_iter(text).count() as u64 } else { 0 };
     res.decisions = decisions_n;
     res.functions = funcs_n.max(1);
@@ -536,7 +536,7 @@ pub fn analyze_file(file: &str, text: &str, install: bool) -> Option<FileResult>
                 base_extra.clone(),
             );
         }
-        // duplicação: blocos de 8 linhas iguais em arquivos diferentes ou no mesmo arquivo
+        // duplication: identical 8-line blocks across files or within the same file
         let norm: Vec<&str> = lines.iter().map(|l| l.trim()).filter(|l| l.len() > 12 && !dup_skip().is_match(l)).collect();
         let mut i = 0;
         while i + 8 <= norm.len() {
@@ -546,11 +546,11 @@ pub fn analyze_file(file: &str, text: &str, install: bool) -> Option<FileResult>
         res.dup_base = norm.len() as u64;
     }
 
-    // ----- fechamento: regras combinadas -----
+    // ----- wrap-up: combined rules -----
     let has = |c: &str| res.caps.contains(c);
     let (net, shell, eval) = (has("net"), has("shell"), has("eval"));
     let (envall, secretfile, blob) = (has("envall"), has("secretfile"), has("blob"));
-    // levantamento de dados da máquina: precisa de vários sinais no mesmo arquivo
+    // machine fingerprinting: needs several signals in the same file
     if lang == "js" || lang == "py" {
         let marks = fingerprint_marks().iter().filter(|re| re.is_match(text)).count();
         if marks >= 4 && net {
@@ -562,7 +562,7 @@ pub fn analyze_file(file: &str, text: &str, install: bool) -> Option<FileResult>
             );
         }
     }
-    // em setup.py, chamar comandos e ler o arquivo de versão é rotina: só a rede conta
+    // in setup.py, running commands and reading the version file is routine: only the network counts
     if install && (net || (base != "setup.py" && (shell || eval))) {
         let mut what = Vec::new();
         if net {
@@ -583,7 +583,7 @@ pub fn analyze_file(file: &str, text: &str, install: bool) -> Option<FileResult>
     if blob && eval {
         add(&mut res, "S081", t!("detail.blob_eval").into(), base_extra.clone());
     }
-    // ganchos de instalação fora do npm
+    // install hooks outside npm
     if base == "setup.py" && setup_cmdclass().is_match(text) {
         add(
             &mut res,
@@ -601,8 +601,8 @@ pub fn analyze_file(file: &str, text: &str, install: bool) -> Option<FileResult>
     Some(res)
 }
 
-/// Diagnóstico de desempenho das regras: com `MOLOSK_TIMING=1`, o tempo gasto
-/// em cada regra sai no stderr ao fim da análise.
+/// Rule performance diagnostics: with `MOLOSK_TIMING=1`, the time spent
+/// on each rule is printed to stderr at the end of the scan.
 pub mod timing {
     use std::sync::atomic::{AtomicU64, Ordering};
     use std::sync::OnceLock;
@@ -631,7 +631,7 @@ pub mod timing {
         let mut rows: Vec<(u64, &str)> = table.iter().enumerate().map(|(i, n)| (n.load(Ordering::Relaxed), crate::rules::RULES[i].id)).collect();
         rows.sort_by_key(|r| std::cmp::Reverse(r.0));
         let total: u64 = rows.iter().map(|r| r.0).sum();
-        eprintln!("molosk: tempo por regra (soma das threads): {} ms", total / 1_000_000);
+        eprintln!("molosk: time per rule (sum across threads): {} ms", total / 1_000_000);
         for (ns, id) in rows.iter().take(15) {
             eprintln!("  {id}  {:>8} ms", ns / 1_000_000);
         }

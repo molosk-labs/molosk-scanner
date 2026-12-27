@@ -1,26 +1,26 @@
 #!/usr/bin/env node
-// Gera src/rules_data.rs a partir do catálogo de regras do protótipo (rules.mjs).
-// Uso: node tools/gen-rules.mjs <caminho/para/rules.mjs> > src/rules_data.rs
+// Generates src/rules_data.rs from the prototype's rule catalog (rules.mjs).
+// Usage: node tools/gen-rules.mjs <path/to/rules.mjs> > src/rules_data.rs
 //
-// As expressões regulares do JavaScript são convertidas para a sintaxe aceita
-// pelos crates `regex` / `fancy-regex`:
-//   - "\/" vira "/";
-//   - "[" literal dentro de uma classe de caracteres vira "\[" (o Rust aceita classes aninhadas);
-//   - "\uXXXX" vira "\x{XXXX}";
-//   - a flag "i" vira o prefixo "(?i)";
-//   - "\\w", "\\d" e "\\b" viram as formas ASCII (como no JavaScript).
+// JavaScript regular expressions are converted to the syntax accepted by the
+// `regex` / `fancy-regex` crates:
+//   - "\/" becomes "/";
+//   - a literal "[" inside a character class becomes "\[" (Rust accepts nested classes);
+//   - "\uXXXX" becomes "\x{XXXX}";
+//   - the "i" flag becomes the "(?i)" prefix;
+//   - "\\w", "\\d" and "\\b" become their ASCII forms (as in JavaScript).
 //
-// O pt-BR (títulos, descrições, grupos e rótulos) sai deste catálogo. As traduções ficam
-// em src/i18n/rules.en.json e src/i18n/rules.es.json, indexadas pelo id da regra; este
-// script só confere se estão completas e avisa na saída de erro (o `cargo test` falha
-// enquanto faltar alguma).
+// The pt-BR text (titles, descriptions, groups and labels) comes from this catalog. The
+// translations live in src/i18n/rules.en.json and src/i18n/rules.es.json, keyed by rule id;
+// this script only checks that they are complete and warns on stderr (`cargo test` fails
+// while any is missing).
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
 const src = process.argv[2];
 if (!src) {
-  console.error('uso: node tools/gen-rules.mjs <rules.mjs>');
+  console.error('usage: node tools/gen-rules.mjs <rules.mjs>');
   process.exit(2);
 }
 const { RULES, TYPES, SEVERITIES, RATINGS } = await import(pathToFileURL(path.resolve(src)).href);
@@ -37,25 +37,25 @@ function convert(re) {
       i++;
       if (n === '/') out += '/';
       else if (n === 'u') { out += `\\x{${s.slice(i + 1, i + 5)}}`; i += 4; }
-      // em JavaScript, \\w, \\d e \\b são ASCII; no Rust seriam Unicode (e bem mais lentos)
+      // in JavaScript, \\w, \\d and \\b are ASCII; in Rust they would be Unicode (and much slower)
       else if (n === 'w') out += inClass ? '0-9A-Za-z_' : '[0-9A-Za-z_]';
       else if (n === 'd') out += inClass ? '0-9' : '[0-9]';
       else if (n === 'b' && !inClass) out += '(?-u:\\b)';
-      else if ('WDB'.includes(n)) throw new Error('classe negada sem conversão: \\' + n + ' em ' + s);
+      else if ('WDB'.includes(n)) throw new Error('negated class with no conversion: \\' + n + ' in ' + s);
       else out += '\\' + n;
       continue;
     }
     if (inClass) {
       if (c === '[') { out += '\\['; continue; }
       if (c === ']') inClass = false;
-      if ((c === '&' && s[i + 1] === '&') || (c === '~' && s[i + 1] === '~')) throw new Error('operador de conjunto em classe: ' + s);
+      if ((c === '&' && s[i + 1] === '&') || (c === '~' && s[i + 1] === '~')) throw new Error('set operator in class: ' + s);
       out += c;
       continue;
     }
     if (c === '[') {
       inClass = true;
       out += c;
-      // "]" logo após "[" ou "[^" é literal em JS apenas quando escapado; nada a fazer
+      // "]" right after "[" or "[^" is literal in JS only when escaped; nothing to do
       continue;
     }
     out += c;
@@ -73,8 +73,8 @@ const str = (s) => JSON.stringify(String(s));
 const list = (a) => `&[${(a || []).map(str).join(', ')}]`;
 
 let o = '';
-o += '// ARQUIVO GERADO por tools/gen-rules.mjs a partir do catálogo de regras do Molosk.\n';
-o += '// Não edite à mão: altere o catálogo de origem e gere de novo.\n';
+o += '// GENERATED FILE: produced by tools/gen-rules.mjs from the Molosk rule catalog.\n';
+o += '// Do not edit by hand: change the source catalog and regenerate.\n';
 o += '#![allow(clippy::all)]\n';
 o += 'use crate::rules::{RatingDef, RuleDef, SeverityDef, TypeDef};\n\n';
 
@@ -115,7 +115,7 @@ for (const r of RULES) {
 o += '];\n';
 process.stdout.write(o);
 
-// traduções: tudo o que existe no catálogo precisa existir em cada idioma, e nada além disso
+// translations: everything in the catalog must exist in each language, and nothing else
 const i18nDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src', 'i18n');
 const expected = {
   rules: RULES.map((r) => r.id),
@@ -130,14 +130,14 @@ for (const lang of ['en', 'es']) {
   try {
     tr = JSON.parse(readFileSync(file, 'utf8'));
   } catch (e) {
-    console.error(`aviso: não foi possível ler ${file}: ${e.message}`);
+    console.error(`warning: could not read ${file}: ${e.message}`);
     continue;
   }
   for (const [section, ids] of Object.entries(expected)) {
     const have = Object.keys(tr[section] || {});
     const missing = ids.filter((id) => !have.includes(id));
     const extra = have.filter((id) => !ids.includes(id));
-    if (missing.length) console.error(`aviso: rules.${lang}.json sem tradução em "${section}": ${missing.join(', ')}`);
-    if (extra.length) console.error(`aviso: rules.${lang}.json tem em "${section}" o que não existe no catálogo: ${extra.join(', ')}`);
+    if (missing.length) console.error(`warning: rules.${lang}.json is missing translations in "${section}": ${missing.join(', ')}`);
+    if (extra.length) console.error(`warning: rules.${lang}.json has entries in "${section}" that are not in the catalog: ${extra.join(', ')}`);
   }
 }

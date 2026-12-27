@@ -1,12 +1,12 @@
-//! Banners do Molosk: imagens SVG com os números agregados de uma análise,
-//! para o README do projeto, e o resumo em Markdown para a pipeline.
+//! Molosk banners: SVG images with the aggregate numbers of a scan,
+//! for the project README, and the Markdown summary for the pipeline.
 //!
-//! Tudo é montado na máquina, a partir do relatório `molosk.report/1`. Os
-//! banners levam só contagens, notas, o nome do projeto, a data e a versão do
-//! scanner: nenhum trecho de código, nome de arquivo ou nome de biblioteca.
+//! Everything is built on the machine, from the `molosk.report/1` report. The
+//! banners carry only counts, ratings, the project name, the date and the
+//! scanner version: no code snippet, file name or library name.
 //!
-//! Os SVGs são autocontidos: sem fonte externa, sem script, sem CSS externo e
-//! sem `foreignObject`, para aparecerem como `<img>` no GitHub e no Azure Repos.
+//! The SVGs are self-contained: no external font, no script, no external CSS and
+//! no `foreignObject`, so they render as `<img>` on GitHub and Azure Repos.
 
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
@@ -17,11 +17,11 @@ use crate::i18n::{self, t};
 use crate::rules;
 use crate::util::html_escape as esc;
 
-/// Pasta padrão dos banners, dentro do projeto.
+/// Default banner folder, inside the project.
 pub const DEFAULT_DIR: &str = ".molosk/banners";
 
-/// Modelos de banner. Os nomes são estáveis: fazem parte da linha de comando
-/// e do nome dos arquivos (`molosk-<modelo>.svg`).
+/// Banner models. The names are stable: they are part of the command line
+/// and of the file names (`molosk-<model>.svg`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Model {
     Hero,
@@ -52,7 +52,7 @@ impl Model {
         MODELS.iter().copied().find(|m| m.name() == name.trim().to_ascii_lowercase())
     }
 
-    /// Uma linha sobre o modelo, para `molosk banner --list`.
+    /// One line about the model, for `molosk banner --list`.
     pub fn about(self) -> &'static str {
         match self {
             Model::Hero => t!("banner.about.hero"),
@@ -65,7 +65,7 @@ impl Model {
         }
     }
 
-    /// Texto alternativo da imagem no README.
+    /// Alternative text of the image in the README.
     pub fn alt(self) -> &'static str {
         match self {
             Model::Hero => t!("banner.alt.hero"),
@@ -78,7 +78,7 @@ impl Model {
         }
     }
 
-    /// Faixa do README em que o modelo entra: 0 = largo, 1 = selo, 2 = cartão.
+    /// README row the model goes into: 0 = wide, 1 = badge, 2 = card.
     pub fn row(self) -> u8 {
         match self {
             Model::Hero | Model::Summary => 0,
@@ -88,7 +88,7 @@ impl Model {
     }
 }
 
-/// Lê uma lista de modelos: `summary,vulns`, `all`. Sem repetição, na ordem canônica.
+/// Parses a list of models: `summary,vulns`, `all`. No repeats, in canonical order.
 pub fn parse_models(values: &[String]) -> Result<Vec<Model>, String> {
     let mut picked = Vec::new();
     for raw in values.iter().flat_map(|v| v.split(',')) {
@@ -132,40 +132,40 @@ impl Theme {
     }
 }
 
-/// Nome do arquivo de um modelo. O tema escuro é o padrão e não tem sufixo.
+/// File name of a model. The dark theme is the default and has no suffix.
 pub fn file_name(model: Model, light: bool) -> String {
     format!("molosk-{}{}.svg", model.name(), if light { "-light" } else { "" })
 }
 
-// ---------- dados ----------
+// ---------- data ----------
 
-/// Os números que os banners mostram, tirados do relatório `molosk.report/1`.
+/// The numbers the banners show, taken from the `molosk.report/1` report.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Data {
     pub project: String,
     pub version: String,
-    /// `AAAA-MM-DD` (UTC). Vazio quando a data foi omitida.
+    /// `YYYY-MM-DD` (UTC). Empty when the date was left out.
     pub date: String,
     pub code_analyzed: bool,
     pub deps_analyzed: bool,
-    /// Suspeita, segurança, confiabilidade e manutenibilidade.
+    /// Suspicion, security, reliability and maintainability.
     pub ratings: [char; 4],
-    /// Achados no código por gravidade: blocker, critical, major, minor, info.
+    /// Code findings by severity: blocker, critical, major, minor, info.
     pub severities: [u64; 5],
-    /// Achados no código por tipo: suspeita, vuln, hotspot, bug, smell.
+    /// Code findings by type: suspeita, vuln, hotspot, bug, smell.
     pub types: [u64; 5],
     pub code_lines: u64,
     pub duplication: f64,
     pub libs: u64,
     pub libs_direct: u64,
     pub libs_private: u64,
-    /// Bibliotecas consultadas no OSV.
+    /// Libraries looked up on OSV.
     pub libs_checked: u64,
-    /// Bibliotecas com pelo menos uma vulnerabilidade conhecida.
+    /// Libraries with at least one known vulnerability.
     pub libs_affected: u64,
     pub vulns_checked: bool,
     pub vulns: u64,
-    /// Vulnerabilidades por gravidade: CRITICAL, HIGH, MODERATE, LOW.
+    /// Vulnerabilities by severity: CRITICAL, HIGH, MODERATE, LOW.
     pub vuln_severities: [u64; 4],
 }
 
@@ -173,7 +173,7 @@ pub const RATING_IDS: [&str; 4] = ["suspicion", "security", "reliability", "main
 const VULN_SEVS: [&str; 4] = ["CRITICAL", "HIGH", "MODERATE", "LOW"];
 
 impl Data {
-    /// Lê um relatório `molosk.report/1`. O que faltar vale zero.
+    /// Reads a `molosk.report/1` report. Whatever is missing counts as zero.
     pub fn from_report(report: &Value, with_date: bool) -> Result<Data, String> {
         if report["schema"].as_str() != Some(crate::report::REPORT_SCHEMA) {
             return Err(t!("banner.err.schema", schema = crate::report::REPORT_SCHEMA));
@@ -212,7 +212,7 @@ impl Data {
         Ok(d)
     }
 
-    /// A pior das quatro notas.
+    /// The worst of the four ratings.
     pub fn worst(&self) -> char {
         self.ratings.iter().copied().max().unwrap_or('A')
     }
@@ -221,13 +221,13 @@ impl Data {
         self.severities.iter().sum()
     }
 
-    /// Achados que mexem em cada nota: suspeita, vuln, bug e smell.
+    /// Findings that affect each rating: suspeita, vuln, bug and smell.
     fn rating_count(&self, i: usize) -> u64 {
         [self.types[0], self.types[1], self.types[3], self.types[4]][i]
     }
 }
 
-// ---------- cores ----------
+// ---------- colors ----------
 
 struct Pal {
     bg0: &'static str,
@@ -238,7 +238,7 @@ struct Pal {
     text2: &'static str,
     muted: &'static str,
     accent: &'static str,
-    /// Texto sobre as cores de nota e de gravidade.
+    /// Text over the rating and severity colors.
     ink: &'static str,
     track: &'static str,
     dog1: &'static str,
@@ -295,22 +295,22 @@ impl Pal {
     fn grade(&self, g: char) -> &'static str {
         self.grades[(g as usize).saturating_sub('A' as usize).min(4)]
     }
-    /// Cores das gravidades de vulnerabilidade: crítica, alta, média, baixa.
+    /// Colors of the vulnerability severities: critical, high, moderate, low.
     fn vuln(&self, i: usize) -> &'static str {
         [self.grades[4], self.grades[3], self.grades[2], self.accent][i.min(3)]
     }
-    /// Cores das gravidades de achado: bloqueante, crítica, alta, baixa, informativa.
+    /// Colors of the finding severities: blocker, critical, major, minor, info.
     fn sev(&self, i: usize) -> &'static str {
         [self.grades[4], self.grades[3], self.grades[2], self.accent, self.gray][i.min(4)]
     }
 }
 
-// ---------- peças do desenho ----------
+// ---------- drawing pieces ----------
 
 const FONT: &str = "'Segoe UI','Helvetica Neue',Helvetica,Arial,sans-serif";
 
-/// Largura aproximada de um texto, em pixels. Não há como medir a fonte de
-/// quem vai ver a imagem: a conta é folgada, para o texto caber em qualquer uma.
+/// Approximate width of a text, in pixels. There is no way to measure the font of
+/// whoever views the image: the estimate is generous, so the text fits in any of them.
 fn text_width(s: &str, size: f64, bold: bool) -> f64 {
     let units: f64 = s
         .chars()
@@ -326,7 +326,7 @@ fn text_width(s: &str, size: f64, bold: bool) -> f64 {
     units * size * if bold { 1.06 } else { 1.0 }
 }
 
-/// Corta um texto longo, com reticências.
+/// Truncates a long text, with an ellipsis.
 fn clip(s: &str, max: usize) -> String {
     if s.chars().count() <= max {
         return s.to_string();
@@ -389,7 +389,7 @@ impl Svg {
         let _ = write!(self.out, ">{}</text>", esc(s));
     }
 
-    /// Texto em caixa alta com espaçamento: os títulos pequenos das seções.
+    /// Uppercase text with letter spacing: the small section titles.
     fn label(&mut self, x: f64, y: f64, size: f64, fill: &str, s: &str) {
         let _ = write!(self.out, r#"<text x="{}" y="{}" font-size="{}" font-weight="700" letter-spacing="1.2" fill="{}">{}</text>"#, num(x), num(y), num(size), fill, esc(&s.to_uppercase()));
     }
@@ -398,13 +398,13 @@ impl Svg {
         let _ = write!(self.out, r#"<circle cx="{}" cy="{}" r="{}" fill="{}"/>"#, num(cx), num(cy), num(r), fill);
     }
 
-    /// Quadrado colorido com a nota (A a E).
+    /// Colored square with the rating (A to E).
     fn grade_chip(&mut self, p: &Pal, x: f64, y: f64, size: f64, g: char) {
         self.rect(x, y, size, size, size * 0.26, p.grade(g), None);
         self.text(x + size / 2.0, y + size * 0.72, size * 0.62, 800, p.ink, "middle", &g.to_string());
     }
 
-    /// O cão de guarda geométrico da marca: bravo, de frente, sem língua.
+    /// The brand's geometric watchdog: fierce, facing forward, no tongue.
     fn dog(&mut self, p: &Pal, x: f64, y: f64, size: f64) {
         let _ = write!(
             self.out,
@@ -419,14 +419,14 @@ impl Svg {
         );
     }
 
-    /// Barra dividida em partes proporcionais. Sem total, fica só o trilho.
+    /// Bar split into proportional parts. With no total, only the track remains.
     fn stacked(&mut self, p: &Pal, x: f64, y: f64, w: f64, h: f64, parts: &[(u64, &str)]) {
         self.rect(x, y, w, h, h / 2.0, p.track, None);
         let total: u64 = parts.iter().map(|(n, _)| n).sum();
         if total == 0 {
             return;
         }
-        // cada parte presente ganha pelo menos alguns pixels, para não sumir
+        // each part present gets at least a few pixels, so it does not vanish
         let min = 6.0_f64.min(w / parts.len() as f64);
         let present = parts.iter().filter(|(n, _)| *n > 0).count() as f64;
         let free = w - min * present;
@@ -446,7 +446,7 @@ fn title_for(model: Model, d: &Data) -> String {
     format!("{} · {}", model.alt(), d.project)
 }
 
-// ---------- selos ----------
+// ---------- badges ----------
 
 enum Piece {
     Text(String, &'static str, u16),
@@ -457,7 +457,7 @@ enum Piece {
 
 const BADGE_H: f64 = 34.0;
 
-/// Selo compacto: a marca à esquerda (cão + "Molosk") e as peças à direita.
+/// Compact badge: the brand on the left (dog + "Molosk") and the pieces on the right.
 fn badge(p: &Pal, title: &str, pieces: &[Piece]) -> String {
     let brand_w = 10.0 + 24.0 + 6.0 + text_width("Molosk", 13.0, true) + 12.0;
     let piece_w = |piece: &Piece| match piece {
@@ -470,7 +470,7 @@ fn badge(p: &Pal, title: &str, pieces: &[Piece]) -> String {
     let w = (brand_w + body_w).ceil();
     let mut s = Svg::new(p, w, BADGE_H, title);
     s.frame(p, w, BADGE_H, 9.0);
-    // faixa da marca, com os cantos da esquerda arredondados
+    // brand strip, with the left corners rounded
     let _ = write!(s.out, r#"<path d="M9.5 1 H{bw} V{bh} H9.5 A8.5 8.5 0 0 1 1 {by} V9.5 A8.5 8.5 0 0 1 9.5 1 Z" fill="{fill}"/><path d="M{bw} 1 V{bh}" stroke="{line}"/>"#, bw = num(brand_w), bh = num(BADGE_H - 1.0), by = num(BADGE_H - 9.5), fill = p.panel, line = p.line);
     s.dog(p, 9.0, 5.0, 24.0);
     s.text(40.0, 22.0, 13.0, 700, p.text, "start", "Molosk");
@@ -519,7 +519,7 @@ fn ratings_badge(p: &Pal, d: &Data) -> String {
     badge(p, &title_for(Model::Ratings, d), &pieces)
 }
 
-/// Rótulo da gravidade de vulnerabilidade, no singular quando a contagem é 1.
+/// Vulnerability severity label, singular when the count is 1.
 fn vuln_label(i: usize, n: u64) -> &'static str {
     let key = ["banner.vuln.critical", "banner.vuln.high", "banner.vuln.moderate", "banner.vuln.low"][i.min(3)];
     if n == 1 {
@@ -555,9 +555,9 @@ fn vulns_badge(p: &Pal, d: &Data) -> String {
     badge(p, &title_for(Model::Vulns, d), &pieces)
 }
 
-// ---------- cartões ----------
+// ---------- cards ----------
 
-/// Rodapé dos cartões largos: data da análise e versão do scanner.
+/// Footer of the wide cards: scan date and scanner version.
 fn stamp(d: &Data) -> String {
     let version = t!("banner.version", version = d.version);
     if d.date.is_empty() {
@@ -567,7 +567,7 @@ fn stamp(d: &Data) -> String {
     }
 }
 
-/// `AAAA-MM-DD` no formato do idioma: `DD/MM/AAAA` em pt-BR e es.
+/// `YYYY-MM-DD` in the language's format: `DD/MM/YYYY` in pt-BR and es.
 fn format_date(iso: &str) -> String {
     let parts: Vec<&str> = iso.split('-').collect();
     if parts.len() != 3 || i18n::current() == i18n::Lang::En {
@@ -580,7 +580,7 @@ fn count_text(key_one: &str, key_other: &str, n: u64) -> String {
     i18n::fmt(if n == 1 { key_one } else { key_other }, &[("n", &i18n::thousands(n) as &dyn std::fmt::Display)])
 }
 
-/// Traços de circuito, bem leves, no canto do cartão.
+/// Circuit traces, very faint, in the corner of the card.
 fn circuits(s: &mut Svg, p: &Pal, x: f64, y: f64, scale: f64) {
     let _ = write!(
         s.out,
@@ -603,7 +603,7 @@ fn summary_card(p: &Pal, d: &Data) -> String {
     s.text(108.0, 68.0, 24.0, 700, p.text, "start", &clip(&d.project, 38));
     s.text(w - 28.0, 44.0, 12.5, 400, p.muted, "end", &stamp(d));
 
-    // as quatro notas
+    // the four ratings
     let (tile_w, gap, top) = (197.0, 12.0, 100.0);
     for (i, id) in RATING_IDS.iter().enumerate() {
         let x = 28.0 + i as f64 * (tile_w + gap);
@@ -619,7 +619,7 @@ fn summary_card(p: &Pal, d: &Data) -> String {
         s.text(x + 72.0, top + 52.0, 12.0, 400, p.muted, "start", &sub);
     }
 
-    // linha de baixo: vulnerabilidades, bibliotecas, código
+    // bottom row: vulnerabilities, libraries, code
     let base = 198.0;
     let _ = write!(s.out, r#"<path d="M398 {a} V{b} M632 {a} V{b}" stroke="{}"/>"#, p.line, a = num(base), b = num(base + 50.0));
     s.label(28.0, base + 8.0, 10.5, p.muted, t!("banner.vulns.label"));
@@ -676,7 +676,7 @@ fn card_head(s: &mut Svg, p: &Pal, d: &Data, title: &str) {
     s.text(62.0, 49.0, 11.5, 400, p.muted, "start", &clip(&d.project, 44));
 }
 
-/// Coluna de legenda: bolinha, número e rótulo.
+/// Legend column: dot, number and label.
 fn legend(s: &mut Svg, p: &Pal, x: f64, y: f64, color: &str, n: u64, label: &str) {
     s.circle(x + 5.0, y - 5.0, 5.0, color);
     s.text(x + 16.0, y, 15.0, 700, p.text, "start", &i18n::thousands(n));
@@ -718,7 +718,7 @@ fn code_card(p: &Pal, d: &Data) -> String {
     let total = i18n::thousands(d.findings());
     s.text(24.0, 110.0, 40.0, 800, p.text, "start", &total);
     s.text(24.0 + text_width(&total, 40.0, true) + 12.0, 108.0, 13.0, 400, p.text2, "start", if d.findings() == 1 { t!("banner.code.finding") } else { t!("banner.code.findings") });
-    // as quatro notas, à direita
+    // the four ratings, on the right
     for (i, id) in RATING_IDS.iter().enumerate() {
         let x = 228.0 + i as f64 * 47.0;
         s.grade_chip(p, x + 6.0, 70.0, 26.0, d.ratings[i]);
@@ -746,7 +746,7 @@ fn hero(p: &Pal, d: &Data) -> String {
     s.text(56.0, 116.0, 46.0, 800, p.text, "start", &clip(&d.project, 30));
     s.text(56.0, 148.0, 16.0, 400, p.text2, "start", t!("banner.hero.line"));
 
-    // notas
+    // ratings
     let mut x = 56.0;
     for (i, id) in RATING_IDS.iter().enumerate() {
         let label = rules::rating_label(id);
@@ -760,7 +760,7 @@ fn hero(p: &Pal, d: &Data) -> String {
         s.text(x + 46.0, 203.0, 13.5, 600, p.text, "start", label);
         x += pill + 10.0;
     }
-    // números
+    // numbers
     let mut facts: Vec<(String, &str)> = Vec::new();
     if d.deps_analyzed {
         if d.vulns_checked {
@@ -781,7 +781,7 @@ fn hero(p: &Pal, d: &Data) -> String {
     s.finish()
 }
 
-/// Desenha um modelo. `light` escolhe o tema claro.
+/// Draws a model. `light` picks the light theme.
 pub fn render(model: Model, d: &Data, light: bool) -> String {
     let p = if light { &LIGHT } else { &DARK };
     match model {
@@ -795,8 +795,8 @@ pub fn render(model: Model, d: &Data, light: bool) -> String {
     }
 }
 
-/// Grava os modelos pedidos em `dir`. Um arquivo que já tem o mesmo conteúdo
-/// não é regravado. Devolve os arquivos gravados e quantos mudaram.
+/// Writes the requested models to `dir`. A file that already has the same content
+/// is not rewritten. Returns the files written and how many changed.
 pub fn write_all(dir: &Path, models: &[Model], theme: Theme, d: &Data) -> Result<(Vec<PathBuf>, usize), String> {
     std::fs::create_dir_all(dir).map_err(|e| t!("err.write", path = dir.display(), err = e))?;
     let mut files = Vec::new();
@@ -818,10 +818,10 @@ pub fn write_all(dir: &Path, models: &[Model], theme: Theme, d: &Data) -> Result
     Ok((files, changed))
 }
 
-// ---------- resumo em Markdown, para a pipeline ----------
+// ---------- Markdown summary, for the pipeline ----------
 
-/// Resumo da análise em Markdown: é o que aparece no resumo da execução do
-/// GitHub Actions (`$GITHUB_STEP_SUMMARY`) e do Azure Pipelines (`task.uploadsummary`).
+/// Scan summary in Markdown: it is what shows up in the run summary of
+/// GitHub Actions (`$GITHUB_STEP_SUMMARY`) and Azure Pipelines (`task.uploadsummary`).
 pub fn summary_markdown(d: &Data) -> String {
     let mut out = String::new();
     let dot = |g: char| match g {

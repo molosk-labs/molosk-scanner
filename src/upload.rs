@@ -1,8 +1,8 @@
-//! Envio opcional das métricas ao painel Molosk (`--upload`).
+//! Optional upload of the metrics to the Molosk dashboard (`--upload`).
 //!
-//! O corpo segue o esquema `molosk.scan/1` do contrato da plataforma. Ele é
-//! montado campo a campo, a partir de uma lista fechada: código-fonte, trechos
-//! e conteúdo de arquivos não têm como entrar aqui.
+//! The body follows the `molosk.scan/1` schema of the platform contract. It is
+//! built field by field, from a closed list: source code, snippets
+//! and file contents have no way to get in here.
 
 use serde::Serialize;
 use serde_json::Value;
@@ -13,14 +13,14 @@ use crate::i18n::t;
 use crate::report::{Project, Report, ScannerInfo};
 
 pub const SCAN_SCHEMA: &str = "molosk.scan/1";
-/// Limite de corpo aceito pela API (2 MB), com folga.
+/// Body limit accepted by the API (2 MB), with some slack.
 const MAX_BODY: usize = 1_900_000;
-/// Limites de itens da validação do ingest na API.
+/// Item limits of the API's ingest validation.
 const MAX_FINDINGS: usize = 20_000;
 const MAX_DEPENDENCIES: usize = 20_000;
 
-/// Texto aceito pela API: uma linha só (sem caracteres de controle) e até `max`
-/// unidades UTF-16, que é como a API conta o tamanho.
+/// Text accepted by the API: a single line (no control characters) and up to `max`
+/// UTF-16 units, which is how the API counts the length.
 fn fits(s: &str, max: usize) -> bool {
     !s.chars().any(char::is_control) && s.encode_utf16().count() <= max
 }
@@ -29,7 +29,7 @@ fn opt_fits(s: &Option<String>, max: usize) -> Option<String> {
     s.as_ref().filter(|v| fits(v, max)).cloned()
 }
 
-/// Nome do projeto como a API aceita: sem caracteres de controle, até 200 unidades.
+/// Project name as the API accepts it: no control characters, up to 200 units.
 fn project_name(name: &str) -> String {
     let clean: String = name.chars().filter(|c| !c.is_control()).collect();
     let mut out = String::new();
@@ -89,13 +89,13 @@ pub struct Payload {
     pub metrics: PayloadMetrics,
     pub counts: Counts,
     pub rules: Vec<RuleStat>,
-    /// Regra, arquivo e linha. Só com `--with-locations`; nunca o trecho de código.
+    /// Rule, file and line. Only with `--with-locations`; never the code snippet.
     pub findings: Option<Vec<PayloadFinding>>,
     pub dependencies: Vec<PayloadDep>,
 }
 
-/// Monta o corpo `molosk.scan/1`. Devolve também quantas localizações ficaram
-/// de fora para caber no limite da API.
+/// Builds the `molosk.scan/1` body. Also returns how many locations were left
+/// out to fit the API limit.
 pub fn build_payload(r: &Report, with_locations: bool) -> (Payload, usize) {
     let mut payload = Payload {
         schema: SCAN_SCHEMA,
@@ -134,7 +134,7 @@ pub fn build_payload(r: &Report, with_locations: bool) -> (Payload, usize) {
             .dependencies
             .iter()
             .filter(|d| !d.local)
-            // a API recusa o envio inteiro por um nome fora do padrão: esses ficam de fora
+            // the API rejects the whole upload over one non-conforming name: those are left out
             .filter(|d| !d.name.is_empty() && fits(&d.name, 300) && !d.name.chars().any(char::is_whitespace) && fits(&d.manifest, 400))
             .take(MAX_DEPENDENCIES)
             .map(|d| PayloadDep {
@@ -148,7 +148,7 @@ pub fn build_payload(r: &Report, with_locations: bool) -> (Payload, usize) {
             .collect(),
     };
     let mut dropped = r.findings.len() - payload.findings.as_ref().map_or(r.findings.len(), Vec::len);
-    // cabe no limite de 2 MB da API? corta localizações (as menos graves primeiro; a lista já vem ordenada)
+    // does it fit the API's 2 MB limit? drop locations (least severe first; the list is already sorted)
     while payload.findings.as_ref().is_some_and(|f| !f.is_empty()) && body_len(&payload) > MAX_BODY {
         if let Some(f) = payload.findings.as_mut() {
             let keep = f.len() * 3 / 4;
@@ -159,7 +159,7 @@ pub fn build_payload(r: &Report, with_locations: bool) -> (Payload, usize) {
     (payload, dropped)
 }
 
-/// Quantas dependências do relatório não entraram no envio (fora as locais, que nunca entram).
+/// How many dependencies of the report did not go into the upload (besides local ones, which never do).
 pub fn dropped_dependencies(r: &Report, p: &Payload) -> usize {
     r.dependencies.iter().filter(|d| !d.local).count() - p.dependencies.len()
 }
@@ -174,7 +174,7 @@ pub struct Ingested {
     pub url: Option<String>,
 }
 
-/// `POST /api/v1/ingest` com o token pessoal do scanner.
+/// `POST /api/v1/ingest` with the personal scanner token.
 pub fn send(server: &str, token: &str, payload: &Payload) -> Result<Ingested, String> {
     let body = serde_json::to_value(payload).map_err(|e| e.to_string())?;
     let size = serde_json::to_vec(&body).map(|v| v.len()).unwrap_or(0);
@@ -199,7 +199,7 @@ pub struct Identity {
     pub name: String,
 }
 
-/// `GET /api/v1/whoami`: valida o token e devolve o dono.
+/// `GET /api/v1/whoami`: validates the token and returns its owner.
 pub fn whoami(server: &str, token: &str) -> Result<Identity, String> {
     let resp = http::get_json(&http::agent(), &format!("{server}/api/v1/whoami"), Some(token))?;
     let field = |k: &str| resp.get(k).and_then(Value::as_str).unwrap_or("").to_string();
@@ -210,7 +210,7 @@ pub fn whoami(server: &str, token: &str) -> Result<Identity, String> {
     Ok(id)
 }
 
-/// Formato do token pessoal: `mlk_` + 40 caracteres base62.
+/// Personal token format: `mlk_` + 40 base62 characters.
 pub fn token_looks_valid(token: &str) -> bool {
     token.strip_prefix("mlk_").is_some_and(|rest| rest.len() == 40 && rest.chars().all(|c| c.is_ascii_alphanumeric()))
 }

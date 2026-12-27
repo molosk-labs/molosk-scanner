@@ -3,7 +3,7 @@ name = "molosk-scanner"
 version = "0.1.0"
 edition = "2021"
 rust-version = "1.85"
-description = "Molosk Community: scanner local de qualidade de código, comportamento suspeito e dependências"
+description = "Molosk Community: local scanner for code quality, suspicious behaviour and dependencies"
 readme = "README.md"
 publish = false
 
@@ -25,14 +25,14 @@ rustls-rustcrypto = { version = "0.0.2-alpha", optional = true }
 
 [features]
 default = ["tls-rustcrypto"]
-# TLS 100% em Rust (RustCrypto): compila sem compilador C em qualquer alvo.
+# Pure-Rust TLS (RustCrypto): builds without a C compiler on any target.
 tls-rustcrypto = ["dep:rustls-rustcrypto"]
-# TLS com o provedor ring (auditado). Precisa de um compilador C para compilar.
+# TLS with the ring provider (audited). Needs a C compiler to build.
 tls-ring = ["rustls/ring"]
 
 [profile.release]
 opt-level = 3
-# Sem símbolos, para um binário menor. LTO completo e panic = "abort" ficam de fora de
-# propósito: binários Rust muito enxutos e sem assinatura são marcados como suspeitos
-# por heurísticas de alguns antivírus no Windows (falso positivo).
+# No symbols, for a smaller binary. Full LTO and panic = "abort" are left out on
+# purpose: very lean, unsigned Rust binaries get flagged as suspicious by the
+# heuristics of some antivirus products on Windows (false positive).
 strip = true

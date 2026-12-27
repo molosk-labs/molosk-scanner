@@ -1,11 +1,11 @@
-# Projetos de exemplo
+# Sample projects
 
-Usados pelos testes de integração (`tests/cli.rs`) e para testar o scanner à mão.
+Used by the integration tests (`tests/cli.rs`) and for trying the scanner by hand.
 
-- `limpo/`: projeto Python pequeno, sem achados. Todas as notas devem ser A.
-- `node-suspeito/`: pacote npm com gancho de instalação que coleta dados da máquina
-  e envia pela rede, senha fixa, bugs e code smells. **O código é inofensivo de
-  propósito** (endereços `.example`, nada é executado pelo scanner), mas imita os
-  padrões que as regras procuram.
-- `multi/`: manifestos de vários stacks (Cargo, NuGet, Go, Maven, RubyGems, Composer,
-  PyPI) e um `molosk.toml` com bibliotecas privadas.
+- `limpo/`: small Python project with no findings. Every rating should be A.
+- `node-suspeito/`: npm package with an install hook that collects machine data and
+  sends it over the network, a hardcoded password, bugs and code smells. **The code is
+  harmless on purpose** (`.example` addresses, nothing is executed by the scanner), but
+  it mimics the patterns the rules look for.
+- `multi/`: manifests for several stacks (Cargo, NuGet, Go, Maven, RubyGems, Composer,
+  PyPI) and a `molosk.toml` with private libraries.

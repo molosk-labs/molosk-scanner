@@ -1,7 +1,7 @@
-//! Consulta de vulnerabilidades conhecidas no OSV (https://osv.dev).
+//! Lookup of known vulnerabilities on OSV (https://osv.dev).
 //!
-//! Só saem daqui: ecossistema, nome e versão de dependências públicas.
-//! Dependências privadas e locais nunca são consultadas.
+//! Only this leaves the machine: ecosystem, name and version of public dependencies.
+//! Private and local dependencies are never looked up.
 
 use std::collections::{BTreeMap, HashMap};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -17,7 +17,7 @@ use crate::util::cmp_versions;
 
 pub const DEFAULT_URL: &str = "https://api.osv.dev";
 const BATCH: usize = 500;
-/// Limite de vulnerabilidades com detalhes buscados numa execução.
+/// Limit of vulnerabilities whose details are fetched in one run.
 const MAX_DETAILS: usize = 600;
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -28,7 +28,7 @@ pub struct Vuln {
     /// CRITICAL | HIGH | MODERATE | LOW | UNKNOWN
     pub severity: String,
     pub cvss: Option<f64>,
-    /// Primeira versão corrigida a partir da versão em uso, quando o OSV informa.
+    /// First fixed version from the version in use, when OSV provides it.
     pub fixed: Option<String>,
     pub url: String,
 }
@@ -59,7 +59,7 @@ pub fn sev_label(sev: &str) -> &'static str {
     }
 }
 
-/// Nota base do CVSS v3 a partir do vetor.
+/// CVSS v3 base score from the vector.
 pub fn cvss3(vector: &str) -> Option<f64> {
     let m: HashMap<&str, &str> = vector.split('/').skip(1).filter_map(|p| p.split_once(':')).collect();
     let av = match *m.get("AV")? {
@@ -127,7 +127,7 @@ fn sev_from_score(s: f64) -> &'static str {
     }
 }
 
-/// Converte um registro do OSV no resumo mostrado ao usuário.
+/// Converts an OSV record into the summary shown to the user.
 pub fn normalize(raw: &Value, eco: &str, name: &str, version: &str) -> Vuln {
     let id = raw.get("id").and_then(Value::as_str).unwrap_or("").to_string();
     let ecosystem = osv_ecosystem(eco).unwrap_or("");
@@ -202,12 +202,12 @@ pub fn normalize(raw: &Value, eco: &str, name: &str, version: &str) -> Vuln {
 
 #[derive(Debug, Default)]
 pub struct Outcome {
-    /// Índice da consulta → vulnerabilidades abertas.
+    /// Query index → open vulnerabilities.
     pub by_query: BTreeMap<usize, Vec<Vuln>>,
     pub truncated: bool,
 }
 
-/// Consulta o OSV em lote e busca os detalhes de cada vulnerabilidade encontrada.
+/// Queries OSV in batch and fetches the details of each vulnerability found.
 pub fn check(base_url: &str, queries: &[Query]) -> Result<Outcome, String> {
     let mut out = Outcome::default();
     if queries.is_empty() {
@@ -299,7 +299,7 @@ mod tests {
         assert_eq!(cvss3("CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H"), Some(9.8));
         assert_eq!(cvss3("CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:L/A:N"), Some(6.1));
         assert_eq!(cvss3("CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:N"), Some(0.0));
-        assert_eq!(cvss3("lixo"), None);
+        assert_eq!(cvss3("garbage"), None);
     }
 
     #[test]

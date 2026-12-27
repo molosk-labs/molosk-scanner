@@ -1,9 +1,9 @@
-//! Leitura dos arquivos de dependências (manifestos) e dos arquivos de trava.
+//! Reads dependency files (manifests) and lock files.
 //!
-//! Stacks cobertos: npm (package.json + package-lock.json), PyPI
+//! Supported stacks: npm (package.json + package-lock.json), PyPI
 //! (requirements*.txt, pyproject.toml), crates.io (Cargo.toml + Cargo.lock),
 //! NuGet (.csproj/.fsproj/.vbproj/.props/packages.config), Packagist
-//! (composer.json), Go (go.mod), Maven (pom.xml) e RubyGems (Gemfile).
+//! (composer.json), Go (go.mod), Maven (pom.xml) and RubyGems (Gemfile).
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::OnceLock;
@@ -18,7 +18,7 @@ macro_rules! re {
     ($name:ident, $pat:expr) => {
         fn $name() -> &'static Regex {
             static CELL: OnceLock<Regex> = OnceLock::new();
-            CELL.get_or_init(|| Regex::new($pat).expect("expressão interna inválida"))
+            CELL.get_or_init(|| Regex::new($pat).expect("invalid internal expression"))
         }
     };
 }
@@ -49,16 +49,16 @@ re!(poetry_kv, r#"^([A-Za-z0-9][A-Za-z0-9._-]*)\s*=\s*(.+)$"#);
 pub struct Dep {
     pub eco: &'static str,
     pub name: String,
-    /// Versão exata (declarada ou resolvida pelo arquivo de trava). `None` = não fixada.
+    /// Exact version (declared or resolved by the lock file). `None` = not pinned.
     pub version: Option<String>,
-    /// Texto declarado no manifesto.
+    /// Text declared in the manifest.
     pub declared: String,
     pub dev: bool,
-    /// Dependência local (caminho, git, workspace): não vem de registro.
+    /// Local dependency (path, git, workspace): does not come from a registry.
     pub local: bool,
-    /// Versão veio do arquivo de trava.
+    /// Version came from the lock file.
     pub locked: bool,
-    /// Declarada no manifesto (true) ou só resolvida pela trava (false).
+    /// Declared in the manifest (true) or only resolved by the lock file (false).
     pub direct: bool,
     pub manifest: String,
 }
@@ -73,7 +73,7 @@ pub fn is_manifest(path: &str) -> bool {
     supported().is_match(path)
 }
 
-/// Nome do ecossistema no OSV.
+/// Ecosystem name on OSV.
 pub fn osv_ecosystem(eco: &str) -> Option<&'static str> {
     Some(match eco {
         "npm" => "npm",
@@ -102,7 +102,7 @@ pub fn eco_label(eco: &str) -> &'static str {
     }
 }
 
-/// Nome normalizado para comparação, como cada registro faz.
+/// Name normalized for comparison, the way each registry does it.
 pub fn norm_name(eco: &str, name: &str) -> String {
     match eco {
         "pypi" => {
@@ -148,9 +148,9 @@ fn short(s: &str, n: usize) -> String {
     s.chars().take(n).collect()
 }
 
-/// Lê um arquivo de dependências. `lock` é o conteúdo do arquivo de trava
-/// vizinho (package-lock.json ou Cargo.lock), para usar a versão realmente instalada.
-/// Com a trava, também devolve as dependências transitivas (`direct: false`).
+/// Reads a dependency file. `lock` is the content of the neighboring lock
+/// file (package-lock.json or Cargo.lock), to use the version actually installed.
+/// With the lock file, the transitive dependencies are returned too (`direct: false`).
 pub fn parse_manifest(file: &str, text: &str, lock: Option<&str>) -> Result<Vec<Dep>, String> {
     let base = base_lower(file);
     let mut out: Vec<Dep> = Vec::new();
@@ -160,7 +160,7 @@ pub fn parse_manifest(file: &str, text: &str, lock: Option<&str>) -> Result<Vec<
             let Some(deps) = j.get(key).and_then(Value::as_object) else { continue };
             for (name, range) in deps {
                 if !name.contains('/') {
-                    continue; // php e extensões
+                    continue; // php and extensions
                 }
                 let range = range.as_str().map(str::to_string).unwrap_or_else(|| range.to_string());
                 out.push(Dep::new("php", name, semver3().find(&range).map(|m| m.as_str().to_string()), &range, dev));
@@ -275,7 +275,7 @@ fn parse_package_json(text: &str, lock: Option<&str>, out: &mut Vec<Dep>) -> Res
             .or_else(|| lock_v1.and_then(|d| d.get(key)))
             .and_then(|e| e.get("version"))
             .and_then(Value::as_str)?;
-        // na trava v1, dependências git/arquivo trazem um endereço no lugar da versão
+        // in lock v1, git/file dependencies carry an address in place of the version
         v.chars().next().filter(char::is_ascii_digit).map(|_| v.to_string())
     };
     let mut direct: HashSet<(String, Option<String>)> = HashSet::new();
@@ -303,7 +303,7 @@ fn parse_package_json(text: &str, lock: Option<&str>, out: &mut Vec<Dep>) -> Res
             out.push(d);
         }
     }
-    // transitivas resolvidas pela trava
+    // transitive dependencies resolved by the lock file
     if let Some(pkgs) = lock_pkgs {
         let mut seen: HashSet<(String, String)> = HashSet::new();
         for (path, entry) in pkgs {
@@ -327,9 +327,9 @@ fn parse_package_json(text: &str, lock: Option<&str>, out: &mut Vec<Dep>) -> Res
 }
 
 fn parse_pyproject(text: &str, out: &mut Vec<Dep>) {
-    // [project] dependencies = [...], extras opcionais e grupos de dependências
+    // [project] dependencies = [...], optional extras and dependency groups
     let mut section = String::new();
-    let mut open: Option<bool> = None; // dentro de uma lista: true se for de desenvolvimento/opcional
+    let mut open: Option<bool> = None; // inside a list: true if it is a development/optional one
     for line in text.lines() {
         let t = line.trim();
         let mut rest = t;
@@ -338,7 +338,7 @@ fn parse_pyproject(text: &str, out: &mut Vec<Dep>) {
                 section = h[1].trim().to_string();
                 continue;
             }
-            // Poetry: nome = "versão" ou nome = { version = "..." }
+            // Poetry: name = "version" or name = { version = "..." }
             let poetry_main = section == "tool.poetry.dependencies";
             let poetry_dev = section == "tool.poetry.dev-dependencies" || (section.starts_with("tool.poetry.group.") && section.ends_with(".dependencies"));
             if poetry_main || poetry_dev {
@@ -422,7 +422,7 @@ fn parse_cargo(text: &str, lock: Option<&str>, out: &mut Vec<Dep>) -> Result<(),
                 _ => continue,
             };
             if inherited {
-                continue; // declarada em [workspace.dependencies] do manifesto raiz
+                continue; // declared in [workspace.dependencies] of the root manifest
             }
             if local {
                 let mut d = Dep::new("cargo", &name, None, t!("dep.path_or_git"), dev);
@@ -465,7 +465,7 @@ fn parse_cargo(text: &str, lock: Option<&str>, out: &mut Vec<Dep>) -> Result<(),
             section(t.get("build-dependencies"), false, out);
         }
     }
-    // transitivas resolvidas pela trava (só pacotes de registro)
+    // transitive dependencies resolved by the lock file (registry packages only)
     let mut seen: HashSet<(String, String)> = HashSet::new();
     for p in locked.iter().filter(|p| p.registry) {
         let key = (p.name.clone(), p.version.clone());
@@ -480,7 +480,7 @@ fn parse_cargo(text: &str, lock: Option<&str>, out: &mut Vec<Dep>) -> Result<(),
     Ok(())
 }
 
-/// Uma entrada por (stack, nome, versão), preservando a ordem de leitura.
+/// One entry per (stack, name, version), preserving the reading order.
 pub fn dedupe(deps: Vec<Dep>) -> Vec<Dep> {
     let mut index: HashMap<String, usize> = HashMap::new();
     let mut out: Vec<Dep> = Vec::new();
@@ -506,7 +506,7 @@ pub fn dedupe(deps: Vec<Dep>) -> Vec<Dep> {
     out
 }
 
-/// Padrão simples com `*` (qualquer sequência) e `?` (um caractere), sem diferenciar maiúsculas.
+/// Simple pattern with `*` (any sequence) and `?` (one character), case-insensitive.
 pub fn wildcard_match(pattern: &str, text: &str) -> bool {
     let p: Vec<char> = pattern.to_lowercase().chars().collect();
     let t: Vec<char> = text.to_lowercase().chars().collect();
@@ -533,8 +533,8 @@ pub fn wildcard_match(pattern: &str, text: &str) -> bool {
     pi == p.len()
 }
 
-/// A dependência casa com algum padrão de biblioteca privada?
-/// O padrão pode ter o prefixo do stack: `npm:@acme/*`, `nuget:Acme.*`.
+/// Does the dependency match any private library pattern?
+/// The pattern may carry the stack prefix: `npm:@acme/*`, `nuget:Acme.*`.
 pub fn is_private(patterns: &[String], eco: &str, name: &str) -> bool {
     patterns.iter().any(|p| {
         let p = p.trim();
@@ -552,7 +552,7 @@ mod tests {
     use super::*;
 
     fn find<'a>(deps: &'a [Dep], name: &str) -> &'a Dep {
-        deps.iter().find(|d| d.name == name).unwrap_or_else(|| panic!("dependência {name} não encontrada"))
+        deps.iter().find(|d| d.name == name).unwrap_or_else(|| panic!("dependency {name} not found"))
     }
 
     #[test]
@@ -595,7 +595,7 @@ mod tests {
 
     #[test]
     fn requirements_txt() {
-        let text = "# comentário\nrequests==2.31.0\nflask[async]>=2.0 ; python_version > '3.8'\n-r outro.txt\nDjango\n";
+        let text = "# comment\nrequests==2.31.0\nflask[async]>=2.0 ; python_version > '3.8'\n-r other.txt\nDjango\n";
         let deps = parse_manifest("requirements-dev.txt", text, None).unwrap();
         assert_eq!(deps.len(), 3);
         assert_eq!(find(&deps, "requests").version.as_deref(), Some("2.31.0"));
@@ -736,6 +736,8 @@ source = "git+https://example.com/x"
 
     #[test]
     fn pom_xml() {
+        // this test asserts the pt-BR texts
+        crate::i18n::set_for_test(crate::i18n::Lang::PtBr);
         let text = r#"<project><properties><jackson.version>2.15.2</jackson.version></properties><dependencies>
             <dependency><groupId>com.fasterxml.jackson.core</groupId><artifactId>jackson-databind</artifactId><version>${jackson.version}</version></dependency>
             <dependency><groupId>junit</groupId><artifactId>junit</artifactId><version>4.13.2</version><scope>test</scope></dependency>

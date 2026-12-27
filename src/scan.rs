@@ -1,5 +1,5 @@
-//! Execução de uma análise: percorre a pasta, analisa o código, lê as
-//! dependências e (se permitido) consulta as vulnerabilidades conhecidas.
+//! Runs a scan: walks the folder, analyzes the code, reads the
+//! dependencies and (if allowed) looks up known vulnerabilities.
 
 use std::path::{Path, PathBuf};
 use std::time::Instant;
@@ -44,7 +44,7 @@ fn find_lock(root: &Path, manifest_rel: &str) -> Option<(String, String)> {
         return None;
     }
     if base.eq_ignore_ascii_case("Cargo.toml") {
-        // a trava fica na raiz do workspace: procura da pasta do manifesto para cima
+        // the lock file sits at the workspace root: search from the manifest's folder upwards
         let mut d = dir.to_string();
         loop {
             let rel = join(&d, "Cargo.lock");
@@ -84,7 +84,7 @@ fn empty_code() -> CodeReport {
     }
 }
 
-/// Roda a análise. Devolve o relatório e os avisos para mostrar ao usuário.
+/// Runs the scan. Returns the report and the warnings to show to the user.
 pub fn run(opts: &Options) -> Result<(Report, Vec<String>), String> {
     let started = Instant::now();
     let scanned_at = util::iso_now();
@@ -100,7 +100,7 @@ pub fn run(opts: &Options) -> Result<(Report, Vec<String>), String> {
         .or_else(|| root.file_name().map(|n| n.to_string_lossy().to_string()))
         .unwrap_or_else(|| "projeto".into());
 
-    // ---------- código ----------
+    // ---------- code ----------
     let code = if opts.no_code {
         empty_code()
     } else {
@@ -128,7 +128,7 @@ pub fn run(opts: &Options) -> Result<(Report, Vec<String>), String> {
         report
     };
 
-    // ---------- dependências ----------
+    // ---------- dependencies ----------
     let mut manifests: Vec<ManifestInfo> = Vec::new();
     let mut declared: Vec<Dep> = Vec::new();
     if !opts.no_deps {
@@ -171,14 +171,14 @@ pub fn run(opts: &Options) -> Result<(Report, Vec<String>), String> {
         })
         .collect();
 
-    // ---------- vulnerabilidades conhecidas ----------
+    // ---------- known vulnerabilities ----------
     let mut vs = VulnSummary::default();
     if opts.no_deps {
         vs.reason = Some(t!("vuln.reason.no_deps").into());
     } else if opts.offline {
         vs.reason = Some(t!("vuln.reason.offline").into());
     } else {
-        // só ecossistema, nome e versão de dependências públicas saem da máquina
+        // only ecosystem, name and version of public dependencies leave the machine
         let mut index = Vec::new();
         let mut queries = Vec::new();
         for (i, d) in deps.iter().enumerate() {

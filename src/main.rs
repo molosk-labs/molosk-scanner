@@ -1,7 +1,7 @@
-//! Molosk Scanner (community): análise local de código e dependências.
+//! Molosk Scanner (community): local analysis of code and dependencies.
 //!
-//! O scanner nunca envia código-fonte, trechos nem conteúdo de arquivos.
-//! O envio de métricas ao painel é opcional (`--upload`).
+//! The scanner never uploads source code, snippets or file contents.
+//! Sending metrics to the dashboard is optional (`--upload`).
 
 mod analyze;
 mod banner;
@@ -31,17 +31,17 @@ use clap::{Arg, ArgAction, Args, Command, CommandFactory, FromArgMatches, Parser
 use i18n::t;
 use report::text::Style;
 
-/// Códigos de saída do processo.
+/// Process exit codes.
 mod exit {
-    /// Análise concluída; portões de qualidade aprovados (ou não configurados).
+    /// Scan finished; quality gates passed (or not configured).
     pub const OK: u8 = 0;
-    /// Portão de qualidade reprovado (`--fail-on`, `--fail-on-rating`).
+    /// Quality gate failed (`--fail-on`, `--fail-on-rating`).
     pub const GATE: u8 = 1;
-    /// Erro de uso ou de configuração (argumento inválido, molosk.toml inválido).
+    /// Usage or configuration error (invalid argument, invalid molosk.toml).
     pub const USAGE: u8 = 2;
-    /// Falha na análise (pasta não encontrada, erro de leitura ou de gravação).
+    /// Scan failure (folder not found, read or write error).
     pub const SCAN: u8 = 3;
-    /// Falha no envio ao painel ou na autenticação (`--upload`, `login`).
+    /// Upload to the dashboard or authentication failed (`--upload`, `login`).
     pub const UPLOAD: u8 = 4;
 }
 
@@ -49,11 +49,11 @@ mod exit {
 #[command(
     name = "molosk",
     version,
-    about = "Molosk Scanner: o cão de guarda das suas bibliotecas.\nAnalisa código e dependências na sua máquina. Nunca envia código-fonte."
+    about = "Molosk Scanner: the watchdog for your libraries.\nScans code and dependencies on your machine. Never uploads source code."
 )]
 struct Cli {
-    /// Idioma da saída: pt-BR, en ou es (ou MOLOSK_LANG, molosk.toml, idioma do sistema)
-    #[arg(long, global = true, value_name = "IDIOMA")]
+    /// Output language: pt-BR, en or es (or MOLOSK_LANG, molosk.toml, system language)
+    #[arg(long, global = true, value_name = "LANGUAGE")]
     lang: Option<String>,
     #[command(subcommand)]
     command: Cmd,
@@ -61,80 +61,80 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Cmd {
-    /// Analisa uma pasta: código, comportamento suspeito e dependências
+    /// Scan a folder: code, suspicious behavior and dependencies
     Scan(ScanArgs),
-    /// Lista o catálogo de regras
+    /// List the rule catalog
     Rules {
-        /// Formato da saída
+        /// Output format
         #[arg(long, value_enum, default_value = "text")]
         format: RulesFormat,
     },
-    /// Cria um molosk.toml comentado na pasta do projeto
+    /// Create a commented molosk.toml in the project folder
     Init {
-        /// Pasta do projeto
+        /// Project folder
         #[arg(default_value = ".")]
         path: PathBuf,
-        /// Sobrescreve um molosk.toml existente
+        /// Overwrite an existing molosk.toml
         #[arg(long)]
         force: bool,
     },
-    /// Valida o token e guarda o acesso ao painel na pasta de configuração do usuário
+    /// Validate the token and store dashboard access in the user's configuration folder
     Login {
-        /// Endereço do painel Molosk (ou variável MOLOSK_SERVER)
+        /// Address of the Molosk dashboard (or the MOLOSK_SERVER variable)
         #[arg(long, env = "MOLOSK_SERVER")]
         server: String,
-        /// Token pessoal do scanner, mlk_... (ou variável MOLOSK_TOKEN)
+        /// Personal scanner token, mlk_... (or the MOLOSK_TOKEN variable)
         #[arg(long, env = "MOLOSK_TOKEN", hide_env_values = true)]
         token: String,
     },
-    /// Remove o acesso guardado
+    /// Remove the stored access
     Logout,
-    /// Gera os banners SVG a partir de um relatório JSON do scan
+    /// Writes the SVG banners from a JSON scan report
     Banner {
-        /// Relatório gerado por `molosk scan --format json`
-        #[arg(long, value_name = "ARQUIVO")]
+        /// Report written by `molosk scan --format json`
+        #[arg(long, value_name = "FILE")]
         from: Option<PathBuf>,
-        /// Modelos, separados por vírgula, ou `all` (padrão: todos)
-        #[arg(long, value_name = "MODELOS")]
+        /// Models, comma-separated, or `all` (default: all)
+        #[arg(long, value_name = "MODELS")]
         model: Vec<String>,
-        /// Pasta onde gravar os SVGs
-        #[arg(long, value_name = "PASTA", default_value = banner::DEFAULT_DIR)]
+        /// Folder to write the SVGs to
+        #[arg(long, value_name = "DIR", default_value = banner::DEFAULT_DIR)]
         dir: PathBuf,
-        /// Tema: dark, light ou both
-        #[arg(long, value_name = "TEMA", default_value = "dark")]
+        /// Theme: dark, light or both
+        #[arg(long, value_name = "THEME", default_value = "dark")]
         theme: String,
-        /// Não põe a data da análise nos banners
+        /// Leaves the scan date out of the banners
         #[arg(long)]
         no_date: bool,
-        /// Grava também o resumo em Markdown, para o resumo da pipeline
-        #[arg(long, value_name = "ARQUIVO")]
+        /// Also writes the Markdown summary, for the pipeline run summary
+        #[arg(long, value_name = "FILE")]
         summary: Option<PathBuf>,
-        /// Lista os modelos disponíveis
+        /// Lists the available models
         #[arg(long)]
         list: bool,
     },
-    /// Põe ou atualiza os banners no README, entre os marcadores do Molosk
+    /// Adds or updates the banners in the README, between the Molosk markers
     Readme {
-        /// Pasta do projeto
+        /// Project folder
         #[arg(default_value = ".")]
         path: PathBuf,
-        /// Arquivo README, a partir da pasta do projeto
-        #[arg(long, value_name = "ARQUIVO", default_value = "README.md")]
+        /// README file, relative to the project folder
+        #[arg(long, value_name = "FILE", default_value = "README.md")]
         file: PathBuf,
-        /// Pasta dos banners, a partir da pasta do projeto
-        #[arg(long, value_name = "PASTA", default_value = banner::DEFAULT_DIR)]
+        /// Banner folder, relative to the project folder
+        #[arg(long, value_name = "DIR", default_value = banner::DEFAULT_DIR)]
         dir: PathBuf,
-        /// Modelos a mostrar, separados por vírgula (padrão: os que estão na pasta)
-        #[arg(long, value_name = "MODELOS")]
+        /// Models to show, comma-separated (default: the ones in the folder)
+        #[arg(long, value_name = "MODELS")]
         model: Vec<String>,
-        /// Endereço aberto ao clicar nos banners
+        /// Address opened when a banner is clicked
         #[arg(long, value_name = "URL")]
         link: Option<String>,
-        /// Não grava: sai com código 1 se o README precisar mudar
+        /// Does not write: exits with code 1 if the README needs to change
         #[arg(long)]
         check: bool,
     },
-    /// Mostra a versão
+    /// Show the version
     Version,
 }
 
@@ -154,71 +154,71 @@ enum Format {
 
 #[derive(Args)]
 struct ScanArgs {
-    /// Pasta a analisar
+    /// Folder to scan
     #[arg(default_value = ".")]
     path: PathBuf,
-    /// Formato do relatório
+    /// Report format
     #[arg(long, value_enum, default_value = "text")]
     format: Format,
-    /// Grava o relatório neste arquivo em vez de mostrar na tela
-    #[arg(long, short = 'o', value_name = "ARQUIVO")]
+    /// Write the report to this file instead of printing it
+    #[arg(long, short = 'o', value_name = "FILE")]
     output: Option<PathBuf>,
-    /// Falha (código 1) se houver achado com esta gravidade ou pior: blocker, critical, major, minor
-    #[arg(long, value_name = "GRAVIDADE")]
+    /// Fail (exit code 1) if there is a finding with this severity or worse: blocker, critical, major, minor
+    #[arg(long, value_name = "SEVERITY")]
     fail_on: Option<String>,
-    /// Falha (código 1) se alguma nota for esta ou pior: A, B, C, D, E
-    #[arg(long, value_name = "NOTA")]
+    /// Fail (exit code 1) if any rating is this or worse: A, B, C, D, E
+    #[arg(long, value_name = "RATING")]
     fail_on_rating: Option<String>,
-    /// Não faz nenhuma chamada de rede (sem consulta de vulnerabilidades, sem envio)
+    /// Make no network calls (no vulnerability lookup, no upload)
     #[arg(long, conflicts_with = "upload")]
     offline: bool,
-    /// Envia as métricas ao painel Molosk (nunca o código)
+    /// Send the metrics to the Molosk dashboard (never the code)
     #[arg(long)]
     upload: bool,
-    /// Com --upload: inclui regra, arquivo e linha de cada achado (nunca o trecho)
+    /// With --upload: include rule, file and line of each finding (never the snippet)
     #[arg(long, requires = "upload")]
     with_locations: bool,
-    /// Endereço do painel Molosk (ou MOLOSK_SERVER, molosk.toml, `molosk login`)
+    /// Address of the Molosk dashboard (or MOLOSK_SERVER, molosk.toml, `molosk login`)
     #[arg(long, env = "MOLOSK_SERVER", value_name = "URL")]
     server: Option<String>,
-    /// Token pessoal do scanner (ou MOLOSK_TOKEN, `molosk login`)
+    /// Personal scanner token (or MOLOSK_TOKEN, `molosk login`)
     #[arg(long, env = "MOLOSK_TOKEN", hide_env_values = true, value_name = "TOKEN")]
     token: Option<String>,
-    /// Nome do projeto no relatório e no painel (padrão: molosk.toml ou nome da pasta)
-    #[arg(long, value_name = "NOME")]
+    /// Project name in the report and on the dashboard (default: molosk.toml or the folder name)
+    #[arg(long, value_name = "NAME")]
     project: Option<String>,
-    /// Padrão de arquivos fora da análise, estilo .gitignore (pode repetir)
+    /// Pattern of files left out of the scan, .gitignore style (repeatable)
     #[arg(long, value_name = "GLOB")]
     exclude: Vec<String>,
-    /// Não lê os arquivos de dependências
+    /// Do not read dependency files
     #[arg(long)]
     no_deps: bool,
-    /// Não analisa o código (só dependências)
+    /// Do not analyze the code (dependencies only)
     #[arg(long, conflicts_with = "no_deps")]
     no_code: bool,
-    /// Desliga as cores na saída de texto
+    /// Turn off colors in the text output
     #[arg(long)]
     no_color: bool,
-    /// Gera banners SVG: modelos separados por vírgula, ou `all`
-    #[arg(long, value_name = "MODELOS")]
+    /// Writes SVG banners: comma-separated models, or `all` (see `molosk banner --list`)
+    #[arg(long, value_name = "MODELS")]
     banner: Vec<String>,
-    /// Pasta dos banners (padrão: .molosk/banners na pasta analisada)
-    #[arg(long, value_name = "PASTA", requires = "banner")]
+    /// Banner folder (default: .molosk/banners in the scanned folder)
+    #[arg(long, value_name = "DIR", requires = "banner")]
     banner_dir: Option<PathBuf>,
-    /// Tema dos banners: dark, light ou both
-    #[arg(long, value_name = "TEMA", default_value = "dark", requires = "banner")]
+    /// Banner theme: dark, light or both
+    #[arg(long, value_name = "THEME", default_value = "dark", requires = "banner")]
     banner_theme: String,
-    /// Não põe a data da análise nos banners
+    /// Leaves the scan date out of the banners
     #[arg(long, requires = "banner")]
     banner_no_date: bool,
-    /// Grava o resumo em Markdown, para o resumo da pipeline
-    #[arg(long, value_name = "ARQUIVO")]
+    /// Writes the Markdown summary, for the pipeline run summary
+    #[arg(long, value_name = "FILE")]
     summary: Option<PathBuf>,
 }
 
-/// Põe a ajuda no idioma da saída: descrições dos comandos e das opções
-/// (chaves `cli.<comando>.<opção>` do catálogo), títulos das seções e nomes
-/// dos valores. Os textos nos atributos do clap valem como reserva em pt-BR.
+/// Localizes the help into the output language: command and option descriptions
+/// (`cli.<command>.<option>` keys of the catalog), section headings and value
+/// names. The texts in the clap attributes are the English fallback.
 fn localize(cmd: Command) -> Command {
     let lang = i18n::current();
     let name = cmd.get_name().to_string();
@@ -257,8 +257,8 @@ fn localize(cmd: Command) -> Command {
     cmd
 }
 
-/// Valor de `--lang` lido direto dos argumentos, antes do clap: a ajuda e os
-/// erros de uso já precisam sair no idioma pedido.
+/// Value of `--lang` read straight from the arguments, before clap: the help and
+/// usage errors must already come out in the requested language.
 fn raw_lang_flag(args: &[String]) -> Option<String> {
     let mut it = args.iter().skip(1);
     while let Some(a) = it.next() {
@@ -287,7 +287,7 @@ fn use_color(no_color_flag: bool, to_file: bool) -> bool {
         return false;
     }
     if cfg!(windows) {
-        // consoles antigos do Windows não interpretam sequências ANSI
+        // old Windows consoles do not interpret ANSI sequences
         return set("WT_SESSION") || set("TERM") || set("TERM_PROGRAM") || set("ConEmuANSI") || set("ANSICON");
     }
     std::env::var("TERM").map(|t| t != "dumb").unwrap_or(true)
@@ -302,8 +302,8 @@ fn warn(msg: &str) {
     eprintln!("molosk: {}: {msg}", t!("label.warning"));
 }
 
-/// Define o idioma do processo a partir das fontes dadas. Com um idioma
-/// desconhecido, o erro sai no melhor idioma válido que restar.
+/// Sets the process language from the given sources. With an unknown
+/// language, the error is shown in the best valid language left.
 fn apply_lang(sources: &i18n::Sources) -> Result<(), ExitCode> {
     match i18n::resolve(sources) {
         Ok(lang) => {
@@ -318,8 +318,8 @@ fn apply_lang(sources: &i18n::Sources) -> Result<(), ExitCode> {
 }
 
 fn main() -> ExitCode {
-    // idioma: --lang, MOLOSK_LANG, molosk.toml da pasta atual, idioma do sistema, pt-BR.
-    // No `scan`, o molosk.toml que vale é o da pasta analisada (ver cmd_scan).
+    // language: --lang, MOLOSK_LANG, molosk.toml in the current folder, system language, English.
+    // For `scan`, the molosk.toml that counts is the one in the scanned folder (see cmd_scan).
     let args: Vec<String> = std::env::args_os().map(|a| a.to_string_lossy().into_owned()).collect();
     let mut sources = i18n::Sources {
         flag: raw_lang_flag(&args),
@@ -330,7 +330,7 @@ fn main() -> ExitCode {
     if let Err(code) = apply_lang(&sources) {
         return code;
     }
-    // a chave do molosk.toml só é validada depois de saber qual é o comando
+    // the molosk.toml key is only validated once the command is known
     let cwd_lang = config::peek_lang(std::path::Path::new("."));
     if sources.flag.is_none() && sources.env.is_none() {
         if let Some(lang) = cwd_lang.as_deref().and_then(i18n::Lang::parse) {
@@ -381,7 +381,7 @@ fn main() -> ExitCode {
     }
 }
 
-/// Grava os banners e o resumo em Markdown de um relatório. Devolve a mensagem de erro.
+/// Writes the banners and the Markdown summary of a report. Returns the error message.
 fn write_banners(report: &serde_json::Value, models: &[banner::Model], dir: &std::path::Path, theme: banner::Theme, with_date: bool, summary: Option<&PathBuf>) -> Result<(), String> {
     let data = banner::Data::from_report(report, with_date)?;
     if !models.is_empty() {
@@ -529,7 +529,7 @@ fn cmd_scan(args: ScanArgs, mut lang: i18n::Sources) -> ExitCode {
         Ok(c) => c,
         Err(e) => return fail(exit::USAGE, &e),
     };
-    // o idioma do molosk.toml da pasta analisada vale quando não há --lang nem MOLOSK_LANG
+    // the language in the scanned folder's molosk.toml applies when there is no --lang or MOLOSK_LANG
     lang.toml = project_cfg.lang.clone();
     if let Err(code) = apply_lang(&lang) {
         return code;
@@ -543,7 +543,7 @@ fn cmd_scan(args: ScanArgs, mut lang: i18n::Sources) -> ExitCode {
         Err(e) => return fail(exit::USAGE, &e),
     };
 
-    // banners: modelos e tema conferidos antes da análise, para falhar cedo
+    // banners: models and theme checked before the scan, to fail early
     let banner_models = match args.banner.is_empty() {
         true => Vec::new(),
         false => match banner::parse_models(&args.banner) {
@@ -556,7 +556,7 @@ fn cmd_scan(args: ScanArgs, mut lang: i18n::Sources) -> ExitCode {
         Err(e) => return fail(exit::USAGE, &e),
     };
 
-    // destino do envio: resolvido antes da análise, para falhar cedo
+    // upload target: resolved before the scan, to fail early
     let mut target: Option<(String, String)> = None;
     if args.upload {
         let user = config::load_user();
@@ -622,7 +622,7 @@ fn cmd_scan(args: ScanArgs, mut lang: i18n::Sources) -> ExitCode {
         }
         None => {
             let mut out = std::io::stdout().lock();
-            // um pipe fechado (ex.: `| head`) não é erro
+            // a closed pipe (e.g. `| head`) is not an error
             let _ = out.write_all(body.as_bytes());
             let _ = out.flush();
         }

@@ -1,7 +1,7 @@
-//! Catálogo de regras do Molosk e a versão compilada usada pelo analisador.
+//! Molosk rule catalog and the compiled version used by the analyzer.
 //!
-//! As definições (ids, títulos, descrições, tipos e gravidades) ficam em
-//! `rules_data.rs`, gerado a partir do catálogo oficial do Molosk.
+//! The definitions (ids, titles, descriptions, types and severities) live in
+//! `rules_data.rs`, generated from the official Molosk catalog.
 
 use std::sync::OnceLock;
 
@@ -43,24 +43,24 @@ pub struct RuleDef {
     pub title: &'static str,
     pub why: &'static str,
     pub langs: &'static [&'static str],
-    /// Restrição opcional por extensão de arquivo.
+    /// Optional restriction by file extension.
     pub ext: &'static [&'static str],
-    /// Expressão testada linha a linha.
+    /// Expression tested line by line.
     pub re: Option<&'static str>,
-    /// Se casar na mesma linha, o achado é descartado.
+    /// If it matches on the same line, the finding is discarded.
     pub not: Option<&'static str>,
-    /// Capacidade do arquivo marcada pela regra (usada nas regras combinadas).
+    /// File capability flagged by the rule (used by the combined rules).
     pub cap: Option<&'static str>,
-    /// Verificação especial implementada em código.
+    /// Special check implemented in code.
     pub func: Option<&'static str>,
-    /// Máximo de achados guardados por arquivo.
+    /// Maximum number of findings kept per file.
     pub max: u32,
-    /// Custo de correção em minutos (nota de manutenibilidade).
+    /// Remediation cost in minutes (maintainability rating).
     pub min: u32,
     pub keep_comments: bool,
-    /// Regra de arquivo inteiro.
+    /// Whole-file rule.
     pub file: bool,
-    /// Regra combinada (depende de outras).
+    /// Combined rule (depends on others).
     pub combo: bool,
 }
 
@@ -78,8 +78,8 @@ pub fn sev_rank(sev: &str) -> u8 {
     }
 }
 
-/// Rótulos e textos do catálogo no idioma da saída (os de `RULES`, `TYPES`,
-/// `SEVERITIES` e `RATINGS` são sempre os de origem, em pt-BR).
+/// Catalog labels and texts in the output language (those in `RULES`, `TYPES`,
+/// `SEVERITIES` and `RATINGS` are always the source ones, in pt-BR).
 pub use crate::i18n::rules::{group as group_label, rating_about, rating_label, sev_label, title, type_about, type_label, type_plural, why};
 
 pub fn type_rank(kind: &str) -> u8 {
@@ -93,7 +93,7 @@ pub fn type_rank(kind: &str) -> u8 {
     }
 }
 
-/// Nota de A a E a partir da pior gravidade encontrada.
+/// A to E rating from the worst severity found.
 pub fn grade(worst: Option<&str>) -> char {
     match worst {
         Some("blocker") => 'E',
@@ -104,7 +104,7 @@ pub fn grade(worst: Option<&str>) -> char {
     }
 }
 
-/// Nota de manutenibilidade a partir da razão dívida / custo de escrever o código.
+/// Maintainability rating from the debt / cost-of-writing-the-code ratio.
 pub fn maintainability_grade(ratio: f64) -> char {
     if ratio <= 0.05 {
         'A'
@@ -119,16 +119,16 @@ pub fn maintainability_grade(ratio: f64) -> char {
     }
 }
 
-/// Expressão compilada. As que não usam lookaround nem referência a grupo vão
-/// para o crate `regex` (tempo linear); as demais, para o `fancy-regex`.
+/// Compiled expression. Those using neither lookaround nor backreferences go
+/// to the `regex` crate (linear time); the rest go to `fancy-regex`.
 pub enum Matcher {
     Plain(regex::Regex),
-    /// `pre` é a mesma expressão sem os lookarounds: casa com tudo o que a
-    /// expressão completa casa (e mais), em tempo linear. Serve de filtro rápido.
+    /// `pre` is the same expression without the lookarounds: it matches everything the
+    /// full expression matches (and more), in linear time. Used as a fast filter.
     Fancy { pre: Option<regex::Regex>, re: fancy_regex::Regex },
 }
 
-/// Limite de palavra ASCII, na forma aceita por cada motor.
+/// ASCII word boundary, in the form each engine accepts.
 const PLAIN_WB: &str = r"(?-u:\b)";
 const FANCY_WB: &str = r"(?:(?<=[0-9A-Za-z_])(?![0-9A-Za-z_])|(?<![0-9A-Za-z_])(?=[0-9A-Za-z_]))";
 
@@ -143,7 +143,7 @@ impl Matcher {
                 .delegate_size_limit(64 * 1024 * 1024)
                 .delegate_dfa_size_limit(16 * 1024 * 1024)
                 .build()
-                .unwrap_or_else(|e| panic!("expressão inválida no catálogo de regras: {e}\n{pattern}"));
+                .unwrap_or_else(|e| panic!("invalid expression in the rule catalog: {e}\n{pattern}"));
             let pre = regex::RegexBuilder::new(&strip_lookarounds(plain)).size_limit(64 * 1024 * 1024).dfa_size_limit(16 * 1024 * 1024).build().ok();
             Matcher::Fancy { pre, re }
         } else {
@@ -151,12 +151,12 @@ impl Matcher {
                 .size_limit(64 * 1024 * 1024)
                 .dfa_size_limit(16 * 1024 * 1024)
                 .build()
-                .unwrap_or_else(|e| panic!("expressão inválida no catálogo de regras: {e}\n{pattern}"));
+                .unwrap_or_else(|e| panic!("invalid expression in the rule catalog: {e}\n{pattern}"));
             Matcher::Plain(re)
         }
     }
 
-    /// Primeira ocorrência: (início, fim) em bytes.
+    /// First match: (start, end) in bytes.
     pub fn find(&self, text: &str) -> Option<(usize, usize)> {
         match self {
             Matcher::Plain(re) => re.find(text).map(|m| (m.start(), m.end())),
@@ -177,8 +177,8 @@ impl Matcher {
     }
 }
 
-/// Tira os lookarounds (e troca referências a grupo por `.*`) de uma expressão.
-/// O resultado aceita um superconjunto do que a expressão original aceita.
+/// Strips the lookarounds (and replaces backreferences with `.*`) from an expression.
+/// The result accepts a superset of what the original expression accepts.
 pub fn strip_lookarounds(pattern: &str) -> String {
     let b = pattern.as_bytes();
     let mut out = String::with_capacity(pattern.len());
@@ -200,7 +200,7 @@ pub fn strip_lookarounds(pattern: &str) -> String {
         } else if c == b'[' {
             in_class = true;
         } else if ["(?=", "(?!", "(?<=", "(?<!"].iter().any(|m| pattern[i..].starts_with(m)) {
-            // pula até o parêntese que fecha o grupo
+            // skip to the parenthesis that closes the group
             let (mut depth, mut cls, mut j) = (0usize, false, i);
             while j < b.len() {
                 match b[j] {
@@ -221,7 +221,7 @@ pub fn strip_lookarounds(pattern: &str) -> String {
             i = j + 1;
             continue;
         }
-        // copia o caractere inteiro (pode ter mais de um byte)
+        // copy the whole character (it may be more than one byte)
         let len = pattern[i..].chars().next().map(char::len_utf8).unwrap_or(1);
         out.push_str(&pattern[i..i + len]);
         i += len;
@@ -229,7 +229,7 @@ pub fn strip_lookarounds(pattern: &str) -> String {
     out
 }
 
-/// Regra com as expressões já compiladas.
+/// Rule with its expressions already compiled.
 pub struct Rule {
     pub def: &'static RuleDef,
     pub index: usize,
@@ -238,8 +238,8 @@ pub struct Rule {
 }
 
 impl Rule {
-    /// Primeira ocorrência na linha, já descontando a exceção `not`.
-    /// Devolve (início, fim) em bytes.
+    /// First match on the line, already accounting for the `not` exception.
+    /// Returns (start, end) in bytes.
     pub fn find(&self, line: &str) -> Option<(usize, usize)> {
         let hit = self.re.as_ref()?.find(line)?;
         if self.not.as_ref().is_some_and(|not| not.is_match(line)) {
@@ -261,13 +261,13 @@ pub fn compiled() -> &'static [Rule] {
 }
 
 pub fn by_id(id: &str) -> &'static Rule {
-    compiled().iter().find(|r| r.def.id == id).unwrap_or_else(|| panic!("regra desconhecida: {id}"))
+    compiled().iter().find(|r| r.def.id == id).unwrap_or_else(|| panic!("unknown rule: {id}"))
 }
 
-/// Catálogo público, igual ao devolvido por `GET /api/code/rules` na plataforma.
+/// Public catalog, same as the one returned by `GET /api/code/rules` on the platform.
 pub fn catalog_json() -> serde_json::Value {
     use serde_json::{json, Map, Value};
-    // ids, tipos, gravidades e escopos são fixos; rótulos, títulos e descrições seguem o idioma
+    // ids, types, severities and scopes are fixed; labels, titles and descriptions follow the language
     let mut types = Map::new();
     for t in TYPES {
         types.insert(t.id.into(), json!({ "label": type_label(t.id), "plural": type_plural(t.id), "about": type_about(t.id) }));

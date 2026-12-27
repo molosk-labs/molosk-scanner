@@ -1,4 +1,4 @@
-//! Mensagens em espanhol. Mesmas chaves e parâmetros de `pt_br.rs`.
+//! Spanish messages. Same keys and parameters as `pt_br.rs`.
 
 const TEMPLATE: &str = r#"# Configuración de Molosk Scanner para este proyecto.
 # Este archivo puede ir al repositorio. El token NUNCA va aquí:
@@ -41,7 +41,7 @@ private = [
 "#;
 
 pub static MESSAGES: &[(&str, &str)] = &[
-    // ----- línea de comandos -----
+    // ----- command line -----
     ("cli.molosk.about", "Molosk Scanner: el perro guardián de sus bibliotecas.\nAnaliza código y dependencias en su máquina. Nunca envía código fuente."),
     ("cli.molosk.lang", "Idioma de la salida: pt-BR, en o es (o MOLOSK_LANG, molosk.toml, idioma del sistema)"),
     ("cli.molosk.lang.value", "IDIOMA"),
@@ -81,7 +81,7 @@ pub static MESSAGES: &[(&str, &str)] = &[
     ("cli.login.token", "Token personal del scanner, mlk_... (o variable MOLOSK_TOKEN)"),
     ("cli.logout.about", "Elimina el acceso guardado"),
     ("cli.version.about", "Muestra la versión"),
-    // ----- mensajes generales -----
+    // ----- general messages -----
     ("label.error", "error"),
     ("label.warning", "aviso"),
     ("lang.invalid", "idioma no válido: \"{value}\" en {source} (use pt-BR, en o es)"),
@@ -112,7 +112,7 @@ pub static MESSAGES: &[(&str, &str)] = &[
     ("http.not_json", "respuesta no válida (no es JSON)"),
     ("http.status", "el servidor respondió {status}"),
     ("http.status_msg", "el servidor respondió {status}: {msg}"),
-    // ----- envío al panel -----
+    // ----- upload to the dashboard -----
     ("upload.need_server", "--upload necesita la dirección del panel: use --server, MOLOSK_SERVER, molosk.toml o `molosk login`."),
     ("upload.need_token", "--upload necesita un token: use `molosk login`, --token o MOLOSK_TOKEN."),
     ("upload.dropped_locations", "{n} ubicación(es) de hallazgos quedaron fuera del envío para caber en los límites de la API."),
@@ -123,7 +123,7 @@ pub static MESSAGES: &[(&str, &str)] = &[
     ("upload.failed", "el envío al panel falló: {err}"),
     ("upload.too_big", "el envío tiene {kb} KB y supera el límite de 2 MB de la API. Envíe sin --with-locations."),
     ("upload.bad_whoami", "respuesta inesperada del servidor (sin correo). ¿La dirección es realmente de un panel Molosk?"),
-    // ----- análisis -----
+    // ----- scan -----
     ("scan.saved", "informe guardado en {path} · notas: sospecha {suspicion}, seguridad {security}, fiabilidad {reliability}, mantenibilidad {maintainability} · {findings} hallazgo(s), {vulns} vulnerabilidad(es) en dependencias"),
     ("scan.gate_failed", "puerta de calidad no superada: {reasons}"),
     ("code.not_analyzed", "Código no analizado (--no-code)."),
@@ -152,7 +152,7 @@ pub static MESSAGES: &[(&str, &str)] = &[
     ("cap.envall", "Lee todas las variables de entorno"),
     ("cap.secretfile", "Lee archivos de credenciales"),
     ("cap.blob", "Trae bloques grandes de datos codificados"),
-    // ----- detalles de los hallazgos -----
+    // ----- finding details -----
     ("detail.dup", "unas {n} líneas repetidas"),
     ("detail.build_rs", "build.rs se ejecuta al compilar el proyecto"),
     ("detail.decodes_to", "se decodifica como {value}"),
@@ -177,13 +177,13 @@ pub static MESSAGES: &[(&str, &str)] = &[
     ("detail.msbuild", "el archivo .targets/.props ejecuta comandos durante el build"),
     ("detail.nuget", "{file} se ejecuta al instalar el paquete NuGet"),
     ("detail.masked", "[oculto]"),
-    // ----- gravedad de las vulnerabilidades de dependencias -----
+    // ----- severity of dependency vulnerabilities -----
     ("osv.sev.critical", "Crítica"),
     ("osv.sev.high", "Alta"),
     ("osv.sev.moderate", "Media"),
     ("osv.sev.low", "Baja"),
     ("osv.sev.unknown", "Desconocida"),
-    // ----- textos comunes a los informes -----
+    // ----- texts shared by the reports -----
     ("tag.install", "instalación"),
     ("tag.test", "prueba/ejemplo"),
     ("report.languages", "Lenguajes (líneas): {list}"),
@@ -207,7 +207,7 @@ pub static MESSAGES: &[(&str, &str)] = &[
     ("dep.unchecked", "no consultada"),
     ("vuln.fixed_in", "corregida en {version}"),
     ("vuln.no_fix", "sin corrección informada"),
-    // ----- informe de texto -----
+    // ----- text report -----
     ("text.header", "Molosk Scanner {version} · el perro guardián de sus bibliotecas"),
     ("text.project", "Proyecto: "),
     ("text.folder", "Carpeta:  "),
@@ -239,7 +239,7 @@ pub static MESSAGES: &[(&str, &str)] = &[
     ("rules.title", "Catálogo de reglas de Molosk ({n} reglas)"),
     ("rules.severities", "Gravedades"),
     ("rules.ratings", "Notas"),
-    // ----- informe HTML -----
+    // ----- HTML report -----
     ("html.analyzed", "Analizado el {date} · {ms} ms · scanner {version}"),
     ("html.vulns_summary", "{n} vulnerabilidad(es) conocida(s) en {deps} dependencia(s); la más grave: {worst}."),
     ("html.gate_failed", "Puerta de calidad: no superada"),

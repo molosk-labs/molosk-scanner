@@ -1,4 +1,4 @@
-//! Cliente HTTP compartilhado (OSV e painel Molosk), com TLS via rustls.
+//! Shared HTTP client (OSV and the Molosk dashboard), with TLS via rustls.
 
 use std::sync::Once;
 use std::time::Duration;
@@ -10,7 +10,7 @@ use ureq::Agent;
 use crate::i18n::t;
 
 #[cfg(not(any(feature = "tls-rustcrypto", feature = "tls-ring")))]
-compile_error!("ative um provedor de TLS: a feature `tls-rustcrypto` (padrão) ou `tls-ring`");
+compile_error!("enable a TLS provider: the `tls-rustcrypto` (default) or `tls-ring` feature");
 
 fn ensure_provider() {
     static ONCE: Once = Once::new();
@@ -19,7 +19,7 @@ fn ensure_provider() {
         let provider = rustls::crypto::ring::default_provider();
         #[cfg(all(feature = "tls-rustcrypto", not(feature = "tls-ring")))]
         let provider = rustls_rustcrypto::provider();
-        // se outro provedor já foi instalado no processo, ele continua valendo
+        // if another provider is already installed in the process, it stays in effect
         let _ = provider.install_default();
     });
 }
@@ -30,7 +30,7 @@ pub fn agent() -> Agent {
         .timeout_global(Some(Duration::from_secs(60)))
         .timeout_connect(Some(Duration::from_secs(15)))
         .user_agent(concat!("molosk-scanner/", env!("CARGO_PKG_VERSION")))
-        // o status é tratado aqui, para ler a mensagem de erro do corpo
+        // the status is handled here, so the error message can be read from the body
         .http_status_as_error(false)
         .tls_config(TlsConfig::builder().provider(TlsProvider::Rustls).root_certs(RootCerts::WebPki).build())
         .build()

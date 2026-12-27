@@ -1,4 +1,4 @@
-//! Mensagens em inglês. Mesmas chaves e parâmetros de `pt_br.rs`.
+//! English messages. Same keys and parameters as `pt_br.rs`.
 
 const TEMPLATE: &str = r#"# Molosk Scanner configuration for this project.
 # This file can be committed. The token NEVER goes here:

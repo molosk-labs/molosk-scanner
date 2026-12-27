@@ -1,4 +1,4 @@
-//! Saída SARIF 2.1.0, aceita pelo GitHub code scanning e por outras ferramentas.
+//! SARIF 2.1.0 output, accepted by GitHub code scanning and other tools.
 
 use serde_json::{json, Value};
 
@@ -6,7 +6,7 @@ use crate::i18n::t;
 use crate::report::Report;
 use crate::rules::{self, group_label, sev_label, type_label};
 
-/// Regra extra para vulnerabilidades conhecidas em dependências.
+/// Extra rule for known vulnerabilities in dependencies.
 pub const DEP_RULE: &str = "D001";
 
 fn level(sev: &str) -> &'static str {
@@ -17,7 +17,7 @@ fn level(sev: &str) -> &'static str {
     }
 }
 
-/// Escala de 0 a 10 usada pelo GitHub para ordenar alertas de segurança.
+/// 0 to 10 scale used by GitHub to rank security alerts.
 fn security_severity(sev: &str) -> &'static str {
     match sev {
         "blocker" => "9.5",
@@ -39,7 +39,7 @@ fn vuln_level(sev: &str) -> (&'static str, &'static str) {
 }
 
 fn uri(path: &str) -> String {
-    // caminho relativo com "/" e caracteres reservados escapados
+    // relative path with "/" and reserved characters escaped
     let mut out = String::with_capacity(path.len());
     for b in path.bytes() {
         match b {
@@ -104,7 +104,7 @@ pub fn render(r: &Report) -> Value {
         })
         .collect();
 
-    // vulnerabilidades conhecidas em dependências, apontando para o manifesto
+    // known vulnerabilities in dependencies, pointing at the manifest
     let has_dep_vulns = r.dependencies.iter().any(|d| !d.vulns.is_empty());
     if has_dep_vulns {
         index_of.insert(DEP_RULE, rule_defs.len());

@@ -1,5 +1,5 @@
-//! Configuração: `molosk.toml` do projeto e as credenciais guardadas na pasta
-//! de configuração do usuário (nunca dentro do projeto).
+//! Configuration: the project's `molosk.toml` and the credentials stored in the
+//! user's configuration folder (never inside the project).
 
 use std::path::{Path, PathBuf};
 
@@ -14,7 +14,7 @@ pub const PROJECT_FILE: &str = "molosk.toml";
 pub struct ProjectConfig {
     pub server: Option<String>,
     pub project: Option<String>,
-    /// Idioma da saída: pt-BR, en ou es.
+    /// Output language: pt-BR, en or es.
     pub lang: Option<String>,
     pub exclude: Vec<String>,
     pub private: Vec<String>,
@@ -35,7 +35,7 @@ pub struct UserConfig {
     pub token: Option<String>,
 }
 
-/// Modelo comentado de `molosk.toml`, no idioma da saída (`molosk init`).
+/// Commented `molosk.toml` template, in the output language (`molosk init`).
 pub fn template() -> &'static str {
     t!("init.template")
 }
@@ -49,15 +49,15 @@ pub fn load_project(root: &Path) -> Result<ProjectConfig, String> {
     }
 }
 
-/// Só a chave `lang` do molosk.toml de uma pasta, sem validar o resto do
-/// arquivo. Serve para escolher o idioma antes de interpretar os argumentos.
+/// Only the `lang` key of a folder's molosk.toml, without validating the rest of
+/// the file. Used to pick the language before parsing the arguments.
 pub fn peek_lang(root: &Path) -> Option<String> {
     let text = std::fs::read_to_string(root.join(PROJECT_FILE)).ok()?;
     let table: toml::Table = text.parse().ok()?;
     table.get("lang")?.as_str().map(str::to_string)
 }
 
-/// Pasta de configuração do usuário. `MOLOSK_CONFIG_DIR` tem prioridade.
+/// User configuration folder. `MOLOSK_CONFIG_DIR` takes priority.
 pub fn user_dir() -> Option<PathBuf> {
     let env = |k: &str| std::env::var_os(k).filter(|v| !v.is_empty()).map(PathBuf::from);
     if let Some(d) = env("MOLOSK_CONFIG_DIR") {
@@ -106,7 +106,7 @@ fn write_private(path: &Path, text: &str) -> std::io::Result<()> {
     std::fs::write(path, text)
 }
 
-/// Remove as credenciais guardadas. Devolve `true` se havia algo para remover.
+/// Removes the stored credentials. Returns `true` if there was anything to remove.
 pub fn clear_user() -> Result<bool, String> {
     let Some(path) = user_file() else { return Ok(false) };
     match std::fs::remove_file(&path) {
@@ -151,7 +151,9 @@ mod tests {
 
     #[test]
     fn template_is_valid_toml() {
-        let cfg: ProjectConfig = toml::from_str(template()).expect("o modelo de molosk.toml precisa ser válido");
+        // this test asserts the pt-BR texts
+        crate::i18n::set_for_test(crate::i18n::Lang::PtBr);
+        let cfg: ProjectConfig = toml::from_str(template()).expect("the molosk.toml template must be valid");
         assert!(cfg.exclude.is_empty() && cfg.private.is_empty());
         assert!(cfg.gate.fail_on.is_none() && cfg.lang.is_none());
         assert!(template().starts_with("# Configuração do Molosk Scanner"));
@@ -167,7 +169,7 @@ mod tests {
         assert_eq!(cfg.private, vec!["@x/*"]);
         assert_eq!(cfg.lang.as_deref(), Some("es"));
         assert_eq!(cfg.gate.fail_on_rating.as_deref(), Some("C"));
-        assert!(toml::from_str::<ProjectConfig>("token = \"mlk_x\"").is_err(), "o token não pode ficar no projeto");
+        assert!(toml::from_str::<ProjectConfig>("token = \"mlk_x\"").is_err(), "the token must not be stored in the project");
     }
 
     #[test]

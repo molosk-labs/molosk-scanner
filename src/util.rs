@@ -1,9 +1,9 @@
-//! Utilidades pequenas: data em UTC, dados do repositório git e escapes.
+//! Small utilities: UTC date, git repository data and escaping.
 
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-/// Data e hora atuais em UTC, no formato ISO 8601 (`2026-01-31T12:34:56Z`).
+/// Current date and time in UTC, in ISO 8601 format (`2026-01-31T12:34:56Z`).
 pub fn iso_now() -> String {
     let secs = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
     iso_from_unix(secs)
@@ -12,7 +12,7 @@ pub fn iso_now() -> String {
 pub fn iso_from_unix(secs: u64) -> String {
     let days = (secs / 86_400) as i64;
     let rem = secs % 86_400;
-    // algoritmo "civil from days" (Howard Hinnant)
+    // "civil from days" algorithm (Howard Hinnant)
     let z = days + 719_468;
     let era = z.div_euclid(146_097);
     let doe = z.rem_euclid(146_097);
@@ -32,7 +32,7 @@ pub struct GitInfo {
     pub commit: Option<String>,
 }
 
-/// Tira usuário e senha de um endereço de repositório (`https://user:token@host/...`).
+/// Strips user and password from a repository address (`https://user:token@host/...`).
 pub fn strip_credentials(url: &str) -> String {
     if let Some((scheme, rest)) = url.split_once("://") {
         let (authority, path) = match rest.find('/') {
@@ -40,7 +40,7 @@ pub fn strip_credentials(url: &str) -> String {
             None => (rest, ""),
         };
         if let Some((_, host)) = authority.rsplit_once('@') {
-            // ssh://git@host é só o usuário do protocolo, sem segredo
+            // ssh://git@host is just the protocol user, no secret
             if scheme == "ssh" && !authority.contains(':') {
                 return url.to_string();
             }
@@ -50,7 +50,7 @@ pub fn strip_credentials(url: &str) -> String {
     url.to_string()
 }
 
-/// Lê branch, commit e endereço do `origin` direto da pasta `.git`, sem executar o git.
+/// Reads branch, commit and the `origin` address straight from the `.git` folder, without running git.
 pub fn git_info(root: &Path) -> GitInfo {
     let mut info = GitInfo::default();
     let mut dir = root.to_path_buf();
@@ -110,7 +110,7 @@ pub fn html_escape(s: &str) -> String {
     out
 }
 
-/// Compara versões de forma tolerante: partes numéricas como número, o resto como texto.
+/// Compares versions leniently: numeric parts as numbers, the rest as text.
 pub fn cmp_versions(a: &str, b: &str) -> std::cmp::Ordering {
     use std::cmp::Ordering;
     let split = |s: &str| -> (Vec<String>, Option<String>) {

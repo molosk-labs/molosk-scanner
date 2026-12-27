@@ -1,5 +1,5 @@
-//! Junta a análise dos arquivos num relatório de código: contagens, métricas,
-//! duplicação entre arquivos, regras combinadas e as notas de A a E.
+//! Combines the per-file analysis into a code report: counts, metrics,
+//! cross-file duplication, combined rules and the A to E ratings.
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -11,9 +11,9 @@ use crate::analyze::{self, effective_sev, Extra, FileResult, RawFinding};
 use crate::i18n::t;
 use crate::rules::{self, grade, maintainability_grade, sev_rank, type_rank};
 
-/// Limite de arquivos de código analisados numa execução.
+/// Limit of code files analyzed in one run.
 pub const MAX_FILES: usize = 20_000;
-/// Limite de achados S068 (binários) listados.
+/// Limit of S068 (binary) findings listed.
 const MAX_BINARY_FINDINGS: usize = 20;
 const MAX_DUP_WINDOWS: usize = 400_000;
 
@@ -27,7 +27,7 @@ pub struct Finding {
     pub group: &'static str,
     pub file: String,
     pub line: u32,
-    /// Trecho da linha. Só existe nos relatórios locais; nunca é enviado.
+    /// Snippet of the line. Only exists in the local reports; never uploaded.
     pub snippet: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub detail: Option<String>,
@@ -50,19 +50,19 @@ pub struct RuleStat {
 #[derive(Debug, Clone, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Metrics {
-    /// Arquivos de código analisados.
+    /// Code files analyzed.
     pub files: u64,
-    /// Linhas totais dos arquivos analisados.
+    /// Total lines of the analyzed files.
     pub lines: u64,
-    /// Linhas não vazias.
+    /// Non-empty lines.
     pub code_lines: u64,
     pub functions: u64,
     pub complexity: u64,
     pub complexity_per_function: f64,
-    /// Percentual de linhas duplicadas (0-100).
+    /// Percentage of duplicated lines (0-100).
     pub duplication: f64,
     pub languages: BTreeMap<String, u64>,
-    // --- só nos relatórios locais ---
+    // --- local reports only ---
     pub files_seen: u64,
     pub minified: u64,
     pub binaries: u64,
@@ -118,14 +118,14 @@ pub struct Binary {
     pub size: u64,
 }
 
-/// Entrada da análise: caminhos relativos (com "/") e como ler cada um.
+/// Analysis input: relative paths (with "/") and how to read each one.
 pub struct Inputs<'a> {
-    /// Arquivos de código a analisar.
+    /// Code files to analyze.
     pub sources: Vec<String>,
-    /// Lê o conteúdo de um arquivo. `None` = ignorado (grande demais, binário, erro).
+    /// Reads the content of a file. `None` = skipped (too large, binary, error).
     pub load: &'a (dyn Fn(&str) -> Option<String> + Sync),
     pub binaries: Vec<Binary>,
-    /// Todos os caminhos vistos (para achar Cargo.toml vizinho de build.rs).
+    /// Every path seen (to find a Cargo.toml next to a build.rs).
     pub all_paths: HashSet<String>,
     pub files_seen: u64,
     pub skipped: u64,
@@ -156,7 +156,7 @@ fn join(dir: &str, name: &str) -> String {
     }
 }
 
-/// Arquivos que rodam na instalação ou no build, conhecidos antes de ler os package.json.
+/// Files that run at install or build time, known before reading the package.json files.
 fn initial_install_files(inp: &Inputs) -> BTreeSet<String> {
     let mut set = BTreeSet::new();
     for f in &inp.sources {
@@ -180,16 +180,23 @@ fn run_parallel(files: &[String], install: &BTreeSet<String>, load: &(dyn Fn(&st
     let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(2).clamp(1, 12);
     let next = AtomicUsize::new(0);
     let out: Mutex<Vec<(usize, FileResult)>> = Mutex::new(Vec::with_capacity(files.len()));
-    // compila as regras antes de abrir as threads
+    // compile the rules before spawning the threads
     let _ = rules::compiled();
+    // tests pin the language per thread: the workers inherit it from the caller
+    #[cfg(test)]
+    let lang = crate::i18n::current();
     std::thread::scope(|s| {
         for _ in 0..threads.min(files.len().max(1)) {
-            s.spawn(|| loop {
-                let i = next.fetch_add(1, Ordering::Relaxed);
-                let Some(f) = files.get(i) else { break };
-                let Some(text) = load(f) else { continue };
-                if let Some(r) = analyze::analyze_file(f, &text, install.contains(f)) {
-                    out.lock().unwrap_or_else(|e| e.into_inner()).push((i, r));
+            s.spawn(|| {
+                #[cfg(test)]
+                crate::i18n::set_for_test(lang);
+                loop {
+                    let i = next.fetch_add(1, Ordering::Relaxed);
+                    let Some(f) = files.get(i) else { break };
+                    let Some(text) = load(f) else { continue };
+                    if let Some(r) = analyze::analyze_file(f, &text, install.contains(f)) {
+                        out.lock().unwrap_or_else(|e| e.into_inner()).push((i, r));
+                    }
                 }
             });
         }
@@ -210,7 +217,7 @@ pub fn analyze(inp: Inputs) -> CodeReport {
         sources.truncate(MAX_FILES);
     }
 
-    // 1ª passada: package.json (para saber quais arquivos rodam na instalação); 2ª: o resto
+    // 1st pass: package.json (to learn which files run at install time); 2nd: the rest
     let mut install = initial_install_files(&inp);
     let (manifests, rest): (Vec<String>, Vec<String>) = sources.iter().cloned().partition(|f| analyze::base_of(f) == "package.json");
     let mut results = run_parallel(&manifests, &install, inp.load);
@@ -245,7 +252,7 @@ pub fn analyze(inp: Inputs) -> CodeReport {
             hit_files[*idx] += 1;
         }
         caps.extend(r.caps.iter().copied());
-        // duplicação
+        // duplication
         let mut dup = 0u64;
         for h in &r.dup_windows {
             if dup_seen.len() >= MAX_DUP_WINDOWS {
@@ -274,7 +281,7 @@ pub fn analyze(inp: Inputs) -> CodeReport {
         analyzed.insert(r.file);
     }
 
-    // binários prontos dentro do projeto
+    // prebuilt binaries inside the project
     for b in inp.binaries.iter().take(MAX_BINARY_FINDINGS) {
         raw.push((
             b.file.clone(),
@@ -286,7 +293,7 @@ pub fn analyze(inp: Inputs) -> CodeReport {
             },
         ));
     }
-    // build.rs que usa rede, shell ou execução dinâmica roda ao compilar
+    // a build.rs that uses the network, a shell or dynamic execution runs at compile time
     let s061 = rules::by_id("S061").index;
     let build_scripts: Vec<String> = raw
         .iter()
@@ -328,7 +335,7 @@ pub fn analyze(inp: Inputs) -> CodeReport {
         })
         .collect();
 
-    // contagem por tipo e gravidade (cada achado guardado conta uma vez)
+    // count by type and severity (each stored finding counts once)
     let mut counts = Counts::default();
     for t in rules::TYPE_ORDER {
         counts.by_type.insert(t, 0);
@@ -346,13 +353,13 @@ pub fn analyze(inp: Inputs) -> CodeReport {
         found_files[idx].insert(f.file.as_str());
     }
 
-    // esforço de correção: regras de linha contam uma vez por arquivo afetado
+    // remediation effort: line rules count once per affected file
     let mut debt = 0u64;
     for r in all_rules.iter().filter(|r| r.def.kind == "smell") {
         let n = if r.re.is_some() { hit_files[r.index] } else { found[r.index] };
         debt += u64::from(r.def.min) * n;
     }
-    // 30 s por linha, como no Sonar: custo de escrever o código
+    // 30 s per line, as in Sonar: the cost of writing the code
     let ratio = debt as f64 / (m.code_lines as f64 * 0.5).max(1.0);
     let worst = |kind: &str, skip_info: bool| -> Option<&'static str> {
         findings
@@ -421,7 +428,7 @@ pub fn analyze(inp: Inputs) -> CodeReport {
     }
 }
 
-/// Analisa um conjunto de arquivos em memória (usado nos testes).
+/// Analyzes a set of in-memory files (used by the tests).
 #[cfg(test)]
 pub fn analyze_texts(files: &[(&str, &str)]) -> CodeReport {
     let map: std::collections::HashMap<String, String> = files.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();

@@ -1,4 +1,4 @@
-//! Modelo do relatório local e os formatos de saída.
+//! Local report model and the output formats.
 
 pub mod html;
 pub mod sarif;
@@ -48,11 +48,11 @@ pub struct DepEntry {
     pub direct: bool,
     pub manifest: String,
     pub locked: bool,
-    /// Dependência local (caminho, git, workspace).
+    /// Local dependency (path, git, workspace).
     pub local: bool,
-    /// Casa com um padrão `private` do molosk.toml: nunca consultada fora da máquina.
+    /// Matches a `private` pattern in molosk.toml: never looked up outside the machine.
     pub private: bool,
-    /// Foi consultada no OSV nesta execução.
+    /// Was looked up on OSV in this run.
     pub checked: bool,
     pub vulns: Vec<Vuln>,
 }
@@ -68,9 +68,9 @@ pub struct ManifestInfo {
 #[derive(Debug, Clone, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct VulnSummary {
-    /// A consulta ao OSV foi feita.
+    /// The OSV lookup was performed.
     pub checked: bool,
-    /// Motivo de não ter consultado (modo offline, erro de rede...).
+    /// Reason it was not looked up (offline mode, network error...).
     pub reason: Option<String>,
     pub source: Option<String>,
     pub queried: usize,
@@ -91,7 +91,7 @@ pub struct GateResult {
 pub struct Report {
     pub schema: &'static str,
     pub project: Project,
-    /// Pasta analisada (só no relatório local).
+    /// Scanned folder (local report only).
     pub root: String,
     pub scanner: ScannerInfo,
     pub scanned_at: String,
@@ -123,7 +123,7 @@ impl Report {
     }
 }
 
-/// Avalia os portões de qualidade (`--fail-on`, `--fail-on-rating`).
+/// Evaluates the quality gates (`--fail-on`, `--fail-on-rating`).
 pub fn evaluate_gate(report: &Report, fail_on: Option<&str>, fail_on_rating: Option<char>) -> GateResult {
     let mut g = GateResult::default();
     if let Some(sev) = fail_on {
