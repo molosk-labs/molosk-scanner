@@ -42,7 +42,7 @@ fn project_name(name: &str) -> String {
         out.push(c);
     }
     if out.is_empty() {
-        out.push_str("projeto");
+        out.push_str("project");
     }
     out
 }

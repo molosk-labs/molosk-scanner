@@ -738,6 +738,22 @@ fn banners_are_self_contained_svg_in_every_model_and_theme() {
 }
 
 #[test]
+fn code_banner_shortens_the_label_when_the_number_is_long() {
+    // this test asserts the pt-BR texts
+    crate::i18n::set_for_test(crate::i18n::Lang::PtBr);
+    use crate::banner::{render, Data, Model};
+    // the four ratings start at x = 228: a long total leaves no room for the full label
+    let code = |major: u64| {
+        let mut r = banner_report("loja");
+        r["counts"]["bySeverity"]["major"] = major.into();
+        render(Model::Code, &Data::from_report(&r, true).unwrap(), false)
+    };
+    assert!(code(6).contains(">achados no código<"));
+    let long = code(4321);
+    assert!(long.contains(">achados<") && !long.contains(">achados no código<"));
+}
+
+#[test]
 fn banner_models_and_themes_are_parsed() {
     use crate::banner::{parse_models, Model, Theme, MODELS};
     let list = |v: &[&str]| parse_models(&v.iter().map(|s| s.to_string()).collect::<Vec<_>>());

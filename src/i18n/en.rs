@@ -13,7 +13,7 @@ const TEMPLATE: &str = r#"# Molosk Scanner configuration for this project.
 # Project name on the dashboard. Default: the folder name.
 # project = "my-project"
 
-# Output language: "pt-BR", "en" or "es". Default: the system language.
+# Output language: "en" (default), "pt-BR", "es", "de", "fr" or "zh-CN".
 # The --lang option and the MOLOSK_LANG variable take priority over this key.
 # lang = "en"
 
@@ -46,7 +46,7 @@ private = [
 pub static MESSAGES: &[(&str, &str)] = &[
     // ----- command line -----
     ("cli.molosk.about", "Molosk Scanner: the watchdog for your libraries.\nScans code and dependencies on your machine. Never uploads source code.\nWithout --offline, dependency names and versions are looked up on OSV (api.osv.dev)."),
-    ("cli.molosk.lang", "Output language: pt-BR, en or es (or MOLOSK_LANG, molosk.toml, system language)"),
+    ("cli.molosk.lang", "Output language: en (default), pt-BR, es, de, fr or zh-CN (or MOLOSK_LANG, molosk.toml)"),
     ("cli.molosk.lang.value", "LANGUAGE"),
     ("cli.usage", "Usage"),
     ("cli.commands", "Commands"),
@@ -66,6 +66,9 @@ pub static MESSAGES: &[(&str, &str)] = &[
     ("cli.scan.offline", "Make no network calls: no vulnerability lookup (which sends dependency names and versions to OSV) and no upload"),
     ("cli.scan.upload", "Send the results to the Molosk dashboard: metrics, project name, repository address, branch, commit and the dependency list with the path of each manifest (never source code)"),
     ("cli.scan.with_locations", "With --upload: include rule, file and line of each finding (never the snippet)"),
+    ("cli.scan.no_wait", "With --upload: exit as soon as the results are delivered, without waiting for the platform to finish the analysis"),
+    ("cli.scan.wait_timeout", "With --upload: how long to wait for the platform analysis, such as 90s, 45m or 2h (default: 30m)"),
+    ("cli.scan.wait_timeout.value", "DURATION"),
     ("cli.scan.server", "Address of the Molosk dashboard (or MOLOSK_SERVER, `molosk login`; default https://app.molosk.com). The molosk.toml of the project cannot choose it"),
     ("cli.scan.token", "Personal scanner token (or MOLOSK_TOKEN, `molosk login`)"),
     ("cli.scan.project", "Project name in the report and on the dashboard (default: molosk.toml or the folder name)"),
@@ -87,7 +90,7 @@ pub static MESSAGES: &[(&str, &str)] = &[
     // ----- general messages -----
     ("label.error", "error"),
     ("label.warning", "warning"),
-    ("lang.invalid", "unknown language: \"{value}\" in {source} (use pt-BR, en or es)"),
+    ("lang.invalid", "unknown language: \"{value}\" in {source} (use en, pt-BR, es, de, fr or zh-CN)"),
     ("err.not_dir", "{path} is not a folder"),
     ("err.write", "could not write {path}: {err}"),
     ("err.read", "could not read {path}: {err}"),
@@ -114,6 +117,11 @@ pub static MESSAGES: &[(&str, &str)] = &[
     ("http.not_json", "invalid response (not JSON)"),
     ("http.status", "the server answered {status}"),
     ("http.status_msg", "the server answered {status}: {msg}"),
+    ("http.dashboard.401", "the scanner token is missing, invalid, expired or revoked. Create one in the dashboard and run `molosk login`, or set MOLOSK_TOKEN."),
+    ("http.dashboard.403", "this account is blocked or disabled"),
+    ("http.dashboard.413", "the upload is over the size limit"),
+    ("http.dashboard.429", "too many requests, or the daily upload limit of the account was reached. Try again later."),
+    ("http.dashboard.unavailable", "the dashboard is temporarily unavailable. Try again in a moment."),
     ("config.http_server", "the server address \"{url}\" uses http:// (no encryption): the token would travel in clear text. Use https://. http:// is accepted only for this machine (localhost, 127.0.0.1, [::1])."),
     ("http.redirect", "the server answered {status}, a redirect to {to}. The token is never sent along a redirect: give the final address in --server."),
     ("upload.project_server_untrusted", "the molosk.toml of this project points to {project}, but your token is for {trusted}. A project file is not allowed to choose where your token goes, so nothing was sent. If you trust {project}, name it yourself: run `molosk login --server {project}`, or pass --server {project} (or MOLOSK_SERVER) together with a token for that server."),
@@ -136,6 +144,27 @@ pub static MESSAGES: &[(&str, &str)] = &[
     ("upload.failed", "the upload to the dashboard failed: {err}"),
     ("upload.too_big", "the upload is {kb} KB, over the API limit of 2 MB. Send it without --with-locations."),
     ("upload.bad_whoami", "unexpected server response (no e-mail). Is this really the address of a Molosk dashboard?"),
+    // ----- waiting for the platform -----
+    ("wait.start", "waiting for the platform to finish the analysis (up to {limit}; use --no-wait to skip)"),
+    ("wait.queued", "in the queue, position {position}"),
+    ("wait.queued_plain", "in the queue"),
+    ("wait.running", "analyzing the libraries: {pct}%"),
+    ("wait.running_count", "analyzing the libraries: {pct}% ({current} of {total})"),
+    ("wait.stalled", "the analysis engine is not answering"),
+    ("wait.done", "platform analysis finished in {time}"),
+    ("wait.reputation", "reputation {value}/100"),
+    ("wait.risk.trusted", "trusted"),
+    ("wait.risk.attention", "needs attention"),
+    ("wait.risk.risk", "at risk"),
+    ("wait.libraries", "libraries: {public} public, {private} private"),
+    ("wait.vulnerable", "{n} with open vulnerabilities"),
+    ("wait.unsupported", "this dashboard does not report the progress of the analysis: the scanner did not wait for it."),
+    ("wait.failed", "the platform could not finish the analysis. The results were delivered: see the reason in the dashboard."),
+    ("wait.canceled", "the analysis was canceled on the platform."),
+    ("wait.gone", "the scan was deleted from the dashboard during the analysis."),
+    ("wait.lost", "the results were delivered, but the progress of the analysis could not be read: {err}"),
+    ("wait.timeout", "the platform did not finish the analysis in {limit}. The results were delivered and the analysis goes on in the dashboard. Use --wait-timeout to wait longer, or --no-wait not to wait."),
+    ("wait.err.duration", "invalid duration in --wait-timeout: \"{value}\" (use 90s, 45m or 2h, from 1s to 24h)"),
     // ----- scan -----
     ("scan.saved", "report written to {path} · ratings: suspicion {suspicion}, security {security}, reliability {reliability}, maintainability {maintainability} · {findings} finding(s), {vulns} vulnerability(ies) in dependencies"),
     ("scan.gate_failed", "quality gate failed: {reasons}"),

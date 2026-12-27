@@ -2,11 +2,12 @@
 
 use std::fmt::Write;
 
-use crate::i18n::{decimal, t, thousands};
+use crate::i18n::{self, decimal, t, thousands};
 use crate::manifest::eco_label;
 use crate::osv;
 use crate::report::Report;
 use crate::rules::{self, sev_label, TYPE_ORDER};
+use crate::util::pad;
 
 /// Maximum number of findings listed per type in the text report.
 const MAX_PER_TYPE: usize = 40;
@@ -48,7 +49,7 @@ impl Style {
             "minor" => "36",
             _ => "2",
         };
-        self.paint(code, &format!("{:<11}", sev_label(sev)))
+        self.paint(code, &pad(sev_label(sev), 11))
     }
     fn vuln_sev(&self, sev: &str) -> String {
         let code = match sev {
@@ -201,7 +202,7 @@ pub fn render(r: &Report, st: &Style) -> String {
             worst(b).cmp(&worst(a)).then_with(|| b.direct.cmp(&a.direct)).then_with(|| a.eco.cmp(b.eco)).then_with(|| a.name.cmp(&b.name))
         });
         if !rows.is_empty() {
-            let _ = writeln!(o, "\n  {:<10} {:<38} {:<16} {:<5} {}", t!("col.stack"), t!("col.library"), t!("col.version"), t!("col.use"), t!("col.status"));
+            let _ = writeln!(o, "\n  {} {} {} {} {}", pad(t!("col.stack"), 10), pad(t!("col.library"), 38), pad(t!("col.version"), 16), pad(t!("col.use"), 5), t!("col.status"));
         }
         for d in rows.iter().take(MAX_DEP_ROWS) {
             let name: String = if d.name.chars().count() > 38 { d.name.chars().take(37).chain(['…']).collect() } else { d.name.clone() };
@@ -245,7 +246,7 @@ pub fn render(r: &Report, st: &Style) -> String {
     }
     if r.vulnerabilities.total > 0 {
         let worst = r.worst_dep_vuln().unwrap_or("UNKNOWN");
-        let _ = writeln!(o, "  {}", t!("text.vulns_summary", n = r.vulnerabilities.total, worst = osv::sev_label(worst).to_lowercase()));
+        let _ = writeln!(o, "  {}", t!("text.vulns_summary", n = r.vulnerabilities.total, worst = i18n::inline(osv::sev_label(worst))));
     }
     if r.gate.failed {
         let _ = writeln!(o, "  {}", st.paint("1;31", t!("text.gate_failed")));
@@ -277,7 +278,7 @@ pub fn render_rules(st: &Style) -> String {
     }
     let _ = writeln!(o, "\n{}", st.bold(t!("rules.ratings")));
     for r in rules::RATINGS {
-        let _ = writeln!(o, "  {:<17} {}", rules::rating_label(r.id), rules::rating_about(r.id));
+        let _ = writeln!(o, "  {} {}", pad(rules::rating_label(r.id), 17), rules::rating_about(r.id));
     }
     o
 }

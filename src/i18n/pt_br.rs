@@ -14,7 +14,7 @@ const TEMPLATE: &str = r#"# Configuração do Molosk Scanner para este projeto.
 # Nome do projeto no painel. Padrão: nome da pasta.
 # project = "meu-projeto"
 
-# Idioma da saída: "pt-BR", "en" ou "es". Padrão: o idioma do sistema.
+# Idioma da saída: "en" (padrão), "pt-BR", "es", "de", "fr" ou "zh-CN".
 # A opção --lang e a variável MOLOSK_LANG têm prioridade sobre esta chave.
 # lang = "pt-BR"
 
@@ -47,7 +47,7 @@ private = [
 pub static MESSAGES: &[(&str, &str)] = &[
     // ----- command line -----
     ("cli.molosk.about", "Molosk Scanner: o cão de guarda das suas bibliotecas.\nAnalisa código e dependências na sua máquina. Nunca envia código-fonte.\nSem --offline, nomes e versões das dependências são consultados no OSV (api.osv.dev)."),
-    ("cli.molosk.lang", "Idioma da saída: pt-BR, en ou es (ou MOLOSK_LANG, molosk.toml, idioma do sistema)"),
+    ("cli.molosk.lang", "Idioma da saída: en (padrão), pt-BR, es, de, fr ou zh-CN (ou MOLOSK_LANG, molosk.toml)"),
     ("cli.molosk.lang.value", "IDIOMA"),
     ("cli.usage", "Uso"),
     ("cli.commands", "Comandos"),
@@ -67,6 +67,9 @@ pub static MESSAGES: &[(&str, &str)] = &[
     ("cli.scan.offline", "Não faz nenhuma chamada de rede: sem consulta de vulnerabilidades (que envia nomes e versões das dependências ao OSV) e sem envio"),
     ("cli.scan.upload", "Envia os resultados ao painel Molosk: métricas, nome do projeto, endereço do repositório, branch, commit e a lista de dependências com o caminho de cada manifesto (nunca código-fonte)"),
     ("cli.scan.with_locations", "Com --upload: inclui regra, arquivo e linha de cada achado (nunca o trecho)"),
+    ("cli.scan.no_wait", "Com --upload: sai assim que os resultados são entregues, sem esperar a plataforma concluir a análise"),
+    ("cli.scan.wait_timeout", "Com --upload: quanto esperar pela análise da plataforma, como 90s, 45m ou 2h (padrão: 30m)"),
+    ("cli.scan.wait_timeout.value", "DURAÇÃO"),
     ("cli.scan.server", "Endereço do painel Molosk (ou MOLOSK_SERVER, `molosk login`; padrão https://app.molosk.com). O molosk.toml do projeto não pode escolhê-lo"),
     ("cli.scan.token", "Token pessoal do scanner (ou MOLOSK_TOKEN, `molosk login`)"),
     ("cli.scan.project", "Nome do projeto no relatório e no painel (padrão: molosk.toml ou nome da pasta)"),
@@ -88,7 +91,7 @@ pub static MESSAGES: &[(&str, &str)] = &[
     // ----- general messages -----
     ("label.error", "erro"),
     ("label.warning", "aviso"),
-    ("lang.invalid", "idioma inválido: \"{value}\" em {source} (use pt-BR, en ou es)"),
+    ("lang.invalid", "idioma inválido: \"{value}\" em {source} (use en, pt-BR, es, de, fr ou zh-CN)"),
     ("err.not_dir", "{path} não é uma pasta"),
     ("err.write", "não foi possível gravar {path}: {err}"),
     ("err.read", "não foi possível ler {path}: {err}"),
@@ -115,6 +118,11 @@ pub static MESSAGES: &[(&str, &str)] = &[
     ("http.not_json", "resposta inválida (não é JSON)"),
     ("http.status", "o servidor respondeu {status}"),
     ("http.status_msg", "o servidor respondeu {status}: {msg}"),
+    ("http.dashboard.401", "token do scanner ausente, inválido, vencido ou revogado. Crie um no painel e rode `molosk login`, ou defina MOLOSK_TOKEN."),
+    ("http.dashboard.403", "esta conta está bloqueada ou desativada"),
+    ("http.dashboard.413", "o envio passa do tamanho permitido"),
+    ("http.dashboard.429", "requisições demais, ou o limite diário de envios da conta foi atingido. Tente de novo mais tarde."),
+    ("http.dashboard.unavailable", "o painel está fora do ar no momento. Tente de novo em instantes."),
     ("config.http_server", "o endereço do servidor \"{url}\" usa http:// (sem criptografia): o token trafegaria em texto aberto. Use https://. O http:// só é aceito para esta máquina (localhost, 127.0.0.1, [::1])."),
     ("http.redirect", "o servidor respondeu {status}, um redirecionamento para {to}. O token nunca acompanha um redirecionamento: informe o endereço final em --server."),
     ("upload.project_server_untrusted", "o molosk.toml deste projeto aponta para {project}, mas o seu token é de {trusted}. Um arquivo do projeto não pode escolher para onde o seu token vai, então nada foi enviado. Se você confia em {project}, indique-o você mesmo: rode `molosk login --server {project}`, ou passe --server {project} (ou MOLOSK_SERVER) junto com um token desse servidor."),
@@ -137,6 +145,27 @@ pub static MESSAGES: &[(&str, &str)] = &[
     ("upload.failed", "o envio ao painel falhou: {err}"),
     ("upload.too_big", "o envio tem {kb} KB e passa do limite de 2 MB da API. Envie sem --with-locations."),
     ("upload.bad_whoami", "resposta inesperada do servidor (sem e-mail). O endereço é mesmo de um painel Molosk?"),
+    // ----- waiting for the platform -----
+    ("wait.start", "esperando a plataforma concluir a análise (até {limit}; use --no-wait para não esperar)"),
+    ("wait.queued", "na fila, posição {position}"),
+    ("wait.queued_plain", "na fila"),
+    ("wait.running", "analisando as bibliotecas: {pct}%"),
+    ("wait.running_count", "analisando as bibliotecas: {pct}% ({current} de {total})"),
+    ("wait.stalled", "o motor de análise não está respondendo"),
+    ("wait.done", "análise da plataforma concluída em {time}"),
+    ("wait.reputation", "reputação {value}/100"),
+    ("wait.risk.trusted", "confiável"),
+    ("wait.risk.attention", "requer atenção"),
+    ("wait.risk.risk", "em risco"),
+    ("wait.libraries", "bibliotecas: {public} públicas, {private} privadas"),
+    ("wait.vulnerable", "{n} com vulnerabilidades abertas"),
+    ("wait.unsupported", "este painel não informa o andamento da análise: o scanner não esperou por ela."),
+    ("wait.failed", "a plataforma não conseguiu concluir a análise. Os resultados foram entregues: veja o motivo no painel."),
+    ("wait.canceled", "a análise foi cancelada na plataforma."),
+    ("wait.gone", "a análise foi apagada do painel antes de terminar."),
+    ("wait.lost", "os resultados foram entregues, mas não deu para acompanhar a análise: {err}"),
+    ("wait.timeout", "a plataforma não concluiu a análise em {limit}. Os resultados foram entregues e a análise continua no painel. Use --wait-timeout para esperar mais, ou --no-wait para não esperar."),
+    ("wait.err.duration", "duração inválida em --wait-timeout: \"{value}\" (use 90s, 45m ou 2h, de 1s a 24h)"),
     // ----- scan -----
     ("scan.saved", "relatório gravado em {path} · notas: suspeita {suspicion}, segurança {security}, confiabilidade {reliability}, manutenibilidade {maintainability} · {findings} achado(s), {vulns} vulnerabilidade(s) em dependências"),
     ("scan.gate_failed", "portão de qualidade reprovado: {reasons}"),

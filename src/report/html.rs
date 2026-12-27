@@ -67,7 +67,7 @@ pub fn render(r: &Report) -> String {
     }
     if r.vulnerabilities.total > 0 {
         let worst = r.worst_dep_vuln().unwrap_or("UNKNOWN");
-        let text = t!("html.vulns_summary", n = r.vulnerabilities.total, deps = r.vulnerabilities.deps_affected, worst = osv::sev_label(worst).to_lowercase());
+        let text = t!("html.vulns_summary", n = r.vulnerabilities.total, deps = r.vulnerabilities.deps_affected, worst = i18n::inline(osv::sev_label(worst)));
         let _ = write!(o, "<br>{}", e(&text));
     }
     if r.gate.failed {

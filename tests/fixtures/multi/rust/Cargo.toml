@@ -1,12 +1,12 @@
 [package]
-name = "exemplo"
+name = "sample"
 version = "0.1.0"
 edition = "2021"
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
 time = "0.1.43"
-interna-util = "0.2.0"
+internal-util = "0.2.0"
 local = { path = "../local" }
 
 [dev-dependencies]

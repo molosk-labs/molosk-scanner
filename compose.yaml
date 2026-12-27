@@ -28,7 +28,7 @@ services:
     user: ${MOLOSK_USER:-10001:10001}
     # Passed through from your shell only when set there.
     environment:
-      # Output language: en (default), pt-BR or es.
+      # Output language: en (default), pt-BR, es, de, fr or zh-CN.
       - MOLOSK_LANG
       # Only used with --upload. Nothing is sent to the dashboard without that option.
       - MOLOSK_SERVER

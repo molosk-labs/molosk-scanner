@@ -155,7 +155,29 @@ fn handle(stream: TcpStream, requests: &Mutex<Vec<Request>>, valid_token: &str) 
                 Some("publicado-ruim") => reply["publicUrl"] = json!("javascript:alert(1)"),
                 _ => {}
             }
+            // the scans of the waiting tests are identified by the project name
+            if let Some(name) = sent["project"]["name"].as_str().filter(|n| n.starts_with("wait-")) {
+                reply["id"] = json!(name);
+            }
             respond(stream, "201 Created", &reply)
+        }
+        ("GET", p) if authorized && p.starts_with("/api/v1/scans/") => {
+            let asked = requests.lock().unwrap().iter().filter(|r| r.path == path).count();
+            let running = json!({ "status": "running", "stalled": false, "progress": { "pct": 40, "current": 2, "total": 5 } });
+            match (p.trim_start_matches("/api/v1/scans/"), asked) {
+                ("wait-queue", 1) => respond(stream, "200 OK", &json!({ "status": "queued", "position": 2, "stalled": false })),
+                ("wait-queue", 2) | ("wait-gone" | "wait-failed", 1) | ("wait-slow", _) => respond(stream, "200 OK", &running),
+                ("wait-failed", _) => respond(stream, "200 OK", &json!({ "status": "failed" })),
+                ("wait-canceled", _) => respond(stream, "200 OK", &json!({ "status": "canceled" })),
+                ("wait-gone" | "wait-old", _) => respond(stream, "404 Not Found", &json!({ "error": "Análise não encontrada" })),
+                ("wait-odd", _) => respond(stream, "200 OK", &json!({ "status": "something-new" })),
+                ("wait-flaky", 1) => respond(stream, "503 Service Unavailable", &json!({ "error": "Tente de novo" })),
+                _ => respond(
+                    stream,
+                    "200 OK",
+                    &json!({ "status": "done", "result": { "reputation": 87, "risk": "atencao", "publicCount": 3, "privateCount": 1, "withOpenVulns": 1 } }),
+                ),
+            }
         }
         (_, p) if p.starts_with("/api/") => respond(stream, "401 Unauthorized", &json!({ "error": "Token inválido ou revogado." })),
         _ => respond(stream, "404 Not Found", &json!({ "error": "não encontrado" })),
@@ -183,7 +205,7 @@ fn mock() -> Mock {
 #[test]
 fn clean_project_gets_all_a() {
     let cfg = tmp("limpo");
-    let (code, out, err) = run(molosk(&cfg).args(["scan", "--offline", "--format", "json", "--fail-on", "minor", "--fail-on-rating", "B"]).arg(fixture("limpo")));
+    let (code, out, err) = run(molosk(&cfg).args(["scan", "--offline", "--format", "json", "--fail-on", "minor", "--fail-on-rating", "B"]).arg(fixture("clean")));
     assert_eq!(code, 0, "{err}");
     let r: Value = serde_json::from_str(&out).unwrap();
     assert_eq!(r["schema"], "molosk.report/1");
@@ -193,13 +215,13 @@ fn clean_project_gets_all_a() {
     assert_eq!(r["dependencies"].as_array().unwrap().len(), 2);
     assert_eq!(r["vulnerabilities"]["checked"], false);
     assert_eq!(r["gate"]["failed"], false);
-    assert_eq!(r["project"]["name"], "limpo");
+    assert_eq!(r["project"]["name"], "clean");
 }
 
 #[test]
 fn suspicious_project_fails_the_gates() {
     let cfg = tmp("suspeito");
-    let dir = fixture("node-suspeito");
+    let dir = fixture("suspicious-node");
     // no gate: exit code 0 even with findings
     let (code, out, _) = run(molosk(&cfg).args(["scan", "--offline"]).arg(&dir));
     assert_eq!(code, 0);
@@ -241,7 +263,7 @@ fn suspicious_project_fails_the_gates() {
 #[test]
 fn sarif_and_html_outputs() {
     let cfg = tmp("saidas");
-    let dir = fixture("node-suspeito");
+    let dir = fixture("suspicious-node");
     let (code, out, _) = run(molosk(&cfg).args(["scan", "--offline", "--format", "sarif"]).arg(&dir));
     assert_eq!(code, 0);
     let s: Value = serde_json::from_str(&out).unwrap();
@@ -263,7 +285,7 @@ fn many_ecosystems_and_private_libraries() {
     let (code, out, err) = run(molosk(&cfg).args(["scan", "--offline", "--format", "json"]).arg(fixture("multi")));
     assert_eq!(code, 0, "the molosk.toml gate (blocker) does not fail: {err}");
     let r: Value = serde_json::from_str(&out).unwrap();
-    assert_eq!(r["project"]["name"], "exemplo-multi", "the name comes from molosk.toml");
+    assert_eq!(r["project"]["name"], "multi-sample", "the name comes from molosk.toml");
     let deps = r["dependencies"].as_array().unwrap();
     let get = |name: &str| deps.iter().find(|d| d["name"] == name).unwrap_or_else(|| panic!("no {name}"));
     let ecos: std::collections::BTreeSet<&str> = deps.iter().map(|d| d["eco"].as_str().unwrap()).collect();
@@ -275,7 +297,7 @@ fn many_ecosystems_and_private_libraries() {
     assert_eq!(get("local")["local"], true);
     assert_eq!(get("org.apache.logging.log4j:log4j-core")["version"], "2.14.1");
     assert_eq!(get("golang.org/x/text")["direct"], false);
-    for private in ["Acme.Faturamento", "interna-util", "interna-comum"] {
+    for private in ["Acme.Billing", "internal-util", "internal-common"] {
         assert_eq!(get(private)["private"], true, "{private}");
     }
     assert_eq!(get("Newtonsoft.Json")["private"], false);
@@ -286,11 +308,11 @@ fn many_ecosystems_and_private_libraries() {
 fn offline_makes_no_network_calls() {
     let cfg = tmp("offline");
     let m = mock();
-    let (code, _, _) = run(molosk(&cfg).env("MOLOSK_OSV_URL", &m.url).env("MOLOSK_SERVER", &m.url).env("MOLOSK_TOKEN", token()).args(["scan", "--offline"]).arg(fixture("node-suspeito")));
+    let (code, _, _) = run(molosk(&cfg).env("MOLOSK_OSV_URL", &m.url).env("MOLOSK_SERVER", &m.url).env("MOLOSK_TOKEN", token()).args(["scan", "--offline"]).arg(fixture("suspicious-node")));
     assert_eq!(code, 0);
     assert!(m.seen().is_empty(), "with --offline there must be no requests: {:?}", m.seen());
     // --offline and --upload cannot be combined
-    let (code, _, _) = run(molosk(&cfg).args(["scan", "--offline", "--upload"]).arg(fixture("limpo")));
+    let (code, _, _) = run(molosk(&cfg).args(["scan", "--offline", "--upload"]).arg(fixture("clean")));
     assert_eq!(code, 2);
 }
 
@@ -298,7 +320,7 @@ fn offline_makes_no_network_calls() {
 fn vulnerabilities_upload_and_privacy() {
     let cfg = tmp("envio");
     let m = mock();
-    let dir = fixture("node-suspeito");
+    let dir = fixture("suspicious-node");
 
     // 1. without --upload: queries OSV, does not talk to the dashboard
     let (code, out, err) = run(molosk(&cfg).env("MOLOSK_OSV_URL", &m.url).env("MOLOSK_SERVER", &m.url).env("MOLOSK_TOKEN", token()).args(["scan", "--format", "json"]).arg(&dir));
@@ -319,7 +341,7 @@ fn vulnerabilities_upload_and_privacy() {
     let q: Value = serde_json::from_str(&batch.body).unwrap();
     let names: Vec<&str> = q["queries"].as_array().unwrap().iter().map(|x| x["package"]["name"].as_str().unwrap()).collect();
     assert_eq!(names, ["lodash", "minimist", "left-pad", "ms"]);
-    assert!(!batch.body.contains("acme") && !batch.body.contains("vizinho"));
+    assert!(!batch.body.contains("acme") && !batch.body.contains("sibling"));
     for x in q["queries"].as_array().unwrap() {
         let keys: Vec<&String> = x.as_object().unwrap().keys().collect();
         assert_eq!(keys, ["package", "version"]);
@@ -357,12 +379,79 @@ fn vulnerabilities_upload_and_privacy() {
     // 4. wrong token: the report is still produced, the exit code is 4
     let (code, out, err) = run(molosk(&cfg).env("MOLOSK_OSV_URL", &m.url).args(["scan", "--upload", "--server", &m.url, "--token", "mlk_errado"]).arg(&dir));
     assert_eq!(code, 4);
-    assert!(out.contains("VEREDITO") && err.contains("401") && err.contains("Token inválido"), "{err}");
+    assert!(out.contains("VEREDITO") && err.contains("401") && err.contains("token do scanner ausente, inválido"), "{err}");
 
     // 5. no server configured: usage error, before scanning
     let (code, _, err) = run(molosk(&cfg).args(["scan", "--upload"]).arg(&dir));
     assert_eq!(code, 2);
     assert!(err.contains("--upload precisa"), "{err}");
+}
+
+/// The scan is only complete when the platform finishes the analysis: that is the default.
+#[test]
+fn upload_waits_for_the_platform_analysis() {
+    let cfg = tmp("wait");
+    let m = mock();
+    let scan = |project: &str, extra: &[&str]| {
+        run(molosk(&cfg).env("MOLOSK_OSV_URL", &m.url).env("MOLOSK_SERVER", &m.url).env("MOLOSK_TOKEN", token()).env("MOLOSK_LANG", "en").args(["scan", "--upload", "--project", project]).args(extra).arg(fixture("clean")))
+    };
+    let asked = |project: &str| m.count("GET", &format!("/api/v1/scans/{project}"));
+
+    // queued, running, done: the summary comes on stderr and the report stays alone on stdout
+    let (code, out, err) = scan("wait-queue", &["--format", "json"]);
+    assert_eq!(code, 0, "{err}");
+    assert!(serde_json::from_str::<Value>(&out).is_ok(), "only the report on stdout");
+    assert_eq!(asked("wait-queue"), 3);
+    for needle in ["results sent to the dashboard", "waiting for the platform to finish the analysis (up to 30 min", "in the queue, position 2", "platform analysis finished in", "reputation 87/100 (needs attention)", "libraries: 3 public, 1 private", "1 with open vulnerabilities"] {
+        assert!(err.contains(needle), "missing {needle:?} in: {err}");
+    }
+    assert!(!err.contains('\r') && !err.contains('\x1b'), "no terminal control in a log: {err:?}");
+    for r in m.seen().iter().filter(|r| r.path.starts_with("/api/v1/scans/")) {
+        assert_eq!(r.auth.as_deref(), Some(format!("Bearer {}", token()).as_str()));
+    }
+
+    // --no-wait: leaves right after the delivery
+    let (code, _, err) = scan("wait-skip", &["--no-wait"]);
+    assert_eq!(code, 0, "{err}");
+    assert!(err.contains("results sent to the dashboard") && !err.contains("waiting"), "{err}");
+    assert_eq!(asked("wait-skip"), 0);
+
+    // the analysis did not end well: exit code 4, with the results already delivered
+    for (project, text) in [("wait-failed", "the platform could not finish the analysis"), ("wait-canceled", "the analysis was canceled"), ("wait-gone", "the scan was deleted from the dashboard")] {
+        let (code, out, err) = scan(project, &[]);
+        assert_eq!(code, 4, "{project}: {err}");
+        assert!(out.contains("VERDICT") && err.contains("results sent") && err.contains(text), "{project}: {err}");
+    }
+    let (code, _, err) = scan("wait-slow", &["--wait-timeout", "2s"]);
+    assert_eq!(code, 4, "{err}");
+    assert!(err.contains("did not finish the analysis in 2 s") && err.contains("--no-wait") && err.contains("analyzing the libraries: 40% (2 of 5)"), "{err}");
+
+    // a temporary failure is tried again
+    let (code, _, err) = scan("wait-flaky", &[]);
+    assert_eq!(code, 0, "{err}");
+    assert_eq!(asked("wait-flaky"), 2);
+
+    // a dashboard that does not report the progress: a warning, not an error
+    for project in ["wait-old", "wait-odd"] {
+        let (code, _, err) = scan(project, &[]);
+        assert_eq!(code, 0, "{project}: {err}");
+        assert!(err.contains("does not report the progress"), "{project}: {err}");
+        assert_eq!(asked(project), 1);
+    }
+
+    // a failed gate keeps its exit code, and the wait still happens
+    let (code, _, err) = run(molosk(&cfg).env("MOLOSK_OSV_URL", &m.url).env("MOLOSK_SERVER", &m.url).env("MOLOSK_TOKEN", token()).args(["scan", "--upload", "--project", "wait-gate", "--fail-on", "minor", "--lang", "en"]).arg(fixture("suspicious-node")));
+    assert_eq!(code, 1, "{err}");
+    assert_eq!(asked("wait-gate"), 1);
+
+    // usage errors come before the scan
+    for bad in [&["--wait-timeout", "soon"][..], &["--wait-timeout", "0"], &["--wait-timeout", "5m", "--no-wait"]] {
+        let before = m.count("POST", "/api/v1/ingest");
+        let (code, out, _) = scan("wait-usage", bad);
+        assert_eq!((code, out.as_str(), m.count("POST", "/api/v1/ingest")), (2, "", before), "{bad:?}");
+    }
+    let (code, _, _) = run(molosk(&cfg).args(["scan", "--no-wait"]).arg(fixture("clean")));
+    assert_eq!(code, 2, "--no-wait only makes sense with --upload");
 }
 
 #[test]
@@ -383,10 +472,10 @@ fn login_stores_credentials_outside_the_project() {
     assert!(saved.contains(&token()) && saved.contains(&m.url));
 
     // the upload now uses the stored access
-    let (code, _, err) = run(molosk(&cfg).env("MOLOSK_OSV_URL", &m.url).args(["scan", "--upload"]).arg(fixture("limpo")));
+    let (code, _, err) = run(molosk(&cfg).env("MOLOSK_OSV_URL", &m.url).args(["scan", "--upload"]).arg(fixture("clean")));
     assert_eq!(code, 0, "{err}");
     assert_eq!(m.count("POST", "/api/v1/ingest"), 1);
-    assert!(!fixture("limpo").join("molosk.toml").exists(), "nothing is written to the project");
+    assert!(!fixture("clean").join("molosk.toml").exists(), "nothing is written to the project");
 
     let (code, out, _) = run(molosk(&cfg).arg("logout"));
     assert_eq!(code, 0);
@@ -439,11 +528,18 @@ fn init_rules_and_version() {
 
 // ---------- languages ----------
 
-/// Verdict heading word in the text report: identifies the output language.
-const VERDICT: [(&str, &str); 3] = [("pt-BR", "VEREDITO"), ("en", "VERDICT"), ("es", "VEREDICTO")];
+/// End of the last line of the text report: identifies the output language.
+const LAST_LINE: [(&str, &str); 6] = [
+    ("en", "No code left this machine."),
+    ("pt-BR", "Nenhum código saiu desta máquina."),
+    ("es", "Ningún código salió de esta máquina."),
+    ("de", "Kein Code hat diesen Rechner verlassen."),
+    ("fr", "Aucun code n'a quitté cette machine."),
+    ("zh-CN", "没有任何代码离开本机。"),
+];
 
-fn verdict_lang(out: &str) -> &'static str {
-    let found: Vec<&str> = VERDICT.iter().filter(|(_, word)| out.lines().any(|l| l.trim() == *word)).map(|(code, _)| *code).collect();
+fn report_lang(out: &str) -> &'static str {
+    let found: Vec<&str> = LAST_LINE.iter().filter(|(_, end)| out.trim_end().ends_with(end)).map(|(code, _)| *code).collect();
     assert_eq!(found.len(), 1, "output language undetermined ({found:?}):\n{out}");
     found[0]
 }
@@ -451,22 +547,22 @@ fn verdict_lang(out: &str) -> &'static str {
 #[test]
 fn language_selection_order() {
     let cfg = tmp("idioma");
-    let dir = fixture("limpo");
+    let dir = fixture("clean");
     let scan = |c: &mut Command| {
         let (code, out, err) = run(c.args(["scan", "--offline"]).arg(&dir));
         assert_eq!(code, 0, "{err}");
-        verdict_lang(&out)
+        report_lang(&out)
     };
 
     // --lang, in any position and in the accepted spellings
     assert_eq!(scan(molosk_no_lang(&cfg).args(["--lang", "en"])), "en");
-    for (value, want) in [("pt-BR", "pt-BR"), ("pt", "pt-BR"), ("pt_BR", "pt-BR"), ("en", "en"), ("en-US", "en"), ("EN_us", "en"), ("es", "es"), ("es-ES", "es"), ("es_MX.UTF-8", "es")] {
+    for (value, want) in [("pt-BR", "pt-BR"), ("pt", "pt-BR"), ("pt_BR", "pt-BR"), ("en", "en"), ("en-US", "en"), ("EN_us", "en"), ("es", "es"), ("es-ES", "es"), ("es_MX.UTF-8", "es"), ("de", "de"), ("de_AT.UTF-8", "de"), ("fr", "fr"), ("fr-CA", "fr"), ("zh", "zh-CN"), ("zh-CN", "zh-CN"), ("zh-Hans", "zh-CN")] {
         let (code, out, err) = run(molosk_no_lang(&cfg).args(["scan", "--offline", "--lang", value]).arg(&dir));
         assert_eq!(code, 0, "--lang {value}: {err}");
-        assert_eq!(verdict_lang(&out), want, "--lang {value}");
+        assert_eq!(report_lang(&out), want, "--lang {value}");
     }
     let (_, out, _) = run(molosk_no_lang(&cfg).args(["scan", "--offline", "--lang=es"]).arg(&dir));
-    assert_eq!(verdict_lang(&out), "es");
+    assert_eq!(report_lang(&out), "es");
 
     // MOLOSK_LANG; the option beats the variable
     assert_eq!(scan(molosk_no_lang(&cfg).env("MOLOSK_LANG", "es")), "es");
@@ -474,21 +570,11 @@ fn language_selection_order() {
     assert_eq!(scan(molosk_no_lang(&cfg).env("MOLOSK_LANG", "es").args(["--lang", "en"])), "en");
     assert_eq!(scan(molosk_no_lang(&cfg).env("MOLOSK_LANG", "en").args(["--lang", "pt-BR"])), "pt-BR");
 
-    // system language: LC_ALL, LC_MESSAGES and LANG, in that order; loses to the variable
-    assert_eq!(scan(molosk_no_lang(&cfg).env("LANG", "es_ES.UTF-8")), "es");
-    assert_eq!(scan(molosk_no_lang(&cfg).env("LANG", "en_US.UTF-8")), "en");
-    assert_eq!(scan(molosk_no_lang(&cfg).env("LANG", "pt_BR.UTF-8")), "pt-BR");
-    assert_eq!(scan(molosk_no_lang(&cfg).env("LANG", "es_ES.UTF-8").env("LC_MESSAGES", "en_US.UTF-8")), "en");
-    assert_eq!(scan(molosk_no_lang(&cfg).env("LANG", "es_ES.UTF-8").env("LC_MESSAGES", "pt_BR").env("LC_ALL", "en_GB.UTF-8")), "en");
-    assert_eq!(scan(molosk_no_lang(&cfg).env("LANG", "es_ES.UTF-8").env("MOLOSK_LANG", "en")), "en");
-    assert_eq!(scan(molosk_no_lang(&cfg).env("LANG", "en_US.UTF-8").env("MOLOSK_LANG", "")), "en", "an empty variable counts as absent");
-    // no translation for the system language: English (on Windows, the user display language decides)
-    #[cfg(not(windows))]
-    {
-        assert_eq!(scan(molosk_no_lang(&cfg).env("LANG", "fr_FR.UTF-8")), "en");
-        assert_eq!(scan(molosk_no_lang(&cfg).env("LANG", "C.UTF-8")), "en");
-        assert_eq!(scan(&mut molosk_no_lang(&cfg)), "en");
-    }
+    // the system language does not count: without a choice, everything is in English
+    assert_eq!(scan(&mut molosk_no_lang(&cfg)), "en");
+    assert_eq!(scan(molosk_no_lang(&cfg).env("LANG", "pt_BR.UTF-8")), "en");
+    assert_eq!(scan(molosk_no_lang(&cfg).env("LANG", "es_ES.UTF-8").env("LC_ALL", "de_DE.UTF-8")), "en");
+    assert_eq!(scan(molosk_no_lang(&cfg).env("LANG", "es_ES.UTF-8").env("MOLOSK_LANG", "")), "en", "an empty variable counts as absent");
 }
 
 #[test]
@@ -497,42 +583,42 @@ fn language_from_molosk_toml() {
     let proj = cfg.join("projeto");
     std::fs::create_dir_all(&proj).unwrap();
     std::fs::write(proj.join("app.py"), "def soma(a, b):\n    return a + b\n").unwrap();
-    std::fs::write(proj.join("molosk.toml"), "lang = \"en\"\n").unwrap();
+    std::fs::write(proj.join("molosk.toml"), "lang = \"fr\"\n").unwrap();
     let scan = |c: &mut Command| {
         let (code, out, err) = run(c.args(["scan", "--offline"]).arg(&proj));
         assert_eq!(code, 0, "{err}");
-        verdict_lang(&out)
+        report_lang(&out)
     };
-    // the molosk.toml of the scanned folder applies, above the system language
-    assert_eq!(scan(&mut molosk_no_lang(&cfg)), "en");
-    assert_eq!(scan(molosk_no_lang(&cfg).env("LANG", "es_ES.UTF-8")), "en");
+    // the molosk.toml of the scanned folder applies
+    assert_eq!(scan(&mut molosk_no_lang(&cfg)), "fr");
     // the variable and the option beat the file
     assert_eq!(scan(molosk_no_lang(&cfg).env("MOLOSK_LANG", "es")), "es");
     assert_eq!(scan(molosk_no_lang(&cfg).args(["--lang", "pt"])), "pt-BR");
     assert_eq!(scan(&mut molosk(&cfg)), "pt-BR");
 
     // for the other commands the molosk.toml of the current folder applies
+    std::fs::write(proj.join("molosk.toml"), "lang = \"pt-BR\"\n").unwrap();
     let (code, out, _) = run(molosk_no_lang(&cfg).current_dir(&proj).arg("rules"));
     assert_eq!(code, 0);
-    assert!(out.contains("84 rules"), "{}", &out[..out.len().min(200)]);
+    assert!(out.contains("84 regras"), "{}", out.chars().take(200).collect::<String>());
     let (_, out, _) = run(molosk_no_lang(&cfg).current_dir(&proj).arg("--help"));
-    assert!(out.contains("Usage:") && out.contains("Commands"), "{out}");
+    assert!(out.contains("Uso:") && out.contains("Comandos"), "{out}");
     let (_, out, _) = run(molosk_no_lang(&cfg).current_dir(&proj).args(["--lang", "es", "rules"]));
     assert!(out.contains("84 reglas"));
 
     // unknown language in the file: usage error, with the reason
-    std::fs::write(proj.join("molosk.toml"), "lang = \"de\"\n").unwrap();
-    let (code, out, err) = run(molosk_no_lang(&cfg).env("LANG", "en_US.UTF-8").args(["scan", "--offline"]).arg(&proj));
+    std::fs::write(proj.join("molosk.toml"), "lang = \"it\"\n").unwrap();
+    let (code, out, err) = run(molosk_no_lang(&cfg).args(["scan", "--offline"]).arg(&proj));
     assert_eq!(code, 2, "{err}");
     assert!(out.is_empty());
-    assert!(err.contains("unknown language: \"de\" in molosk.toml") && err.contains("pt-BR, en or es"), "{err}");
+    assert!(err.contains("unknown language: \"it\" in molosk.toml") && err.contains("en, pt-BR, es, de, fr or zh-CN"), "{err}");
     let (code, _, err) = run(molosk_no_lang(&cfg).current_dir(&proj).arg("rules"));
     assert_eq!(code, 2);
-    assert!(err.contains("\"de\"") && err.contains("molosk.toml"), "{err}");
+    assert!(err.contains("\"it\"") && err.contains("molosk.toml"), "{err}");
     // with the option or the variable, the file's value is not even read
     let (code, out, _) = run(molosk_no_lang(&cfg).args(["scan", "--offline", "--lang", "es"]).arg(&proj));
     assert_eq!(code, 0);
-    assert_eq!(verdict_lang(&out), "es");
+    assert_eq!(report_lang(&out), "es");
     let (code, _, _) = run(molosk_no_lang(&cfg).env("MOLOSK_LANG", "en").current_dir(&proj).arg("rules"));
     assert_eq!(code, 0);
 }
@@ -540,11 +626,11 @@ fn language_from_molosk_toml() {
 #[test]
 fn unknown_language_is_a_usage_error() {
     let cfg = tmp("idioma-invalido");
-    let dir = fixture("limpo");
-    let (code, out, err) = run(molosk(&cfg).args(["scan", "--offline", "--lang", "fr"]).arg(&dir));
+    let dir = fixture("clean");
+    let (code, out, err) = run(molosk(&cfg).args(["scan", "--offline", "--lang", "it"]).arg(&dir));
     assert_eq!(code, 2);
     assert!(out.is_empty(), "nothing is scanned: {out}");
-    assert!(err.contains("molosk: erro: idioma inválido: \"fr\" em --lang (use pt-BR, en ou es)"), "{err}");
+    assert!(err.contains("molosk: erro: idioma inválido: \"it\" em --lang (use en, pt-BR, es, de, fr ou zh-CN)"), "{err}");
     let (code, _, err) = run(molosk(&cfg).args(["--lang=klingon", "rules"]));
     assert_eq!(code, 2);
     assert!(err.contains("\"klingon\"") && err.contains("--lang"), "{err}");
@@ -554,15 +640,47 @@ fn unknown_language_is_a_usage_error() {
     assert!(out.is_empty());
     assert!(err.contains("\"xx\"") && err.contains("MOLOSK_LANG"), "{err}");
     // the error is printed in the best valid language left
-    let (code, _, err) = run(molosk_no_lang(&cfg).env("MOLOSK_LANG", "es").args(["scan", "--offline", "--lang", "fr"]).arg(&dir));
+    let (code, _, err) = run(molosk_no_lang(&cfg).env("MOLOSK_LANG", "es").args(["scan", "--offline", "--lang", "it"]).arg(&dir));
     assert_eq!(code, 2);
-    assert!(err.contains("molosk: error: idioma no válido: \"fr\" en --lang"), "{err}");
-    let (code, _, err) = run(molosk_no_lang(&cfg).env("LANG", "en_US.UTF-8").env("MOLOSK_LANG", "xx").arg("version"));
+    assert!(err.contains("molosk: error: idioma no válido: \"it\" en --lang"), "{err}");
+    let (code, _, err) = run(molosk_no_lang(&cfg).env("MOLOSK_LANG", "xx").arg("version"));
     assert_eq!(code, 2);
     assert!(err.contains("molosk: error: unknown language: \"xx\" in MOLOSK_LANG"), "{err}");
     // --lang without a value is clap's own usage error
     let (code, _, _) = run(molosk(&cfg).args(["rules", "--lang"]));
     assert_eq!(code, 2);
+}
+
+/// Every language gives a complete report, help and banners, with the same data and nothing left in English.
+#[test]
+fn every_language_is_complete() {
+    let cfg = tmp("languages");
+    let dir = fixture("suspicious-node");
+    let json_of = |lang: &str| -> Value { serde_json::from_str(&run(molosk(&cfg).args(["scan", "--offline", "--format", "json", "--lang", lang]).arg(&dir)).1).unwrap() };
+    let english = json_of("en");
+    let check = &|lang: &str| {
+        let (code, out, err) = run(molosk(&cfg).args(["scan", "--offline", "--lang", lang, "--banner", "all", "--banner-dir"]).arg(cfg.join(lang)).arg(&dir));
+        assert_eq!(code, 0, "{lang}: {err}");
+        assert_eq!(report_lang(&out), lang);
+        assert!(out.contains("suspicious-node") && out.contains("S061") && !out.contains("Tr0ub4dor"), "{lang}: {out}");
+        assert_eq!(machine_part(&json_of(lang)), machine_part(&english), "{lang}: the data changed with the language");
+        let (_, html, _) = run(molosk(&cfg).args(["scan", "--offline", "--format", "html", "--lang", lang]).arg(&dir));
+        assert!(html.contains(&format!("<html lang=\"{lang}\">")), "{lang}");
+        let (code, help, _) = run(molosk(&cfg).args(["scan", "--help", "--lang", lang]));
+        assert!(code == 0 && help.contains("--no-wait") && help.contains("--wait-timeout"), "{lang}: {help}");
+        if lang != "en" {
+            for leftover in ["RATINGS (", "Install script", "suspicious signal", "not looked up"] {
+                assert!(!out.contains(leftover), "{lang}: leftover {leftover:?} in:\n{out}");
+            }
+            let hero = std::fs::read_to_string(cfg.join(lang).join("molosk-hero.svg")).unwrap();
+            assert!(!hero.contains("GUARDED BY MOLOSK") && !hero.contains("Vulnerabilities"), "{lang}: {hero}");
+        }
+    };
+    std::thread::scope(|s| {
+        for (lang, _) in LAST_LINE {
+            s.spawn(move || check(lang));
+        }
+    });
 }
 
 /// Strips the free-text fields, which follow the language, from the JSON; what is left is the machine contract.
@@ -588,7 +706,7 @@ fn keys(v: &Value) -> Vec<String> {
 #[test]
 fn scan_in_english_and_spanish() {
     let cfg = tmp("idiomas-scan");
-    let dir = fixture("node-suspeito");
+    let dir = fixture("suspicious-node");
     let scan = |lang: &str, extra: &[&str]| run(molosk(&cfg).args(["scan", "--offline", "--lang", lang]).args(extra).arg(&dir));
 
     // ----- text -----
@@ -601,7 +719,7 @@ fn scan_in_english_and_spanish() {
     assert_eq!(code, 0);
     for needle in [
         "the watchdog for your libraries",
-        "Project:  node-suspeito",
+        "Project:  suspicious-node",
         "RATINGS (A is the best, E the worst)",
         "Maintainability",
         "METRICS",
@@ -627,7 +745,7 @@ fn scan_in_english_and_spanish() {
     assert_eq!(code, 0);
     for needle in [
         "el perro guardián de sus bibliotecas",
-        "Proyecto: node-suspeito",
+        "Proyecto: suspicious-node",
         "NOTAS (A es la mejor, E la peor)",
         "Mantenibilidad",
         "Archivos analizados: 3",
@@ -765,7 +883,8 @@ fn rules_help_and_messages_in_each_language() {
         serde_json::from_str(&out).unwrap()
     };
     let (cp, ce, cs) = (catalog("pt-BR"), catalog("en"), catalog("es"));
-    for (lang, c) in [("en", &ce), ("es", &cs)] {
+    let (cd, cf, cz) = (catalog("de"), catalog("fr"), catalog("zh-CN"));
+    for (lang, c) in [("en", &ce), ("es", &cs), ("de", &cd), ("fr", &cf), ("zh-CN", &cz)] {
         let (a, b) = (cp["rules"].as_array().unwrap(), c["rules"].as_array().unwrap());
         assert_eq!(b.len(), 84);
         for (x, y) in a.iter().zip(b) {
@@ -834,9 +953,9 @@ fn rules_help_and_messages_in_each_language() {
 fn upload_payload_does_not_depend_on_language() {
     let cfg = tmp("idiomas-envio");
     let m = mock();
-    let dir = fixture("node-suspeito");
+    let dir = fixture("suspicious-node");
     let mut bodies = Vec::new();
-    for (lang, sent) in [("pt-BR", "resultados enviados ao painel"), ("en", "results sent to the dashboard"), ("es", "resultados enviados al panel")] {
+    for (lang, sent) in [("pt-BR", "resultados enviados ao painel"), ("en", "results sent to the dashboard"), ("es", "resultados enviados al panel"), ("de", "/painel/analises/"), ("fr", "/painel/analises/"), ("zh-CN", "/painel/analises/")] {
         let (code, _, err) = run(molosk(&cfg).env("MOLOSK_OSV_URL", &m.url).args(["scan", "--upload", "--with-locations", "--lang", lang, "--server", &m.url, "--token", &token(), "--project", "p"]).arg(&dir));
         assert_eq!(code, 0, "{err}");
         assert!(err.contains(sent), "{lang}: {err}");
@@ -848,8 +967,7 @@ fn upload_payload_does_not_depend_on_language() {
         }
         bodies.push(p);
     }
-    assert_eq!(bodies[0], bodies[1], "the molosk.scan/1 upload must not change with the language (en)");
-    assert_eq!(bodies[0], bodies[2], "the molosk.scan/1 upload must not change with the language (es)");
+    assert!(bodies.iter().all(|b| *b == bodies[0]), "the molosk.scan/1 upload must not change with the language");
     assert!(bodies[0]["counts"]["byType"]["suspeita"].as_u64().unwrap() > 0);
     assert!(!bodies[0]["findings"].as_array().unwrap().is_empty());
 }
@@ -937,14 +1055,14 @@ fn banners_and_readme_block() {
     let report = cfg.join("molosk.json");
 
     // scan writes the banners and the summary, besides the report
-    let (code, _, err) = run(molosk(&cfg).args(["scan", "--offline", "--format", "json", "--banner", "summary,vulns", "--banner", "code", "--banner-theme", "both"]).arg("--banner-dir").arg(&dir).arg("--summary").arg(&summary).arg("-o").arg(&report).arg(fixture("node-suspeito")));
+    let (code, _, err) = run(molosk(&cfg).args(["scan", "--offline", "--format", "json", "--banner", "summary,vulns", "--banner", "code", "--banner-theme", "both"]).arg("--banner-dir").arg(&dir).arg("--summary").arg(&summary).arg("-o").arg(&report).arg(fixture("suspicious-node")));
     assert_eq!(code, 0, "{err}");
     assert!(err.contains("6 banner(s)"), "{err}");
     let mut names: Vec<String> = std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
     names.sort();
     assert_eq!(names, ["molosk-code-light.svg", "molosk-code.svg", "molosk-summary-light.svg", "molosk-summary.svg", "molosk-vulns-light.svg", "molosk-vulns.svg"]);
     let card = std::fs::read_to_string(dir.join("molosk-summary.svg")).unwrap();
-    assert!(card.starts_with("<svg ") && card.contains("node-suspeito") && card.contains("Suspeita") && !card.contains("<script"));
+    assert!(card.starts_with("<svg ") && card.contains("suspicious-node") && card.contains("Suspeita") && !card.contains("<script"));
     // the banners carry nothing from the code: no file name, no library name, no snippet
     let r: Value = serde_json::from_str(&std::fs::read_to_string(&report).unwrap()).unwrap();
     for svg in names.iter().map(|n| std::fs::read_to_string(dir.join(n)).unwrap()) {
@@ -956,9 +1074,9 @@ fn banners_and_readme_block() {
         }
     }
     let md = std::fs::read_to_string(&summary).unwrap();
-    assert!(md.starts_with("## Molosk · node-suspeito") && md.contains("| Suspeita |"), "{md}");
+    assert!(md.starts_with("## Molosk · suspicious-node") && md.contains("| Suspeita |"), "{md}");
     // a failed gate does not prevent the banners: they show the result as it is
-    let (code, _, _) = run(molosk(&cfg).args(["scan", "--offline", "--fail-on", "minor", "--banner", "grade"]).arg("--banner-dir").arg(cfg.join("gate")).arg(fixture("node-suspeito")));
+    let (code, _, _) = run(molosk(&cfg).args(["scan", "--offline", "--fail-on", "minor", "--banner", "grade"]).arg("--banner-dir").arg(cfg.join("gate")).arg(fixture("suspicious-node")));
     assert_eq!(code, 1);
     assert!(cfg.join("gate").join("molosk-grade.svg").is_file());
 
@@ -1000,10 +1118,10 @@ fn banners_and_readme_block() {
     assert!(err.contains("hero"));
     let (code, _, _) = run(molosk(&cfg).arg("readme").arg(&project).args(["--link", "javascript:alert(1)"]));
     assert_eq!(code, 2);
-    let (code, _, err) = run(molosk(&cfg).args(["scan", "--offline", "--banner", "reputacao"]).arg(fixture("limpo")));
+    let (code, _, err) = run(molosk(&cfg).args(["scan", "--offline", "--banner", "reputacao"]).arg(fixture("clean")));
     assert_eq!(code, 2);
     assert!(err.contains("modelo de banner desconhecido"), "{err}");
-    let (code, _, _) = run(molosk(&cfg).args(["scan", "--offline", "--banner", "grade", "--banner-theme", "rosa"]).arg(fixture("limpo")));
+    let (code, _, _) = run(molosk(&cfg).args(["scan", "--offline", "--banner", "grade", "--banner-theme", "rosa"]).arg(fixture("clean")));
     assert_eq!(code, 2);
 
     // molosk banner: the same banners from the JSON report, in another language

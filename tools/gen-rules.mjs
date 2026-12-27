@@ -11,7 +11,7 @@
 //   - "\\w", "\\d" and "\\b" become their ASCII forms (as in JavaScript).
 //
 // The pt-BR text (titles, descriptions, groups and labels) comes from this catalog. The
-// translations live in src/i18n/rules.en.json and src/i18n/rules.es.json, keyed by rule id;
+// translations live in src/i18n/rules.<language>.json, keyed by rule id;
 // this script only checks that they are complete and warns on stderr (`cargo test` fails
 // while any is missing).
 import { pathToFileURL, fileURLToPath } from 'node:url';
@@ -124,7 +124,7 @@ const expected = {
   severities: Object.keys(SEVERITIES),
   ratings: Object.keys(RATINGS),
 };
-for (const lang of ['en', 'es']) {
+for (const lang of ['en', 'es', 'de', 'fr', 'zh-CN']) {
   const file = path.join(i18nDir, `rules.${lang}.json`);
   let tr;
   try {

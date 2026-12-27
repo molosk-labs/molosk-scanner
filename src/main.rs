@@ -23,6 +23,7 @@ mod scan;
 mod tests;
 mod upload;
 mod util;
+mod wait;
 mod walk;
 
 use std::io::{IsTerminal, Write};
@@ -44,7 +45,8 @@ mod exit {
     pub const USAGE: u8 = 2;
     /// Scan failure (folder not found, read or write error).
     pub const SCAN: u8 = 3;
-    /// Upload to the dashboard or authentication failed (`--upload`, `login`).
+    /// Upload to the dashboard or authentication failed (`--upload`, `login`), or the platform
+    /// did not finish the analysis (it failed, or `--wait-timeout` ran out).
     pub const UPLOAD: u8 = 4;
 }
 
@@ -55,7 +57,7 @@ mod exit {
     about = "Molosk Scanner: the watchdog for your libraries.\nScans code and dependencies on your machine. Never uploads source code.\nWithout --offline, dependency names and versions are looked up on OSV (api.osv.dev)."
 )]
 struct Cli {
-    /// Output language: pt-BR, en or es (or MOLOSK_LANG, molosk.toml, system language)
+    /// Output language: en (default), pt-BR, es, de, fr or zh-CN (or MOLOSK_LANG, molosk.toml)
     #[arg(long, global = true, value_name = "LANGUAGE")]
     lang: Option<String>,
     #[command(subcommand)]
@@ -65,7 +67,7 @@ struct Cli {
 #[derive(Subcommand)]
 enum Cmd {
     /// Scan a folder: code, suspicious behavior and dependencies
-    Scan(ScanArgs),
+    Scan(Box<ScanArgs>),
     /// List the rule catalog
     Rules {
         /// Output format
@@ -181,6 +183,12 @@ struct ScanArgs {
     /// With --upload: include rule, file and line of each finding (never the snippet)
     #[arg(long, requires = "upload")]
     with_locations: bool,
+    /// With --upload: exit as soon as the results are delivered, without waiting for the platform to finish the analysis
+    #[arg(long, requires = "upload", conflicts_with = "wait_timeout")]
+    no_wait: bool,
+    /// With --upload: how long to wait for the platform analysis, such as 90s, 45m or 2h (default: 30m)
+    #[arg(long, value_name = "DURATION", requires = "upload")]
+    wait_timeout: Option<String>,
     /// Address of the Molosk dashboard (or MOLOSK_SERVER, `molosk login`; default https://app.molosk.com). The molosk.toml of the project cannot choose it
     #[arg(long, env = "MOLOSK_SERVER", value_name = "URL")]
     server: Option<String>,
@@ -321,14 +329,14 @@ fn apply_lang(sources: &i18n::Sources) -> Result<(), ExitCode> {
 }
 
 fn main() -> ExitCode {
-    // language: --lang, MOLOSK_LANG, molosk.toml in the current folder, system language, English.
+    // language: --lang, MOLOSK_LANG, molosk.toml in the current folder, English. The system language is not
+    // looked at: the same command writes the same report and the same banners on every machine.
     // For `scan`, the molosk.toml that counts is the one in the scanned folder (see cmd_scan).
     let args: Vec<String> = std::env::args_os().map(|a| a.to_string_lossy().into_owned()).collect();
     let mut sources = i18n::Sources {
         flag: raw_lang_flag(&args),
         env: std::env::var("MOLOSK_LANG").ok().filter(|v| !v.trim().is_empty()),
         toml: None,
-        system: i18n::system_locale(),
     };
     if let Err(code) = apply_lang(&sources) {
         return code;
@@ -354,7 +362,7 @@ fn main() -> ExitCode {
         }
     }
     match cli.command {
-        Cmd::Scan(args) => cmd_scan(args, sources),
+        Cmd::Scan(args) => cmd_scan(*args, sources),
         Cmd::Rules { format } => {
             match format {
                 RulesFormat::Json => println!("{}", serde_json::to_string_pretty(&rules::catalog_json()).unwrap_or_default()),
@@ -600,6 +608,11 @@ fn cmd_scan(args: ScanArgs, mut lang: i18n::Sources) -> ExitCode {
         Err(e) => return fail(exit::USAGE, &e),
     };
 
+    let wait_limit = match args.wait_timeout.as_deref().map(wait::parse_duration).transpose() {
+        Ok(v) => v.unwrap_or(wait::DEFAULT_LIMIT),
+        Err(e) => return fail(exit::USAGE, &e),
+    };
+
     // upload target: resolved before the scan, to fail early
     let mut target: Option<(String, String)> = None;
     if args.upload {
@@ -696,6 +709,17 @@ fn cmd_scan(args: ScanArgs, mut lang: i18n::Sources) -> ExitCode {
                 if args.path.is_dir() && (r.public_url.is_some() || std::fs::symlink_metadata(args.path.join(readme::PUBLIC_LINK_FILE)).is_ok()) {
                     if let Err(e) = readme::remember_public_link(&args.path, r.public_url.as_deref()) {
                         warn(&e);
+                    }
+                }
+                // the scan is only complete when the platform has assessed the libraries: that is the default
+                if !args.no_wait {
+                    match wait::for_analysis(&server, &token, &r.id, wait_limit) {
+                        Ok(wait::Outcome::Done(summary)) => eprintln!("molosk: {summary}"),
+                        Ok(wait::Outcome::Unsupported) => warn(t!("wait.unsupported")),
+                        Err(e) => {
+                            eprintln!("molosk: {}: {e}", t!("label.error"));
+                            code = exit::UPLOAD;
+                        }
                     }
                 }
             }

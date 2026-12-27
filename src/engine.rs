@@ -397,7 +397,7 @@ pub fn analyze(inp: Inputs) -> CodeReport {
     let suspicious: Vec<&Finding> = findings.iter().filter(|f| f.kind == "suspeita" && f.severity != "info").collect();
     let verdict = match suspicious.first() {
         None => t!("verdict.none").to_string(),
-        Some(first) => t!("verdict.some", n = suspicious.len(), title = first.title.to_lowercase()),
+        Some(first) => t!("verdict.some", n = suspicious.len(), title = crate::i18n::inline(first.title)),
     };
 
     let round1 = |v: f64| (v * 10.0).round() / 10.0;
