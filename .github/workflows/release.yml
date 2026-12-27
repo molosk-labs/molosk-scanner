@@ -21,7 +21,7 @@ env:
 jobs:
   version:
     name: Versão
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
     outputs:
       version: ${{ steps.v.outputs.version }}
       released: ${{ steps.v.outputs.released }}
@@ -50,7 +50,7 @@ jobs:
       matrix:
         include:
           # Linux: binário estático (musl), roda em qualquer distribuição
-          - { target: x86_64-unknown-linux-musl, os: ubuntu-latest, ext: "" }
+          - { target: x86_64-unknown-linux-musl, os: "${{ vars.RUNNER || 'ubuntu-latest' }}", ext: "" }
           - { target: aarch64-unknown-linux-musl, os: ubuntu-24.04-arm, ext: "" }
           - { target: x86_64-pc-windows-msvc, os: windows-latest, ext: ".exe" }
           - { target: x86_64-apple-darwin, os: macos-latest, ext: "" }
@@ -68,6 +68,11 @@ jobs:
       - name: Rust estável + alvo
         shell: bash
         run: |
+          # o runner local não traz o rustup
+          if ! command -v rustup > /dev/null; then
+            curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
+            echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"; export PATH="$HOME/.cargo/bin:$PATH"
+          fi
           rustup toolchain install stable --profile minimal
           rustup default stable
           rustup target add ${{ matrix.target }}
@@ -117,7 +122,9 @@ jobs:
   publish:
     name: Publicar release
     needs: [version, build]
-    runs-on: ubuntu-latest
+    # publica os binários que compilaram; uma plataforma que falhou pode ser reexecutada depois
+    if: always() && needs.version.outputs.released == 'true'
+    runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -130,4 +137,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.version.outputs.version }}
-        run: gh release create "v$VERSION" dist/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Molosk Scanner v$VERSION" --notes-file release-notes.md
+        run: |
+          ls dist/* > /dev/null
+          if gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release upload "v$VERSION" dist/* --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "v$VERSION" dist/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Molosk Scanner v$VERSION" --notes-file release-notes.md
+          fi
