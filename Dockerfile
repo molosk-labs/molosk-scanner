@@ -1,25 +1,25 @@
 # syntax=docker/dockerfile:1
 
-# Imagem do Molosk Scanner: o binário estático (musl) numa base Alpine, sem root.
-# Multi-arquitetura (linux/amd64 e linux/arm64) por compilação cruzada: o estágio
-# de build roda na arquitetura de quem compila e gera o binário da arquitetura de
-# destino, sem emulação.
+# Molosk Scanner image: the static (musl) binary on an Alpine base, running as a
+# non-root user. Multi-architecture (linux/amd64 and linux/arm64) by
+# cross-compilation: the build stage runs on the builder's own architecture and
+# produces the binary for the target architecture, with no emulation.
 #
-#   docker buildx build --platform linux/amd64,linux/arm64 -t ghcr.io/<dono>/molosk-scanner:X.Y.Z .
-#   docker run --rm -v "$PWD:/src" ghcr.io/<dono>/molosk-scanner:X.Y.Z scan .
+#   docker buildx build --platform linux/amd64,linux/arm64 -t <registry>/molosk-scanner:X.Y.Z .
+#   docker run --rm -v "$PWD:/src" <registry>/molosk-scanner:X.Y.Z scan .
 
-# 1) compila
+# 1) build
 FROM --platform=$BUILDPLATFORM docker.io/library/rust:1-alpine AS build
 ARG TARGETARCH
-# versão gravada no binário; vazia = a do Cargo.toml (o sed é o do busybox: nada de extensão do GNU; sem âncora de fim de linha, para valer também com CRLF)
+# version written into the binary; empty = the one in Cargo.toml (the sed is busybox's: no GNU extensions; no end-of-line anchor, so it also works with CRLF)
 ARG VERSION=""
-# limite de tarefas paralelas do cargo, para compilar em máquina pequena; vazio = todos os núcleos
+# cap on cargo's parallel jobs, to build on a small machine; empty = all cores
 ARG JOBS=""
 WORKDIR /build
 RUN case "$TARGETARCH" in \
       amd64) echo x86_64-unknown-linux-musl ;; \
       arm64) echo aarch64-unknown-linux-musl ;; \
-      *) echo "arquitetura sem suporte: $TARGETARCH" >&2; exit 1 ;; \
+      *) echo "unsupported architecture: $TARGETARCH" >&2; exit 1 ;; \
     esac > /target-triple \
  && rustup target add "$(cat /target-triple)"
 COPY Cargo.toml Cargo.lock ./
@@ -29,22 +29,28 @@ RUN if [ -n "$VERSION" ]; then \
    && sed -i "/^name = \"molosk-scanner\"/{n;s/^version = \"[^\"]*\"/version = \"$VERSION\"/;}" Cargo.lock \
    && grep -q "^version = \"$VERSION\"" Cargo.toml; \
     fi
-# o projeto não tem dependência em C: o rust-lld do próprio toolchain liga o binário de qualquer das duas arquiteturas
+# the project has no C dependency: the toolchain's own rust-lld links the binary for either architecture
 RUN RUSTFLAGS="-C linker=rust-lld -C link-self-contained=yes" cargo build --locked --release ${JOBS:+-j "$JOBS"} --target "$(cat /target-triple)" \
  && cp "target/$(cat /target-triple)/release/molosk" /molosk
 
-# 2) só o binário, para quem quer tirá-lo da imagem:
+# 2) the binary alone, for those who want to take it out of the image:
 #    docker buildx build --target binary --platform linux/arm64 --output type=local,dest=out .
 FROM scratch AS binary
 COPY --from=build /molosk /molosk
 
-# 3) imagem final
-# Sem RUN neste estágio: ele é da arquitetura de destino, e um RUN aqui exigiria emulação (QEMU) para a
-# imagem arm64. O usuário sem root é só o número: não precisa existir em /etc/passwd.
+# 3) final image
+# No RUN in this stage: it belongs to the target architecture, and a RUN here would need emulation (QEMU)
+# for the arm64 image. The non-root user is just the number: it does not need to exist in /etc/passwd.
 FROM docker.io/library/alpine:3.22
+LABEL org.opencontainers.image.title="Molosk Scanner" \
+      org.opencontainers.image.description="Local scanner for code quality, suspicious behavior and dependencies. Source code never leaves the machine." \
+      org.opencontainers.image.source="https://github.com/molosk-labs/molosk-scanner" \
+      org.opencontainers.image.documentation="https://github.com/molosk-labs/molosk-scanner#readme" \
+      org.opencontainers.image.vendor="Molosk"
 COPY --from=build /molosk /usr/local/bin/molosk
-# os certificados das autoridades vão dentro do binário (webpki-roots): não precisa de ca-certificates
+# the certificate authorities ship inside the binary (webpki-roots): no ca-certificates needed
 USER 10001:10001
 WORKDIR /src
+# No HEALTHCHECK: this is a one-shot command-line tool, not a service.
 ENTRYPOINT ["molosk"]
 CMD ["scan", "."]

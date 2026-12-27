@@ -1,0 +1,43 @@
+name: molosk-scanner
+
+# Builds the scanner image from this checkout and scans a mounted folder.
+#
+#   docker compose run --rm scanner                      # scans MOLOSK_SCAN_PATH (default: this folder)
+#   docker compose run --rm scanner scan . --offline     # any molosk command and options
+#
+# To use the published image instead of building, add compose.ghcr.yaml:
+#
+#   docker compose -f compose.yaml -f compose.ghcr.yaml run --rm scanner
+
+services:
+  scanner:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        VERSION: ${MOLOSK_VERSION:-}
+    image: ${MOLOSK_LOCAL_IMAGE:-molosk-scanner}:${MOLOSK_VERSION:-dev}
+    # Runs once and exits with the scanner's own exit code (0 ok, 1 quality gate failed, ...).
+    restart: "no"
+    command: ["scan", "."]
+    # The scanned folder. Read-only by default: a plain scan writes nothing.
+    # Set MOLOSK_MOUNT_MODE=rw (and MOLOSK_USER to your uid:gid on Linux) to let the
+    # scanner write reports, banners or the README block into it.
+    volumes:
+      - ${MOLOSK_SCAN_PATH:-.}:/src:${MOLOSK_MOUNT_MODE:-ro}
+    user: ${MOLOSK_USER:-10001:10001}
+    # Passed through from your shell only when set there.
+    environment:
+      # Output language: en (default), pt-BR or es.
+      - MOLOSK_LANG
+      # Only used with --upload. Nothing is sent to the dashboard without that option.
+      - MOLOSK_SERVER
+      - MOLOSK_TOKEN
+      - NO_COLOR
+    # One-shot container on Docker's default bridge: no project network is created.
+    network_mode: bridge
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true

@@ -8,3 +8,8 @@ tools
 *.log
 install.sh
 install.ps1
+docs
+assets
+compose*.yaml
+Makefile
+.molosk
