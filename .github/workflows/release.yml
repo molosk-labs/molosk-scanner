@@ -79,7 +79,7 @@ jobs:
 
       - name: Ferramentas musl
         if: contains(matrix.target, 'musl')
-        run: sudo apt-get update && sudo apt-get install -y musl-tools
+        run: command -v musl-gcc > /dev/null || (sudo apt-get update && sudo apt-get install -y musl-tools)
 
       - name: Testes
         # o alvo x86_64 do macOS é compilado num runner arm64: lá só compila
