@@ -1,29 +1,177 @@
-# Molosk Scanner (community)
+<div align="center">
+  <img src="docs/assets/logo.svg" alt="Molosk Scanner logo" width="112" />
+  <h1>Molosk Scanner</h1>
+  <p><strong>The watchdog for your libraries</strong></p>
+  <p>Local analysis of code quality, suspicious behavior, forgotten secrets, and dependencies. Your source code never leaves the machine.</p>
 
-**Molosk: o cão de guarda das suas bibliotecas.**
+  <p>
+    <a href="https://github.com/molosk-labs/molosk-scanner/actions/workflows/release.yml"><img alt="Build and release" src="https://github.com/molosk-labs/molosk-scanner/actions/workflows/release.yml/badge.svg?branch=main"></a>
+    <img alt="Rust" src="https://img.shields.io/badge/Rust-1.85%2B-B7410E?logo=rust&logoColor=white">
+    <img alt="Platforms" src="https://img.shields.io/badge/Binaries-Linux_x86__64_%7C_Linux_ARM64_%7C_Windows_x86__64-0F172A">
+    <img alt="Docker" src="https://img.shields.io/badge/Docker-linux%2Famd64_%7C_linux%2Farm64-2496ED?logo=docker&logoColor=white">
+    <img alt="Rules" src="https://img.shields.io/badge/Rules-84-5ED6FF">
+    <img alt="Output" src="https://img.shields.io/badge/Output-text_%7C_JSON_%7C_SARIF_%7C_HTML-7C3AED">
+    <img alt="Languages" src="https://img.shields.io/badge/CLI_language-en_%7C_pt--BR_%7C_es-2E9E5B">
+  </p>
 
-`molosk` é um programa de linha de comando, escrito em Rust, que analisa um projeto **na sua máquina**: qualidade do código, sinais de comportamento suspeito, segredos esquecidos e as bibliotecas de que o projeto depende. O papel é parecido com o dos scanners do SonarQube e do Qodana, com um tipo de regra a mais: **suspeita**, as técnicas usadas para esconder código malicioso em pacotes.
+  <p><strong>English</strong> · <a href="README.pt-BR.md">Português (Brasil)</a></p>
+</div>
 
-O scanner **nunca envia código-fonte**. Se você quiser, ele envia só as métricas ao seu painel Molosk (`--upload`).
+## Molosk Scanner in action
 
-- [Instalação](#instalação)
-- [Uso](#uso)
-- [Formatos de saída](#formatos-de-saída)
-- [Banners no README](#banners-no-readme)
-- [Uso em CI](#uso-em-ci)
-- [Tipos de regra, gravidades e notas](#tipos-de-regra-gravidades-e-notas)
-- [Dependências e vulnerabilidades](#dependências-e-vulnerabilidades)
-- [Privacidade](#privacidade)
-- [Configuração](#configuração)
-- [Códigos de saída](#códigos-de-saída)
-- [Limites](#limites)
-- [Desenvolvimento](#desenvolvimento)
+One command scans a folder and prints the ratings, the findings with `file:line`, the dependencies with their known vulnerabilities, and a verdict.
 
-## Instalação
+<p align="center">
+  <img src="docs/assets/scan.svg" alt="Real output of molosk scan on the sample project in tests/fixtures/node-suspeito" width="90%" />
+</p>
 
-### Instalador de uma linha
+<sub>Real output of scanner v0.2.1 on the sample project in <a href="tests/fixtures/node-suspeito"><code>tests/fixtures/node-suspeito</code></a>, a deliberately flawed and harmless npm package. Rendered from the terminal capture by <a href="tools/term-svg.mjs"><code>tools/term-svg.mjs</code></a>; some findings are omitted where marked.</sub>
 
-Linux e macOS (x86_64 e ARM64):
+## Know what your code and its libraries really do
+
+`molosk` is a single command-line binary, written in Rust, that analyzes a project **on your machine**. It plays the role of the SonarQube and Qodana scanners, with one more rule type: **suspicion**, the techniques used to hide malicious code inside packages.
+
+The scanner **never uploads source code**. Only if you ask for it with `--upload` does it send aggregate metrics to your Molosk dashboard.
+
+### Key features
+
+- **Suspicious-behavior rules** — 43 rules for obfuscation, dynamic execution, run-time downloads, hidden addresses, secret harvesting, install hooks, persistence, evasion, sabotage, and mining.
+- **Code quality rules** — vulnerabilities, security hotspots, bugs, and code smells, in the SonarQube and Qodana vocabulary. 84 rules in total.
+- **Four ratings from A to E** — suspicion, security, reliability, and maintainability.
+- **Dependencies from 8 ecosystems** — npm, PyPI, crates.io, NuGet, Packagist, Go, Maven, and RubyGems, with known vulnerabilities looked up on [OSV](https://osv.dev).
+- **Private libraries stay private** — dependencies matching your `private` patterns are never looked up outside the machine.
+- **Quality gates for CI** — `--fail-on` and `--fail-on-rating` turn the result into an exit code.
+- **Four report formats** — terminal text, JSON (`molosk.report/1`), SARIF 2.1.0, and a single-file HTML report.
+- **README banners** — self-contained SVG banners with the result, kept up to date in your README by `molosk readme`.
+- **Offline mode** — `--offline` makes no network calls at all.
+- **Three languages** — English by default, Brazilian Portuguese, and Spanish.
+- **One static binary** — no runtime, no OpenSSL, no C compiler needed to build.
+
+## How it works
+
+```mermaid
+flowchart LR
+    A[Project folder] --> B[molosk scan]
+    B --> C[Code rules<br/>84 rules, line and file level]
+    B --> D[Dependency files<br/>8 ecosystems]
+    D -. ecosystem, name, version only .-> E[(OSV)]
+    C --> F[Ratings A to E<br/>and findings]
+    D --> F
+    E -. known vulnerabilities .-> F
+    F --> G[text · JSON · SARIF · HTML]
+    F --> H[SVG banners<br/>and README block]
+    F --> I{Quality gate}
+    I --> J[Exit code for CI]
+    F -. only with --upload:<br/>aggregate metrics .-> K[Molosk dashboard]
+```
+
+A scan has four steps:
+
+1. **Walk** the folder, respecting `.gitignore`, the built-in skip list, and your `exclude` patterns.
+2. **Analyze the code** with the scanner's own rule engine: line rules, whole-file rules, and combined rules that look at several signals in one file.
+3. **Read the dependency files** and, unless `--offline` is set, ask OSV for the known vulnerabilities of each pinned version.
+4. **Report**: ratings, metrics, findings, dependencies, and a verdict, in the format you choose. The quality gate decides the exit code.
+
+Solid arrows stay on the machine. Dotted arrows are the only network calls, and what travels on each one is listed in the [security model](#security-model).
+
+## Example use cases
+
+| Use case | What Molosk Scanner provides |
+| --- | --- |
+| Reviewing a third-party package before adopting it | Suspicion rules for install hooks, obfuscation, hidden addresses, and secret harvesting. |
+| Pull request checks | Quality gates by severity or rating, a Markdown run summary, and SARIF for code scanning. |
+| Dependency hygiene | Known vulnerabilities per dependency, with severity and the version that fixes each one. |
+| Air-gapped or regulated environments | `--offline` analysis with no network calls and no source code leaving the machine. |
+| Project status at a glance | SVG banners with ratings and totals, updated in the README by the pipeline. |
+| Team dashboards | Optional upload of aggregate metrics to a Molosk dashboard, never the code. |
+
+## Quick start with Docker
+
+### Prerequisites
+
+- Docker Desktop or Docker Engine with Docker Compose
+- Git
+- Access to the image. It is published as `ghcr.io/molosk-labs/molosk-scanner` and is currently private, so sign in first with `docker login ghcr.io`.
+
+No ports are opened: the scanner is a one-shot command, not a service.
+
+### Windows PowerShell
+
+```powershell
+git clone https://github.com/molosk-labs/molosk-scanner.git
+Set-Location molosk-scanner
+
+$env:MOLOSK_SCAN_PATH = 'C:\path\to\your\project'
+
+docker compose -f compose.yaml -f compose.ghcr.yaml config
+docker compose -f compose.yaml -f compose.ghcr.yaml pull
+docker compose -f compose.yaml -f compose.ghcr.yaml run --rm scanner
+```
+
+### Linux and macOS
+
+```bash
+git clone https://github.com/molosk-labs/molosk-scanner.git
+cd molosk-scanner
+
+export MOLOSK_SCAN_PATH=/path/to/your/project
+
+docker compose -f compose.yaml -f compose.ghcr.yaml config
+docker compose -f compose.yaml -f compose.ghcr.yaml pull
+docker compose -f compose.yaml -f compose.ghcr.yaml run --rm scanner
+```
+
+This pulls the prebuilt image, published for `linux/amd64` and `linux/arm64`, and scans the folder in `MOLOSK_SCAN_PATH`. Without that variable, it scans the checkout itself.
+
+To pin a released version, set `MOLOSK_IMAGE_TAG` before running Compose. `MOLOSK_IMAGE` changes the image repository:
+
+```powershell
+$env:MOLOSK_IMAGE_TAG = '0.2.1'
+docker compose -f compose.yaml -f compose.ghcr.yaml pull
+docker compose -f compose.yaml -f compose.ghcr.yaml run --rm scanner
+```
+
+To build the image from the checked-out source instead, use:
+
+```bash
+docker compose build
+docker compose run --rm scanner
+```
+
+Anything after the service name replaces the default `scan .` command:
+
+```bash
+docker compose run --rm scanner scan . --offline --fail-on critical
+docker compose run --rm scanner rules
+```
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `MOLOSK_SCAN_PATH` | `.` | Host folder mounted at `/src` and scanned. |
+| `MOLOSK_MOUNT_MODE` | `ro` | Set to `rw` to let the scanner write reports, banners, or the README block into the folder. |
+| `MOLOSK_USER` | `10001:10001` | User the container runs as. With `rw` on Linux, use your own `uid:gid`. |
+| `MOLOSK_IMAGE`, `MOLOSK_IMAGE_TAG` | `ghcr.io/molosk-labs/molosk-scanner`, `latest` | Published image used with `compose.ghcr.yaml`. |
+| `MOLOSK_LOCAL_IMAGE`, `MOLOSK_VERSION` | `molosk-scanner`, `dev` | Name and tag of the locally built image. `MOLOSK_VERSION` is also written into the binary. |
+| `MOLOSK_LANG` | system language, then `en` | Output language: `en`, `pt-BR`, or `es`. |
+| `MOLOSK_SERVER`, `MOLOSK_TOKEN` | unset | Dashboard address and token. Only used with `--upload`. |
+
+The container runs as a non-root user, with a read-only root filesystem, no added capabilities, and the scanned folder mounted read-only unless you change it.
+
+> [!NOTE]
+> Inside the container the scanned folder is always `/src`, so the default project name is `src`. Set the name with `--project my-app` or with `project = "my-app"` in `molosk.toml`.
+
+### Without Compose
+
+```bash
+docker run --rm -v "$PWD:/src" ghcr.io/molosk-labs/molosk-scanner:0.2.1 scan . --project my-app
+```
+
+- To let the scanner write into the mounted folder on Linux, add `--user "$(id -u):$(id -g)"`.
+- To upload metrics to the dashboard, add `-e MOLOSK_SERVER -e MOLOSK_TOKEN` and `--upload`. With no value on the command line, Docker passes the variables from your environment.
+
+### Install without Docker
+
+Linux (x86_64 and ARM64):
 
 ```sh
 curl -fsSL https://app.molosk.com/install.sh | sh
@@ -35,273 +183,280 @@ Windows (PowerShell):
 irm https://app.molosk.com/install.ps1 | iex
 ```
 
-Os dois scripts ([`install.sh`](install.sh) e [`install.ps1`](install.ps1)) fazem o mesmo: leem o `manifest.json` do endereço de download, baixam o arquivo da plataforma, **conferem o SHA-256** e só então instalam. Não pedem `sudo` nem administrador.
+Both scripts ([`install.sh`](install.sh) and [`install.ps1`](install.ps1)) read `manifest.json` from the download address, download the archive for the platform, **check its SHA-256**, and only then install. Neither asks for `sudo` or administrator rights. If the hash does not match, or no binary has been published for the platform, the script stops with a message and installs nothing.
+
+| Platform | Prebuilt binary |
+| --- | --- |
+| Linux x86_64 | Yes, static (musl) |
+| Linux ARM64 | Yes, static (musl) |
+| Windows x86_64 | Yes |
+| macOS (Intel and Apple Silicon) | Not published yet. Use Docker or build from source. |
 
 | | `install.sh` | `install.ps1` |
 | --- | --- | --- |
-| Destino padrão | `/usr/local/bin` se der para gravar nela (contêiner, CI como root); senão `~/.local/bin` | `%LOCALAPPDATA%\Molosk\bin` |
-| Trocar o destino | `MOLOSK_INSTALL_DIR` | `-InstallDir` ou `MOLOSK_INSTALL_DIR` |
-| PATH | não mexe; avisa se a pasta não estiver no PATH | acrescenta a pasta ao PATH do usuário (`-NoPath` ou `MOLOSK_NO_PATH=1` para não mexer) |
-| Trocar a origem | `MOLOSK_DOWNLOAD_URL` | `-DownloadUrl` ou `MOLOSK_DOWNLOAD_URL` |
-| Precisa de | `curl` ou `wget`; `sha256sum`, `shasum` ou `openssl`; `tar` | Windows PowerShell 5.1 ou PowerShell 7 |
+| Default destination | `/usr/local/bin` when it is writable (container, CI as root); otherwise `~/.local/bin` | `%LOCALAPPDATA%\Molosk\bin` |
+| Change the destination | `MOLOSK_INSTALL_DIR` | `-InstallDir` or `MOLOSK_INSTALL_DIR` |
+| PATH | Left untouched; warns when the folder is not on the PATH | Adds the folder to the user PATH (`-NoPath` or `MOLOSK_NO_PATH=1` to leave it untouched) |
+| Change the source | `MOLOSK_DOWNLOAD_URL` | `-DownloadUrl` or `MOLOSK_DOWNLOAD_URL` |
+| Message language | `MOLOSK_LANG`, then the system locale, then English | `MOLOSK_LANG`, then the Windows display language, then English |
+| Requires | `curl` or `wget`; `sha256sum`, `shasum`, or `openssl`; `tar` | Windows PowerShell 5.1 or PowerShell 7 |
 
-Se o hash não confere, ou se ainda não há binário publicado para a plataforma, o script para com uma mensagem e não instala nada.
+### Build from source
 
-O `install.ps1` é UTF-8 **sem BOM**: com BOM, o `irm | iex` não consegue ler o bloco `param`. Quem serve o arquivo precisa mandar `Content-Type: text/plain; charset=utf-8` (o nginx do `molosk-web` faz isso). Rodado como arquivo salvo em disco no Windows PowerShell 5.1, que lê sem BOM como ANSI, ele mostra as mensagens em inglês em vez de acentos embaralhados.
-
-#### O endereço de download
-
-`MOLOSK_DOWNLOAD_URL` (padrão `https://app.molosk.com/download`) é uma pasta com `manifest.json` e os arquivos. Quem publica é o `molosk-web` (`scripts/fetch-scanner.sh`). Formato do manifest (`molosk.download/1`):
-
-```json
-{
-  "schema": "molosk.download/1",
-  "version": "0.2.0",
-  "files": {
-    "linux-x86_64": { "file": "molosk-v0.2.0-x86_64-unknown-linux-musl.tar.gz", "sha256": "…", "size": 3141592 },
-    "windows-x86_64": { "file": "molosk-v0.2.0-x86_64-pc-windows-msvc.zip", "sha256": "…", "size": 2718281 }
-  },
-  "docker": { "image": "ghcr.io/molosk-labs/molosk-scanner", "tag": "0.2.0", "published": true }
-}
-```
-
-Chaves de `files`: `linux-x86_64`, `linux-aarch64`, `macos-x86_64`, `macos-aarch64`, `windows-x86_64`. Uma plataforma sem entrada é uma plataforma sem binário publicado. Os arquivos `.tar.gz` e `.zip` trazem uma pasta com o `molosk` (ou `molosk.exe`), o README e a licença.
-
-### Docker
+Stable Rust 1.85 or newer is all you need. No OpenSSL and no C compiler.
 
 ```sh
-docker run --rm -v "$PWD:/src" ghcr.io/molosk-labs/molosk-scanner:0.2.0 scan .
-```
-
-A imagem ([`Dockerfile`](Dockerfile)) é o binário estático numa base Alpine, roda sem root (usuário 10001), na pasta `/src`, e existe para `linux/amd64` e `linux/arm64`. O comando padrão é `scan .`.
-
-- Para o scanner gravar na pasta montada (relatório, banners, README), rode com o seu usuário: `--user "$(id -u):$(id -g)"`.
-- Para enviar ao painel: `-e MOLOSK_SERVER -e MOLOSK_TOKEN` (sem o valor na linha de comando, o Docker repassa as variáveis do ambiente).
-- Para compilar a imagem: `docker buildx build --platform linux/amd64,linux/arm64 -t molosk-scanner .`. Só o binário de uma arquitetura: `docker buildx build --target binary --platform linux/arm64 --output type=local,dest=out .`. A compilação é cruzada no estágio de build e o estágio final não tem `RUN`, então a imagem `arm64` sai de um runner `amd64` sem emulação. Em máquina pequena, `--build-arg JOBS=4` limita as tarefas do cargo.
-
-### Binário pronto
-
-Cada versão publica um binário único para Linux (x86_64 e aarch64, estático), Windows (x86_64) e macOS (x86_64 e aarch64). Baixe o arquivo da sua plataforma na página de releases, confira o `.sha256` e ponha o `molosk` no `PATH`.
-
-### Compilar do código
-
-Precisa só do Rust estável (1.85 ou mais novo). Não precisa de OpenSSL nem de compilador C.
-
-```sh
-git clone <endereço deste repositório>
+git clone https://github.com/molosk-labs/molosk-scanner.git
 cd molosk-scanner
 cargo build --release
-# o binário fica em target/release/molosk (molosk.exe no Windows)
+# the binary is target/release/molosk (molosk.exe on Windows)
 ```
 
-Para um binário estático no Linux:
+For a static Linux binary:
 
 ```sh
 rustup target add x86_64-unknown-linux-musl
 cargo build --release --target x86_64-unknown-linux-musl
 ```
 
-#### Provedor de TLS
+Network calls use `rustls`, with a cryptography provider chosen at build time:
 
-As chamadas de rede usam `rustls`. Há duas opções de criptografia, escolhidas na compilação:
-
-| Feature | O que é | Quando usar |
+| Feature | What it is | When to use it |
 | --- | --- | --- |
-| `tls-rustcrypto` (padrão) | 100% Rust (RustCrypto). Compila em qualquer alvo sem compilador C. | Compilação simples e compilação cruzada. |
-| `tls-ring` | Provedor `ring`, o mais usado e auditado no ecossistema. Precisa de compilador C. | Quando a política da empresa exigir um provedor auditado. |
+| `tls-rustcrypto` (default) | Pure Rust (RustCrypto). Builds for any target without a C compiler. | Simple builds and cross-compilation. |
+| `tls-ring` | The `ring` provider, the most widely used and audited in the ecosystem. Needs a C compiler. | When company policy requires an audited provider. |
 
 ```sh
 cargo build --release --no-default-features --features tls-ring
 ```
 
-O provedor RustCrypto para `rustls` ainda não passou por auditoria independente. A rede só é usada para consultar o OSV e, com `--upload`, para falar com o seu painel. Com `--offline` nenhum código de rede é executado.
+The RustCrypto provider for `rustls` has not been independently audited yet. The network is only used to query OSV and, with `--upload`, to talk to your dashboard. With `--offline` no network code runs.
 
-## Uso
+## Command reference
 
 ```sh
-molosk scan                      # analisa a pasta atual
-molosk scan caminho/do/projeto   # analisa outra pasta
-molosk scan --offline            # sem nenhuma chamada de rede
-molosk scan --format html -o relatorio.html
-molosk scan --fail-on critical   # para CI: código de saída 1 se houver achado crítico ou pior
+molosk scan                      # scans the current folder
+molosk scan path/to/project      # scans another folder
+molosk scan --offline            # no network calls at all
+molosk scan --format html -o report.html
+molosk scan --fail-on critical   # for CI: exit code 1 on a critical finding or worse
 ```
 
-Opções do `scan`:
+### Commands
 
-| Opção | O que faz |
+| Command | Purpose |
 | --- | --- |
-| `--format text\|json\|sarif\|html` | Formato do relatório. Padrão: `text`. |
-| `-o, --output ARQUIVO` | Grava o relatório no arquivo em vez de mostrar na tela. |
-| `--fail-on GRAVIDADE` | Falha se houver achado com esta gravidade ou pior: `blocker`, `critical`, `major`, `minor`. |
-| `--fail-on-rating NOTA` | Falha se alguma das quatro notas for esta ou pior: `A` a `E`. Ex.: `D` reprova com D ou E. |
-| `--offline` | Não faz nenhuma chamada de rede. Não combina com `--upload`. |
-| `--upload` | Envia as métricas ao painel Molosk. Nunca o código. |
-| `--with-locations` | Com `--upload`: inclui regra, arquivo e linha de cada achado. Nunca o trecho. |
-| `--server URL` | Endereço do painel. Também: `MOLOSK_SERVER`, `molosk.toml`, `molosk login`. |
-| `--token TOKEN` | Token do scanner. Também: `MOLOSK_TOKEN`, `molosk login`. |
-| `--project NOME` | Nome do projeto. Padrão: `molosk.toml` ou o nome da pasta. |
-| `--exclude GLOB` | Tira arquivos da análise (estilo `.gitignore`). Pode repetir. |
-| `--no-deps` | Não lê os arquivos de dependências. |
-| `--no-code` | Não analisa o código, só as dependências. |
-| `--no-color` | Desliga as cores do relatório de texto. A variável `NO_COLOR` faz o mesmo. |
-| `--banner MODELOS` | Grava banners SVG do resultado: modelos separados por vírgula, ou `all`. Veja [Banners no README](#banners-no-readme). |
-| `--banner-dir PASTA` | Pasta dos banners. Padrão: `.molosk/banners` dentro da pasta analisada. |
-| `--banner-theme TEMA` | `dark` (padrão), `light` ou `both`. |
-| `--banner-no-date` | Não põe a data da análise nos banners. |
-| `--summary ARQUIVO` | Grava o resumo em Markdown, para o resumo da execução da pipeline. |
-| `--lang IDIOMA` | Idioma da saída: `pt-BR`, `en` ou `es`. Vale para todos os comandos. Veja [Idiomas](#idiomas). |
+| `molosk scan [PATH]` | Scan a folder: code, suspicious behavior, and dependencies. |
+| `molosk rules` | List the 84 rules with type, severity, and explanation. `--format json` prints the same catalog as JSON. |
+| `molosk init [PATH]` | Create a commented `molosk.toml`. `--force` overwrites an existing one. |
+| `molosk login --server URL --token TOKEN` | Validate the token and store dashboard access in the user's configuration folder. |
+| `molosk logout` | Remove the stored access. |
+| `molosk banner --from report.json` | Write the SVG banners from a JSON scan report, without scanning again. |
+| `molosk readme [PATH]` | Add or update the banners in the README, between the Molosk markers. |
+| `molosk version` | Show the version, system, and architecture. |
 
-Outros comandos:
+### `scan` options
 
-```sh
-molosk rules                 # lista as 84 regras, com tipo, gravidade e explicação
-molosk rules --format json   # o mesmo catálogo, em JSON
-molosk init                  # cria um molosk.toml comentado
-molosk login --server https://molosk.exemplo.com.br --token mlk_...
-molosk logout
-molosk banner --from molosk.json   # banners SVG a partir de um relatório JSON
-molosk readme                      # põe ou atualiza os banners no README
-molosk version
-```
+| Option | What it does |
+| --- | --- |
+| `--format text\|json\|sarif\|html` | Report format. Default: `text`. |
+| `-o, --output FILE` | Write the report to the file instead of printing it. |
+| `--fail-on SEVERITY` | Fail when there is a finding with this severity or worse: `blocker`, `critical`, `major`, `minor`. |
+| `--fail-on-rating RATING` | Fail when any of the four ratings is this or worse: `A` to `E`. For example, `D` fails on D or E. |
+| `--offline` | Make no network calls. Cannot be combined with `--upload`. |
+| `--upload` | Send the metrics to the Molosk dashboard. Never the code. |
+| `--with-locations` | With `--upload`: include rule, file, and line of each finding. Never the snippet. |
+| `--server URL` | Dashboard address. Also: `MOLOSK_SERVER`, `molosk.toml`, `molosk login`. |
+| `--token TOKEN` | Scanner token. Also: `MOLOSK_TOKEN`, `molosk login`. |
+| `--project NAME` | Project name. Default: `molosk.toml` or the folder name. |
+| `--exclude GLOB` | Leave files out of the scan, `.gitignore` style. Repeatable. |
+| `--no-deps` | Do not read dependency files. |
+| `--no-code` | Do not analyze the code, only the dependencies. |
+| `--no-color` | Turn off colors in the text report. The `NO_COLOR` variable does the same. |
+| `--banner MODELS` | Write SVG banners of the result: comma-separated models, or `all`. See [README banners](#readme-banners). |
+| `--banner-dir DIR` | Banner folder. Default: `.molosk/banners` inside the scanned folder. |
+| `--banner-theme THEME` | `dark` (default), `light`, or `both`. |
+| `--banner-no-date` | Leave the scan date out of the banners. |
+| `--summary FILE` | Write the Markdown summary, for the pipeline run summary. |
+| `--lang LANGUAGE` | Output language: `en`, `pt-BR`, or `es`. Works on every command. See [Languages](#languages). |
 
-### Idiomas
+### Languages
 
-A saída sai em português do Brasil (`pt-BR`), inglês (`en`) ou espanhol (`es`). O idioma é escolhido nesta ordem:
+Output comes in English (`en`), Brazilian Portuguese (`pt-BR`), or Spanish (`es`). The language is chosen in this order:
 
-1. opção `--lang` (em qualquer comando): `molosk scan --lang en`, `molosk --lang es rules`;
-2. variável de ambiente `MOLOSK_LANG`;
-3. chave `lang` do `molosk.toml` (no `scan`, o da pasta analisada; nos outros comandos, o da pasta atual);
-4. idioma do sistema: `LC_ALL`, `LC_MESSAGES` e `LANG`; no Windows, sem essas variáveis, a língua de exibição do usuário;
-5. `pt-BR`.
+1. the `--lang` option, on any command: `molosk scan --lang pt-BR`, `molosk --lang es rules`;
+2. the `MOLOSK_LANG` environment variable;
+3. the `lang` key in `molosk.toml` (for `scan`, the one in the scanned folder; for other commands, the one in the current folder);
+4. the system language: `LC_ALL`, `LC_MESSAGES`, and `LANG`; on Windows, without those variables, the user's display language;
+5. English.
 
-Variantes regionais são aceitas e caem no idioma correspondente: `pt`, `pt_BR`, `en-US`, `es-ES`, `es_MX.UTF-8`. Um idioma desconhecido em `--lang`, `MOLOSK_LANG` ou `molosk.toml` é erro de uso (código 2). Um idioma de sistema sem tradução (`fr_FR`, `C`) cai para `pt-BR`, sem erro.
+Regional variants are accepted and map to the matching language: `pt`, `pt_BR`, `en-US`, `es-ES`, `es_MX.UTF-8`. An unknown language in `--lang`, `MOLOSK_LANG`, or `molosk.toml` is a usage error (exit code 2). A system language with no translation (`fr_FR`, `C`) falls back to English, with no error.
 
-Em CI, fixe o idioma (`MOLOSK_LANG=pt-BR` ou `--lang`) se algum passo lê o texto da saída: sem isso, vale o idioma da máquina.
+In CI, pin the language (`MOLOSK_LANG=en` or `--lang`) when a step reads the text of the output. Otherwise the machine's language applies.
 
-O que muda com o idioma: a ajuda, as mensagens de progresso, de erro e de aviso, os relatórios `text` e `html` (inclusive o atributo `lang` da página), os textos do SARIF (`message.text`, descrições e `tags` das regras), o `molosk rules`, o modelo criado pelo `molosk init` e os rótulos de tipo, gravidade e nota. Números seguem o idioma (`1.234,5` em pt-BR e es; `1,234.5` em en).
+> [!IMPORTANT]
+> Up to v0.2.1 the final fallback was `pt-BR`. To keep Portuguese output where no language is configured and the system is not in Portuguese, set `MOLOSK_LANG=pt-BR` or `lang = "pt-BR"` in `molosk.toml`.
 
-O que **não** muda: códigos de saída, ids de regra, nomes de campos e valores enumerados (`suspeita`, `vuln`, `blocker`, `CRITICAL`, `prod`...), o esquema `molosk.report/1` e o envio `molosk.scan/1`, que é idêntico em qualquer idioma (não leva texto traduzido). No JSON, só os campos de texto livre seguem o idioma; a lista está em [`json`](#json).
+What changes with the language: the help, the progress, error and warning messages, the `text` and `html` reports (including the page's `lang` attribute), the SARIF texts (`message.text`, rule descriptions and `tags`), `molosk rules`, the template created by `molosk init`, the banner texts, and the labels of types, severities, and ratings. Numbers follow the language (`1,234.5` in en; `1.234,5` in pt-BR and es).
 
-Ficam em inglês alguns textos gerados pelo próprio analisador de argumentos (clap): os erros de argumento inválido (`error: unexpected argument...`), os marcadores `[OPTIONS]`/`<COMMAND>` da linha de uso e os sufixos `[default: ...]`, `[possible values: ...]` e `[env: ...]` da ajuda. Mensagens que vêm de fora (erro do sistema operacional, resposta do painel, resumo de uma vulnerabilidade no OSV) aparecem como chegaram.
+What does **not** change: exit codes, rule ids, field names and enumerated values (`suspeita`, `vuln`, `blocker`, `CRITICAL`, `prod`...), the `molosk.report/1` schema, and the `molosk.scan/1` upload, which is identical in every language.
 
-### Quais arquivos entram na análise
+A few texts produced by the argument parser (clap) stay in English in every language: invalid-argument errors, the `[OPTIONS]`/`<COMMAND>` markers of the usage line, and the `[default: ...]`, `[possible values: ...]`, and `[env: ...]` suffixes of the help. Messages that come from outside (operating system errors, dashboard responses, OSV vulnerability summaries) are shown as received.
 
-- O `.gitignore` do projeto é respeitado.
-- Estas pastas nunca entram: `.git`, `node_modules`, `target`, `vendor`, `dist`, `build`, `out`, `.venv`, `venv`, `__pycache__`, `coverage`, `.next`, `.nuxt`, `.gradle`, `.idea`, `.vs` e outras de cache. `bin/`, `obj/` e `packages/` saem quando há um projeto .NET ao lado.
-- Linguagens analisadas: JavaScript e TypeScript, Python, Rust, C#, shell, batch, PowerShell e arquivos MSBuild (`.targets`, `.props`), além dos ganchos de instalação do `package.json`.
-- Arquivos de código com mais de 3 MB ficam de fora e são contados em "fora da análise".
-- Executáveis e bibliotecas nativas prontos dentro do projeto geram a regra S068.
-- Em pastas de teste, exemplo, documentação, CI e scripts (`tests/`, `examples/`, `docs/`, `scripts/`, `.github/`...), as suspeitas pesam um nível a menos e os bugs, pontos sensíveis e code smells não são avaliados.
+### Which files are scanned
 
-## Formatos de saída
+- The project's `.gitignore` is respected.
+- These folders are never scanned: `.git`, `node_modules`, `target`, `vendor`, `dist`, `build`, `out`, `.venv`, `venv`, `__pycache__`, `coverage`, `.next`, `.nuxt`, `.gradle`, `.idea`, `.vs`, and other cache folders. `bin/`, `obj/`, and `packages/` are skipped when there is a .NET project next to them.
+- Languages analyzed: JavaScript and TypeScript, Python, Rust, C#, shell, batch, PowerShell, and MSBuild files (`.targets`, `.props`), plus the install hooks in `package.json`.
+- Code files larger than 3 MB are left out and counted as skipped.
+- Prebuilt executables and native libraries inside the project raise rule S068.
+- In test, example, documentation, CI, and script folders (`tests/`, `examples/`, `docs/`, `scripts/`, `.github/`...), suspicions weigh one level less, and bugs, hotspots, and code smells are not evaluated.
+
+### Exit codes
+
+| Code | Meaning |
+| --- | --- |
+| 0 | Scan completed. Quality gates passed or not configured. |
+| 1 | Quality gate failed (`--fail-on`, `--fail-on-rating`, or `[gate]` in `molosk.toml`). For `molosk readme --check`: the README needs to change. |
+| 2 | Usage or configuration error: invalid argument, invalid `molosk.toml`, unknown language, `--upload` without server or token. |
+| 3 | Scan failure: folder not found, error writing the report. |
+| 4 | Upload to the dashboard or token validation failed. The local report is still produced. |
+
+When the gate fails and the upload also fails, the code is 1. A failed OSV lookup does not change the exit code: the report says the vulnerabilities were not looked up.
+
+## Output formats
 
 ### `text`
 
-Relatório de terminal, no [idioma](#idiomas) escolhido: notas de A a E, métricas, achados agrupados por tipo com `arquivo:linha`, tabela de dependências e veredito. Sai colorido quando a saída é um terminal.
+The terminal report, in the chosen [language](#languages): ratings from A to E, metrics, findings grouped by type with `file:line`, the dependency table, and the verdict. Colored when the output is a terminal.
 
 ### `json`
 
-Esquema `molosk.report/1`. É estável: campos novos podem aparecer, os existentes não mudam de nome nem de tipo.
+Schema `molosk.report/1`. It is stable: new fields may appear, existing ones do not change name or type.
 
-| Campo | Conteúdo |
+| Field | Content |
 | --- | --- |
 | `schema` | `"molosk.report/1"` |
-| `project` | `{ name, repoUrl, branch, commit }` (os três últimos vêm da pasta `.git`, quando existe) |
-| `root` | Pasta analisada |
+| `project` | `{ name, repoUrl, branch, commit }` (the last three come from the `.git` folder, when present) |
+| `root` | Scanned folder |
 | `scanner` | `{ version, os, arch }` |
-| `scannedAt`, `durationMs` | Data em UTC (ISO 8601) e duração |
-| `codeAnalyzed`, `depsAnalyzed` | `false` com `--no-code` / `--no-deps` |
-| `ratings` | `{ suspicion, security, reliability, maintainability }`, cada um de `"A"` a `"E"` |
-| `metrics` | `files`, `lines`, `codeLines`, `functions`, `complexity`, `complexityPerFunction`, `duplication` (0 a 100), `languages`, `filesSeen`, `minified`, `binaries`, `skipped`, `debtMinutes`, `debtRatio` |
+| `scannedAt`, `durationMs` | UTC date (ISO 8601) and duration |
+| `codeAnalyzed`, `depsAnalyzed` | `false` with `--no-code` / `--no-deps` |
+| `ratings` | `{ suspicion, security, reliability, maintainability }`, each from `"A"` to `"E"` |
+| `metrics` | `files`, `lines`, `codeLines`, `functions`, `complexity`, `complexityPerFunction`, `duplication` (0 to 100), `languages`, `filesSeen`, `minified`, `binaries`, `skipped`, `debtMinutes`, `debtRatio` |
 | `counts` | `{ byType: { bug, vuln, hotspot, smell, suspeita }, bySeverity: { blocker, critical, major, minor, info } }` |
-| `rules` | `[ { id, type, severity, count, files } ]`: ocorrências e arquivos afetados por regra |
+| `rules` | `[ { id, type, severity, count, files } ]`: occurrences and affected files per rule |
 | `findings` | `[ { rule, type, severity, title, group, file, line, snippet, detail?, install?, test? } ]` |
-| `capabilities` | O que o código consegue fazer (rede, comandos do sistema...) |
-| `installFiles` | Arquivos que rodam na instalação ou no build |
-| `verdict`, `note` | Resumo em texto |
-| `manifests` | `[ { path, count, lock, error } ]`: arquivos de dependências lidos |
+| `capabilities` | What the code is able to do (network, system commands...) |
+| `installFiles` | Files that run at install or build time |
+| `verdict`, `note` | Text summary |
+| `manifests` | `[ { path, count, lock, error } ]`: dependency files read |
 | `dependencies` | `[ { eco, name, version, declared, scope, direct, manifest, locked, local, private, checked, vulns } ]` |
-| `dependencies[].vulns` | `[ { id, cve, summary, severity, cvss, fixed, url } ]`; `severity` é `CRITICAL`, `HIGH`, `MODERATE`, `LOW` ou `UNKNOWN` |
+| `dependencies[].vulns` | `[ { id, cve, summary, severity, cvss, fixed, url } ]`; `severity` is `CRITICAL`, `HIGH`, `MODERATE`, `LOW`, or `UNKNOWN` |
 | `vulnerabilities` | `{ checked, reason, source, queried, total, depsAffected, bySeverity, truncated }` |
-| `gate` | `{ failed, reasons }`: resultado de `--fail-on` e `--fail-on-rating` |
+| `gate` | `{ failed, reasons }`: result of `--fail-on` and `--fail-on-rating` |
 
-`snippet` existe só nos relatórios locais. Nas regras de segredo (V001 e V002) o valor é trocado por `…[oculto]` (`…[hidden]` em inglês) até no relatório local.
+`snippet` exists only in local reports. For the secret rules (V001 and V002) the value is replaced with `…[hidden]` (`…[oculto]` in pt-BR) even in the local report.
 
-Campos de texto livre, que seguem o [idioma](#idiomas) da saída: `findings[].title`, `findings[].group`, `findings[].detail`, `findings[].snippet` nas regras de arquivo inteiro (ex.: "usa rede"; nas regras de linha é o trecho do código), `capabilities`, `verdict`, `note`, `manifests[].error`, `vulnerabilities.reason`, `gate.reasons` e, em `dependencies[].declared`, os avisos "herdada do projeto pai" e "caminho ou git". Todo o resto (nomes de campos, `rule`, `type`, `severity`, `counts`, `ratings`, `scope`, `eco`...) é igual em qualquer idioma: para integrar com outra ferramenta, use esses campos, não o texto. O mesmo vale para `molosk rules --format json`: `id`, `type`, `sev`, `langs` e `scope` são fixos; `label`, `plural`, `about`, `group`, `title` e `why` seguem o idioma.
+Free-text fields follow the output language: `findings[].title`, `findings[].group`, `findings[].detail`, `findings[].snippet` for whole-file rules, `capabilities`, `verdict`, `note`, `manifests[].error`, `vulnerabilities.reason`, `gate.reasons`, and the notices inside `dependencies[].declared`. Everything else is the same in every language: to integrate with another tool, use those fields, not the text. The same holds for `molosk rules --format json`: `id`, `type`, `sev`, `langs`, and `scope` are fixed; `label`, `plural`, `about`, `group`, `title`, and `why` follow the language.
 
 ### `sarif`
 
-SARIF 2.1.0, para o GitHub code scanning e outras ferramentas. Cada achado vira um resultado com regra, nível (`error` para bloqueante e crítica, `warning` para alta, `note` para baixa e informativa), arquivo e linha. Vulnerabilidades conhecidas de dependências entram como a regra `D001`, apontando para o arquivo de dependências. O SARIF não leva trechos de código. As mensagens, as descrições e as `tags` das regras seguem o [idioma](#idiomas); `ruleId`, `level`, `partialFingerprints` e as propriedades `molosk/type` e `molosk/severity` não.
+SARIF 2.1.0, for GitHub code scanning and other tools. Each finding becomes a result with rule, level (`error` for blocker and critical, `warning` for major, `note` for minor and info), file, and line. Known dependency vulnerabilities are reported as rule `D001`, pointing at the dependency file. SARIF carries no code snippets. Messages, descriptions, and rule `tags` follow the language; `ruleId`, `level`, `partialFingerprints`, and the `molosk/type` and `molosk/severity` properties do not.
 
 ### `html`
 
-Um arquivo único, sem recursos externos, com o mesmo conteúdo do relatório de texto e filtro por tipo de achado.
+A single file with no external resources, with the same content as the text report and a filter by finding type.
 
-## Banners no README
+## README banners
 
-O scanner desenha banners SVG com o resultado da análise e mantém um bloco com eles no README do projeto. Tudo é feito **na máquina (ou no runner) onde o scan rodou**: os banners levam só números agregados, o nome do projeto, a data e a versão do scanner. Nenhum nome de arquivo, de biblioteca ou trecho de código entra neles.
+The scanner draws SVG banners with the scan result and keeps a block with them in the project's README. Everything happens **on the machine or runner where the scan ran**. The banners carry only aggregate numbers, the project name, the date, and the scanner version. No file name, library name, or code snippet goes into them.
 
 ```sh
-molosk scan --banner summary,vulns     # grava .molosk/banners/molosk-summary.svg e molosk-vulns.svg
-molosk readme                          # cria ou atualiza o bloco no README.md
+molosk scan --banner summary,vulns     # writes .molosk/banners/molosk-summary.svg and molosk-vulns.svg
+molosk readme                          # creates or updates the block in README.md
 ```
 
-### Modelos
+The examples below were drawn by scanner v0.2.1 for the sample project in [`tests/fixtures/node-suspeito`](tests/fixtures/node-suspeito), with `--banner all --banner-theme both`. They follow your GitHub theme.
 
-Os nomes são estáveis (entram na linha de comando e no nome do arquivo, `molosk-<modelo>.svg`). `molosk banner --list` mostra a lista.
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/banners/molosk-hero-light.svg">
+    <img src="docs/assets/banners/molosk-hero.svg" alt="hero banner: project name, the four ratings and the totals" width="100%">
+  </picture>
+</p>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/banners/molosk-summary-light.svg">
+    <img src="docs/assets/banners/molosk-summary.svg" alt="summary banner: ratings, vulnerabilities, libraries and code findings" width="80%">
+  </picture>
+</p>
+<p align="center">
+  <picture><source media="(prefers-color-scheme: light)" srcset="docs/assets/banners/molosk-grade-light.svg"><img src="docs/assets/banners/molosk-grade.svg" alt="grade badge"></picture>
+  <picture><source media="(prefers-color-scheme: light)" srcset="docs/assets/banners/molosk-ratings-light.svg"><img src="docs/assets/banners/molosk-ratings.svg" alt="ratings badge"></picture>
+  <picture><source media="(prefers-color-scheme: light)" srcset="docs/assets/banners/molosk-vulns-light.svg"><img src="docs/assets/banners/molosk-vulns.svg" alt="vulnerabilities badge"></picture>
+</p>
+<p align="center">
+  <picture><source media="(prefers-color-scheme: light)" srcset="docs/assets/banners/molosk-libs-light.svg"><img src="docs/assets/banners/molosk-libs.svg" alt="libraries card" width="40%"></picture>
+  <picture><source media="(prefers-color-scheme: light)" srcset="docs/assets/banners/molosk-code-light.svg"><img src="docs/assets/banners/molosk-code.svg" alt="code analysis card" width="40%"></picture>
+</p>
 
-| Modelo | O que mostra | Tamanho |
+### Models
+
+The names are stable: they are used on the command line and in the file name, `molosk-<model>.svg`. `molosk banner --list` prints the list.
+
+| Model | What it shows | Size |
 | --- | --- | --- |
-| `hero` | Faixa larga para o topo do README: o cão, o nome do projeto, as quatro notas e os totais de vulnerabilidades, bibliotecas e achados. | 1200×300 |
-| `summary` | Cartão resumo: as quatro notas com os achados de cada uma, vulnerabilidades por gravidade, bibliotecas (diretas e transitivas) e achados no código. | 880×270 |
-| `grade` | Selo compacto com a nota geral, que é a pior das quatro notas (A a E). | altura 34 |
-| `ratings` | Selo compacto com as quatro notas: suspeita, segurança, confiabilidade e manutenibilidade. | altura 34 |
-| `vulns` | Selo compacto com as vulnerabilidades conhecidas das bibliotecas: críticas, altas, médias e baixas. | altura 34 |
-| `libs` | Cartão de bibliotecas: total, com vulnerabilidade, sem falha conhecida, não consultadas, diretas, transitivas e privadas. | 432×244 |
-| `code` | Cartão de análise de código: achados por gravidade, as quatro notas, linhas de código e duplicação. | 432×244 |
+| `hero` | Wide strip for the top of the README: the dog, the project name, the four ratings, and the totals of vulnerabilities, libraries, and findings. | 1200×300 |
+| `summary` | Summary card: the four ratings with the findings of each, vulnerabilities by severity, libraries (direct and transitive), and code findings. | 880×270 |
+| `grade` | Compact badge with the overall grade, which is the worst of the four ratings (A to E). | height 34 |
+| `ratings` | Compact badge with the four ratings: suspicion, security, reliability, and maintainability. | height 34 |
+| `vulns` | Compact badge with the known vulnerabilities of the libraries: critical, high, moderate, and low. | height 34 |
+| `libs` | Libraries card: total, vulnerable, no known flaw, not checked, direct, transitive, and private. | 432×244 |
+| `code` | Code analysis card: findings by severity, the four ratings, lines of code, and duplication. | 432×244 |
 
-- Só entra o que o scanner mede. A nota de reputação de 0 a 100 é calculada pela plataforma depois do envio e **não** aparece nos banners. "Desatualizada" também não é medido: o cartão de bibliotecas mostra as que têm vulnerabilidade conhecida.
-- Sem consulta ao OSV (`--offline`), as vulnerabilidades aparecem como "não consultadas", nunca como zero. Com `--no-code` ou `--no-deps`, a parte que não foi analisada aparece como não analisada.
-- **Tema.** `--banner-theme dark` (padrão) grava `molosk-<modelo>.svg`; `light` grava `molosk-<modelo>-light.svg`; `both` grava os dois, e o README passa a usar `<picture>` para o GitHub mostrar o claro ou o escuro conforme o tema de quem lê.
-- **Idioma.** Os textos seguem `--lang` (pt-BR, en, es).
-- **Arquivos.** SVG autocontido: sem fonte externa, sem script, sem CSS externo, sem `foreignObject`. Aparece como imagem no GitHub e no Azure Repos. Um arquivo com o mesmo conteúdo não é regravado.
-- **Data.** A data da análise (dia, em UTC) aparece no `hero` e no `summary`. Com ela, o arquivo muda uma vez por dia mesmo sem mudança no resultado; `--banner-no-date` tira a data e o mesmo resultado dá sempre o mesmo arquivo.
+- Only what the scanner measures is shown. The 0 to 100 reputation score is computed by the Molosk platform after an upload and does **not** appear in the banners.
+- Without an OSV lookup (`--offline`), vulnerabilities appear as "not checked", never as zero. With `--no-code` or `--no-deps`, the part that was not analyzed is shown as not analyzed.
+- **Theme.** `--banner-theme dark` (default) writes `molosk-<model>.svg`; `light` writes `molosk-<model>-light.svg`; `both` writes both, and the README block uses `<picture>` so GitHub shows the one matching the reader's theme.
+- **Language.** The texts follow `--lang`.
+- **Files.** Self-contained SVG: no external font, no script, no external CSS, no `foreignObject`. It renders as an image on GitHub and Azure Repos. A file with unchanged content is not rewritten.
+- **Date.** The scan date (day, in UTC) appears on `hero` and `summary`. With it, the file changes once a day even when the result is the same; `--banner-no-date` removes the date, so the same result always produces the same file.
 
-`molosk banner --from molosk.json` gera os mesmos banners a partir de um relatório `molosk scan --format json` já gravado, sem analisar de novo (`--model`, `--dir`, `--theme`, `--no-date`, `--summary`).
+`molosk banner --from molosk.json` draws the same banners from a saved `molosk scan --format json` report, without scanning again (`--model`, `--dir`, `--theme`, `--no-date`, `--summary`).
 
-### O bloco no README
+### The README block
 
-`molosk readme [PASTA]` escreve os banners entre dois marcadores:
+`molosk readme [PATH]` writes the banners between two markers:
 
 ```html
 <!-- molosk:start -->
-<!-- Bloco gerado pelo Molosk Scanner (molosk readme). Não edite à mão: ele é reescrito a cada execução. -->
-<p align="center"><img src=".molosk/banners/molosk-summary.svg" alt="Molosk: resumo da análise"></p>
+<!-- Block generated by Molosk Scanner (molosk readme). Do not edit by hand: it is rewritten on every run. -->
+<p align="center"><img src=".molosk/banners/molosk-summary.svg" alt="Molosk: scan summary"></p>
 <!-- molosk:end -->
 ```
 
-- Sem os marcadores, o bloco é criado logo depois do título do README (ou no começo, se não houver título). Sem README, ele é criado. Para escolher o lugar, ponha os dois marcadores onde quiser: daí em diante só o que está entre eles muda.
-- **O resto do arquivo não é tocado**, e as quebras de linha (LF ou CRLF) são mantidas.
-- **Idempotente:** se o bloco já está certo, o arquivo não é regravado.
-- Marcadores incompletos ou repetidos são erro (código 2); o scanner não adivinha.
+- Without the markers, the block is created right after the README title, or at the top when there is no title. Without a README, one is created. To choose the place, put the two markers where you want them: from then on only what is between them changes.
+- **The rest of the file is not touched**, and line endings (LF or CRLF) are preserved.
+- **Idempotent:** when the block is already right, the file is not rewritten.
+- Incomplete or repeated markers are an error (exit code 2); the scanner does not guess.
 
-| Opção | O que faz |
+| Option | What it does |
 | --- | --- |
-| `--file ARQUIVO` | README a alterar, a partir da pasta do projeto. Padrão: `README.md`. |
-| `--dir PASTA` | Pasta dos banners, a partir da pasta do projeto. Padrão: `.molosk/banners`. Precisa ficar dentro do projeto. |
-| `--model MODELOS` | Quais mostrar. Padrão: todos os que estão na pasta. |
-| `--link URL` | Endereço aberto ao clicar nos banners (por exemplo, o projeto no painel). |
-| `--check` | Não grava: sai com código 1 se o README precisar mudar. |
+| `--file FILE` | README to change, relative to the project folder. Default: `README.md`. |
+| `--dir DIR` | Banner folder, relative to the project folder. Default: `.molosk/banners`. It must be inside the project. |
+| `--model MODELS` | Which ones to show. Default: all the ones in the folder. |
+| `--link URL` | Address opened when a banner is clicked, for example the project on the dashboard. |
+| `--check` | Do not write: exit with code 1 when the README needs to change. |
 
-Os modelos largos (`hero`, `summary`) ficam um por linha; os selos, lado a lado; os cartões (`libs`, `code`), em duas colunas.
+Wide models (`hero`, `summary`) take one line each; badges sit side by side; cards (`libs`, `code`) go in two columns.
 
-### Resumo da pipeline
+### Pipeline summary
 
-`--summary ARQUIVO` grava um resumo em Markdown (notas, achados por gravidade, bibliotecas, vulnerabilidades). É ele que vai para o resumo da execução: `$GITHUB_STEP_SUMMARY` no GitHub Actions e `##vso[task.uploadsummary]` no Azure Pipelines. Os SVGs não servem para isso, porque o resumo da execução não mostra imagens do repositório.
+`--summary FILE` writes a Markdown summary with ratings, findings by severity, libraries, and vulnerabilities. It is meant for the run summary: `$GITHUB_STEP_SUMMARY` on GitHub Actions and `##vso[task.uploadsummary]` on Azure Pipelines. The SVGs are not suited for that, because the run summary does not show images from the repository.
 
-## Uso em CI
+## CI examples
 
-O painel do Molosk (`/painel/instalar`) monta estes arquivos a partir de caixas de opção: plataformas, envio ao painel, portões, banners e nome do segredo.
+The Molosk dashboard builds these files from a form (platforms, upload, gates, banners, secret name) on its install page. The examples below run the scanner in English, the default; add `MOLOSK_LANG: pt-BR` or `es` to change it.
 
 ### GitHub Actions
 
@@ -319,29 +474,27 @@ jobs:
   molosk:
     runs-on: ubuntu-latest
     permissions:
-      contents: write          # só para gravar os banners e o README; sem banners, use read
+      contents: write          # only to commit the banners and the README; without banners, use read
     steps:
       - uses: actions/checkout@v4
-      - name: Instalar o Molosk Scanner
+      - name: Install Molosk Scanner
         run: curl -fsSL https://app.molosk.com/install.sh | sh
-      - name: Analisar
+      - name: Scan
         run: molosk scan . --fail-on critical --banner summary,vulns --summary molosk-summary.md
-        env:
-          MOLOSK_LANG: pt-BR
-      - name: Resumo da execução
+      - name: Run summary
         if: ${{ !cancelled() }}
         run: cat molosk-summary.md >> "$GITHUB_STEP_SUMMARY"
-      - name: Atualizar os banners no README
-        # só na branch principal: nunca em pull request (o de um fork não tem permissão de escrita)
+      - name: Update the banners in the README
+        # main branch only: never on a pull request (one from a fork has no write permission)
         if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
         run: |
           molosk readme .
           git add README.md .molosk/banners
-          if git diff --cached --quiet; then echo "Banners sem mudança."; exit 0; fi
-          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "docs(readme): atualiza banners do Molosk [skip ci]"
+          if git diff --cached --quiet; then echo "Banners unchanged."; exit 0; fi
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "docs(readme): update Molosk banners [skip ci]"
           git push
-      # opcional: métricas no painel Molosk (nunca o código)
-      - name: Enviar métricas ao painel
+      # optional: metrics on the Molosk dashboard (never the code)
+      - name: Upload metrics to the dashboard
         if: github.event_name == 'push'
         run: molosk scan . --upload
         env:
@@ -349,7 +502,49 @@ jobs:
           MOLOSK_TOKEN: ${{ secrets.MOLOSK_TOKEN }}
 ```
 
-O commit dos banners leva `[skip ci]` e é feito com o token da própria execução, que não dispara outra pipeline: não há laço. Para o SARIF no code scanning, acrescente `--format sarif --output molosk.sarif`, a permissão `security-events: write` e o passo `github/codeql-action/upload-sarif@v3`.
+The banner commit carries `[skip ci]` and is made with the run's own token, which does not trigger another pipeline, so there is no loop. For SARIF in code scanning, add `--format sarif --output molosk.sarif`, the `security-events: write` permission, and the `github/codeql-action/upload-sarif@v3` step.
+
+### Azure DevOps
+
+```yaml
+trigger:
+  branches:
+    include:
+      - main
+
+pr:
+  branches:
+    include:
+      - main
+
+pool:
+  vmImage: ubuntu-latest
+
+steps:
+  - checkout: self
+
+  - script: |
+      curl -fsSL https://app.molosk.com/install.sh | MOLOSK_INSTALL_DIR="$(Agent.TempDirectory)/molosk" sh
+      echo "##vso[task.prependpath]$(Agent.TempDirectory)/molosk"
+    displayName: Install Molosk Scanner
+
+  # MOLOSK_TOKEN is a secret pipeline variable; secrets are not available to pull requests from forks
+  - script: molosk scan . --upload --fail-on critical --summary $(Agent.TempDirectory)/molosk-summary.md
+    displayName: Scan and upload metrics
+    condition: and(succeeded(), ne(variables['Build.Reason'], 'PullRequest'))
+    env:
+      MOLOSK_SERVER: https://app.molosk.com
+      MOLOSK_TOKEN: $(MOLOSK_TOKEN)
+
+  - script: molosk scan . --fail-on critical --summary $(Agent.TempDirectory)/molosk-summary.md
+    displayName: Scan (pull request)
+    condition: and(succeeded(), eq(variables['Build.Reason'], 'PullRequest'))
+
+  - script: |
+      if [ -f $(Agent.TempDirectory)/molosk-summary.md ]; then echo "##vso[task.uploadsummary]$(Agent.TempDirectory)/molosk-summary.md"; fi
+    displayName: Run summary
+    condition: succeededOrFailed()
+```
 
 ### GitLab CI
 
@@ -357,7 +552,6 @@ O commit dos banners leva `[skip ci]` e é feito com o token da própria execuç
 molosk:
   stage: test
   image: alpine:3
-  # MOLOSK_SERVER e MOLOSK_TOKEN ficam nas variáveis protegidas do projeto
   before_script:
     - wget -qO- https://app.molosk.com/install.sh | sh
   script:
@@ -369,187 +563,256 @@ molosk:
     paths: [molosk.html, molosk.json]
 ```
 
-O binário Linux é estático (musl): roda em Alpine, Debian, Ubuntu, CentOS e imagens `scratch`.
+The Linux binary is static (musl): it runs on Alpine, Debian, Ubuntu, CentOS, and `scratch` images.
 
-## Tipos de regra, gravidades e notas
+## Rules, severities, and ratings
 
-`molosk rules` mostra o catálogo completo (84 regras). Os tipos seguem o SonarQube e o Qodana, mais o tipo próprio do Molosk:
+`molosk rules` prints the full catalog. The types follow SonarQube and Qodana, plus Molosk's own type:
 
-| Tipo | Equivale a | O que é |
+| Type | Equivalent to | What it is |
 | --- | --- | --- |
-| `suspeita` (43 regras) | próprio do Molosk | Técnicas para esconder ou disparar código malicioso: ofuscação, execução dinâmica, download em tempo de execução, endereços escondidos, coleta de segredos, ganchos de instalação, persistência, evasão, sabotagem, mineração. |
-| `vuln` (7) | Vulnerability / Security | Código que pode ser explorado: segredo no código, SQL e comandos por concatenação, TLS sem validação, desserialização insegura. |
-| `hotspot` (11) | Security Hotspot | Trecho que pede revisão humana: HTML sem tratamento, `http://`, criptografia fraca, `unsafe`, XXE, ReDoS. |
-| `bug` (10) | Bug / Probable bugs | Erro de programação: comparação com NaN, atribuição em condição, erro engolido, `unwrap` em E/S. |
-| `smell` (13) | Code Smell | Manutenção: pendências, `var`, comparação frouxa, complexidade, aninhamento, arquivo longo, duplicação. |
+| `suspeita` (43 rules) | Molosk's own | Suspicious behavior: techniques to hide or trigger malicious code, such as obfuscation, dynamic execution, run-time downloads, hidden addresses, secret harvesting, install hooks, persistence, evasion, sabotage, and mining. |
+| `vuln` (7) | Vulnerability / Security | Code that can be exploited: hardcoded secrets, SQL and commands built by concatenation, TLS without validation, insecure deserialization. |
+| `hotspot` (11) | Security Hotspot | Code that needs human review: unsanitized HTML, `http://`, weak cryptography, `unsafe`, XXE, ReDoS. |
+| `bug` (10) | Bug / Probable bugs | Programming mistakes: comparison with NaN, assignment in a condition, swallowed errors, `unwrap` on I/O. |
+| `smell` (13) | Code Smell | Maintenance: pending work, `var`, loose comparison, complexity, nesting, long files, duplication. |
 
-Gravidades: `blocker` (bloqueante), `critical` (crítica), `major` (alta), `minor` (baixa), `info` (informativa).
+The type id `suspeita` is a fixed machine value; its English label is "Suspicious behavior".
 
-Notas de A a E:
+Severities: `blocker`, `critical`, `major`, `minor`, `info`.
 
-- **Suspeita**, **Segurança** e **Confiabilidade**: pior achado de `suspeita`, `vuln` e `bug`. A: nenhum. B: baixo. C: alto. D: crítico. E: bloqueante. Pontos sensíveis (`hotspot`) não mexem nas notas.
-- **Manutenibilidade**: tempo estimado para corrigir os code smells dividido pelo custo de escrever o código (30 s por linha). A: até 5%. B: até 10%. C: até 20%. D: até 50%. E: acima disso.
+Ratings from A to E:
 
-Regras combinadas olham o arquivo inteiro: S061 (script de instalação com rede, shell ou execução dinâmica), S080 (lê segredos e acessa a rede), S081 (bloco codificado grande com `eval`), S052 (levanta vários dados da máquina num arquivo com rede).
+- **Suspicion**, **Security**, and **Reliability**: the worst finding of type `suspeita`, `vuln`, and `bug`. A: none. B: minor. C: major. D: critical. E: blocker. Security hotspots do not affect the ratings.
+- **Maintainability**: estimated time to fix the code smells divided by the cost of writing the code (30 s per line). A: up to 5%. B: up to 10%. C: up to 20%. D: up to 50%. E: above that.
 
-## Dependências e vulnerabilidades
+Combined rules look at the whole file: S061 (install script with network, shell, or dynamic execution), S080 (reads secrets and accesses the network), S081 (large encoded block with `eval`), S052 (collects several kinds of machine data in a file with network access).
 
-Arquivos lidos:
+### Dependencies and vulnerabilities
 
-| Stack | Arquivos | Versão resolvida por trava |
+| Stack | Files | Version resolved by a lock file |
 | --- | --- | --- |
-| npm | `package.json` | `package-lock.json`, `npm-shrinkwrap.json` (inclui transitivas) |
-| PyPI | `requirements*.txt`, `pyproject.toml` (PEP 621, grupos e Poetry) | não |
-| crates.io | `Cargo.toml` | `Cargo.lock` (inclui transitivas) |
-| NuGet | `.csproj`, `.fsproj`, `.vbproj`, `Directory.Packages.props`, `Directory.Build.props`, `packages.config` | não |
-| Packagist | `composer.json` | não |
-| Go | `go.mod` | o próprio `go.mod` já fixa as versões |
-| Maven | `pom.xml` (com propriedades `${...}`) | não |
-| RubyGems | `Gemfile` | não |
+| npm | `package.json` | `package-lock.json`, `npm-shrinkwrap.json` (includes transitive ones) |
+| PyPI | `requirements*.txt`, `pyproject.toml` (PEP 621, groups, and Poetry) | no |
+| crates.io | `Cargo.toml` | `Cargo.lock` (includes transitive ones) |
+| NuGet | `.csproj`, `.fsproj`, `.vbproj`, `Directory.Packages.props`, `Directory.Build.props`, `packages.config` | no |
+| Packagist | `composer.json` | no |
+| Go | `go.mod` | `go.mod` itself pins the versions |
+| Maven | `pom.xml` (with `${...}` properties) | no |
+| RubyGems | `Gemfile` | no |
 
-Sem `--offline`, o scanner consulta o [OSV](https://osv.dev) e mostra, por dependência, as vulnerabilidades abertas na versão em uso, com gravidade e a versão que corrige. Só dá para consultar quando a versão exata é conhecida (declarada com versão fixa ou resolvida por um arquivo de trava). As demais aparecem como "versão não fixada".
+Without `--offline`, the scanner queries [OSV](https://osv.dev) and shows, per dependency, the vulnerabilities open in the version in use, with severity and the version that fixes each one. A lookup is only possible when the exact version is known, either declared as a fixed version or resolved by a lock file. The others appear as "version not pinned".
 
-## Privacidade
+## Configuration
 
-O que o scanner garante:
+### `molosk.toml`
 
-1. **O código não sai da máquina.** A análise roda toda localmente, com o algoritmo do próprio scanner. Não existe modo que envie código-fonte, trechos ou conteúdo de arquivos.
-2. **Sem `--upload`, nada vai para o painel Molosk.** O envio é opcional e pedido a cada execução.
-3. **`--offline` não faz nenhuma chamada de rede.**
-4. **O que vai para o OSV** (quando não está em `--offline`): só o ecossistema, o nome e a versão das dependências. Nada do projeto: nem nome, nem caminho, nem código, nem o token do painel.
-5. **Bibliotecas privadas nunca são consultadas.** As dependências que casam com os padrões `private` do `molosk.toml` não são enviadas ao OSV nem a outro serviço externo, e aparecem como "privada" no relatório. Dependências locais (caminho, git, workspace) também não são consultadas.
-6. **O que vai para o painel com `--upload`**: o corpo `molosk.scan/1`, montado campo a campo:
-   - projeto: nome, endereço do repositório (sem usuário e senha), branch e commit;
-   - scanner: versão, sistema e arquitetura;
-   - notas, métricas, contagens por tipo e gravidade, contagens por regra;
-   - lista de dependências: ecossistema, nome, versão, uso (`prod`/`dev`), direta ou transitiva e o arquivo que a declara;
-   - `findings`: `null`. Com `--with-locations`, a lista de `{ rule, file, line }`.
-
-   Nunca vão: trechos de código, conteúdo de arquivos, a pasta local, os detalhes das vulnerabilidades. As bibliotecas privadas entram na lista de dependências do envio, porque o painel mostra a você as suas; pelo contrato da plataforma elas ficam só no documento do usuário dono e nunca entram na base pública.
-7. **O token fica fora do projeto.** `molosk login` grava o endereço e o token na pasta de configuração do usuário. O `molosk.toml` não aceita token.
-8. **Segredos encontrados não são copiados.** Nas regras V001 e V002 o valor é ocultado até no relatório local.
-
-Para conferir: `molosk scan --offline` não abre conexão nenhuma, e os testes em `tests/cli.rs` verificam, contra um servidor local, exatamente o que é enviado ao OSV e ao painel.
-
-## Configuração
-
-### `molosk.toml` (no projeto)
-
-`molosk init` cria o arquivo comentado. Campos:
+`molosk init` creates the commented file in the project. Fields:
 
 ```toml
-server = "https://molosk.exemplo.com.br"   # painel, usado só com --upload
-project = "meu-projeto"                     # nome no painel; padrão: nome da pasta
-lang = "pt-BR"                              # idioma da saída: pt-BR, en ou es; padrão: o do sistema
+server = "https://molosk.example.com"      # dashboard, only used with --upload
+project = "my-project"                      # name on the dashboard; default: the folder name
+lang = "en"                                 # output language: en, pt-BR or es; default: the system language
 
 exclude = ["legacy/**", "**/*.generated.cs"]
 
-# bibliotecas internas: nunca consultadas fora da máquina. Aceita * e ?.
-# prefixo opcional do stack: npm:, pypi:, cargo:, nuget:, php:, go:, maven:, gem:
-private = ["@minha-empresa/*", "nuget:MinhaEmpresa.*"]
+# internal libraries: never looked up outside the machine. Accepts * and ?.
+# optional stack prefix: npm:, pypi:, cargo:, nuget:, php:, go:, maven:, gem:
+private = ["@my-company/*", "nuget:MyCompany.*"]
 
 [gate]
-fail_on = "critical"       # blocker, critical, major ou minor
-fail_on_rating = "D"       # A a E
+fail_on = "critical"       # blocker, critical, major or minor
+fail_on_rating = "D"       # A to E
 ```
 
-As opções da linha de comando têm prioridade sobre o arquivo.
+Command-line options take priority over the file. The file does not accept a token.
 
-### Acesso ao painel
+### Dashboard access
 
-Ordem de busca do endereço: `--server`, `MOLOSK_SERVER`, `molosk.toml`, `molosk login`. Do token: `--token`, `MOLOSK_TOKEN`, `molosk login`.
+Lookup order for the address: `--server`, `MOLOSK_SERVER`, `molosk.toml`, `molosk login`. For the token: `--token`, `MOLOSK_TOKEN`, `molosk login`.
 
-`molosk login` valida o token em `GET /api/v1/whoami` e grava `config.toml` em:
+`molosk login` validates the token at `GET /api/v1/whoami` and writes `config.toml` to:
 
-- Linux: `$XDG_CONFIG_HOME/molosk` ou `~/.config/molosk` (permissão 600)
-- macOS: `~/Library/Application Support/molosk` (permissão 600)
+- Linux: `$XDG_CONFIG_HOME/molosk` or `~/.config/molosk` (mode 600)
+- macOS: `~/Library/Application Support/molosk` (mode 600)
 - Windows: `%APPDATA%\molosk`
 
-`MOLOSK_CONFIG_DIR` troca a pasta. Em CI, prefira as variáveis `MOLOSK_SERVER` e `MOLOSK_TOKEN`.
+`MOLOSK_CONFIG_DIR` changes the folder. In CI, prefer the `MOLOSK_SERVER` and `MOLOSK_TOKEN` variables.
 
-### Variáveis de ambiente
+### Environment variables
 
-| Variável | Uso |
+| Variable | Use |
 | --- | --- |
-| `MOLOSK_SERVER`, `MOLOSK_TOKEN` | Painel e token para `--upload` e `login`. |
-| `MOLOSK_CONFIG_DIR` | Pasta de configuração do usuário. |
-| `MOLOSK_LANG` | Idioma da saída: `pt-BR`, `en` ou `es`. Perde só para `--lang`. |
-| `LC_ALL`, `LC_MESSAGES`, `LANG` | Idioma do sistema, usado quando não há `--lang`, `MOLOSK_LANG` nem `lang` no `molosk.toml`. |
-| `MOLOSK_OSV_URL` | Endereço de um espelho do OSV (padrão `https://api.osv.dev`). |
-| `NO_COLOR` | Desliga as cores. `FORCE_COLOR` liga mesmo fora de um terminal. |
-| `MOLOSK_TIMING` | Com `1`, mostra no fim o tempo gasto por regra (diagnóstico). |
-| `HTTPS_PROXY`, `HTTP_PROXY`, `NO_PROXY` | Proxy para as chamadas de rede. |
+| `MOLOSK_SERVER`, `MOLOSK_TOKEN` | Dashboard and token for `--upload` and `login`. |
+| `MOLOSK_CONFIG_DIR` | User configuration folder. |
+| `MOLOSK_LANG` | Output language: `en`, `pt-BR`, or `es`. Only `--lang` takes priority over it. |
+| `LC_ALL`, `LC_MESSAGES`, `LANG` | System language, used when there is no `--lang`, `MOLOSK_LANG`, or `lang` in `molosk.toml`. |
+| `MOLOSK_OSV_URL` | Address of an OSV mirror (default `https://api.osv.dev`). |
+| `NO_COLOR` | Turns colors off. `FORCE_COLOR` turns them on even outside a terminal. |
+| `MOLOSK_TIMING` | With `1`, prints the time spent per rule at the end (diagnostics). |
+| `HTTPS_PROXY`, `HTTP_PROXY`, `NO_PROXY` | Proxy for network calls. |
 
-## Códigos de saída
+### The download address
 
-| Código | Significado |
-| --- | --- |
-| 0 | Análise concluída. Portões de qualidade aprovados ou não configurados. |
-| 1 | Portão de qualidade reprovado (`--fail-on`, `--fail-on-rating` ou `[gate]` do `molosk.toml`). No `molosk readme --check`: o README precisa mudar. |
-| 2 | Erro de uso ou de configuração: argumento inválido, `molosk.toml` inválido, idioma desconhecido, `--upload` sem servidor ou token. |
-| 3 | Falha na análise: pasta não encontrada, erro ao gravar o relatório. |
-| 4 | Falha no envio ao painel ou na validação do token. O relatório local sai mesmo assim. |
+`MOLOSK_DOWNLOAD_URL` (default `https://app.molosk.com/download`) is a folder with `manifest.json` and the archives, published by the `molosk-web` project. Manifest format (`molosk.download/1`):
 
-Se o portão reprova e o envio também falha, o código é 1. Falha na consulta ao OSV não muda o código de saída: o relatório avisa que as vulnerabilidades não foram consultadas.
-
-## Limites
-
-- **A análise é estática e por heurísticas** (expressões regulares linha a linha e medidas do arquivo). Não há análise de fluxo de dados nem de tipos. **Falsos positivos e falsos negativos acontecem.** Trate os achados como pontos a revisar, não como prova.
-- Arquivos que descrevem os próprios padrões (catálogos de regras, listas de assinaturas, material de treinamento de segurança) disparam as regras que descrevem. Use `exclude` para eles.
-- Comentários de bloco são reconhecidos de forma simples (linha a linha); textos de várias linhas (template strings, docstrings) são lidos como código.
-- A complexidade é a contagem de pontos de decisão por arquivo, e as funções são contadas por palavras-chave. Os números servem para comparar versões do mesmo projeto, não para comparar com outras ferramentas.
-- A duplicação compara blocos de 8 linhas iguais (sem espaços nas pontas), no projeto inteiro.
-- Linguagens fora da lista (Java, Go, PHP, Ruby, Kotlin, Swift, C/C++...) ainda não têm regras de código; as dependências de Maven, Go, Composer e RubyGems são lidas.
-- Sem arquivo de trava, só versões declaradas de forma exata são consultadas no OSV. `yarn.lock`, `pnpm-lock.yaml`, `poetry.lock`, `Gemfile.lock`, `composer.lock`, Gradle, Swift e Dart ainda não são lidos.
-- Até 20.000 arquivos de código e 400 arquivos de dependências por execução; até 600 vulnerabilidades com detalhes.
-- No envio ao painel: corpo de até 2 MB, 20.000 dependências e 20.000 localizações de achados. O que passar disso fica de fora, com aviso. Dependências com nome fora do padrão aceito pela API (com espaço, por exemplo) também ficam de fora do envio.
-- A nota de reputação das bibliotecas (0 a 100) é calculada pela plataforma Molosk depois do envio. O scanner local mostra as vulnerabilidades conhecidas, não a reputação.
-- O binário traz, dentro dele, as expressões que descrevem técnicas de malware. Alguns antivírus no Windows podem marcar um binário sem assinatura digital como suspeito (falso positivo). Se acontecer, peça à equipe de segurança da sua empresa uma exceção para o arquivo, ou assine o binário.
-- As mensagens de erro de argumentos (geradas pela biblioteca de linha de comando) saem em inglês.
-
-## Desenvolvimento
-
-```sh
-cargo test      # testes de unidade e de ponta a ponta (rodam o binário contra tests/fixtures)
-cargo clippy --all-targets
-cargo run -- scan tests/fixtures/node-suspeito --offline
+```json
+{
+  "schema": "molosk.download/1",
+  "version": "0.2.1",
+  "files": {
+    "linux-x86_64": { "file": "molosk-v0.2.1-x86_64-unknown-linux-musl.tar.gz", "sha256": "…", "size": 3141592 },
+    "windows-x86_64": { "file": "molosk-v0.2.1-x86_64-pc-windows-gnu.zip", "sha256": "…", "size": 2718281 }
+  },
+  "docker": { "image": "ghcr.io/molosk-labs/molosk-scanner", "tag": "0.2.1", "published": true }
+}
 ```
 
-Organização do código:
+Keys of `files`: `linux-x86_64`, `linux-aarch64`, `macos-x86_64`, `macos-aarch64`, `windows-x86_64`. A platform with no entry is a platform with no published binary. The `.tar.gz` and `.zip` archives hold a folder with `molosk` (or `molosk.exe`), the README, and the license. The sizes and hashes above are placeholders.
 
-| Arquivo | Papel |
-| --- | --- |
-| `src/rules_data.rs` | Catálogo de regras. **Gerado** por `tools/gen-rules.mjs` a partir do catálogo oficial do Molosk; não edite à mão. |
-| `src/rules.rs` | Tipos, gravidades, notas e compilação das expressões. |
-| `src/analyze.rs` | Análise de um arquivo. |
-| `src/engine.rs` | Soma dos arquivos: duplicação, regras combinadas, métricas, notas. |
-| `src/walk.rs` | Percorre a pasta respeitando `.gitignore` e exclusões. |
-| `src/manifest.rs` | Leitura dos arquivos de dependências e de trava. |
-| `src/osv.rs` | Consulta de vulnerabilidades. |
-| `src/upload.rs` | Corpo `molosk.scan/1` e chamadas ao painel. |
-| `src/report/` | Saídas `text`, `json`, `sarif` e `html`. |
-| `src/banner.rs` | Banners SVG (modelos, temas) e o resumo em Markdown da pipeline. |
-| `src/readme.rs` | Bloco dos banners no README, entre os marcadores. |
-| `install.sh`, `install.ps1` | Instaladores de uma linha (Linux/macOS e Windows). |
-| `Dockerfile` | Imagem do scanner, `linux/amd64` e `linux/arm64`. |
-| `src/config.rs` | `molosk.toml` e credenciais do usuário. |
-| `src/i18n/` | Idiomas: escolha do idioma (`mod.rs`), mensagens (`pt_br.rs`, `en.rs`, `es.rs`) e traduções do catálogo de regras (`rules.en.json`, `rules.es.json`). |
+`install.ps1` is UTF-8 **without a BOM**: with a BOM, `irm | iex` cannot read the `param` block. Whoever serves the file must send `Content-Type: text/plain; charset=utf-8`. Run as a file saved on disk in Windows PowerShell 5.1, which reads BOM-less files as ANSI, it prints its messages in English instead of garbled accents.
 
-Para atualizar o catálogo de regras a partir da plataforma:
+## Architecture
+
+| Component | Technology | Responsibility |
+| --- | --- | --- |
+| `src/main.rs` | Rust, clap | Command line, language selection, exit codes |
+| `src/walk.rs`, `src/analyze.rs`, `src/engine.rs` | Rust, `ignore`, `regex`, `fancy-regex` | Folder walk, per-file analysis, duplication, combined rules, metrics, and ratings |
+| `src/rules.rs`, `src/rules_data.rs` | Rust | Rule types, severities, ratings, and the generated rule catalog |
+| `src/manifest.rs`, `src/osv.rs` | Rust, `ureq`, `rustls` | Dependency and lock files, vulnerability lookup |
+| `src/report/` | Rust, `serde_json` | `text`, `json`, `sarif`, and `html` outputs |
+| `src/banner.rs`, `src/readme.rs` | Rust | SVG banners, Markdown summary, and the README block |
+| `src/upload.rs`, `src/config.rs` | Rust, `toml` | The `molosk.scan/1` payload, dashboard calls, `molosk.toml`, and user credentials |
+| `src/i18n/` | Rust | Language selection, message tables, and rule catalog translations |
+| `Dockerfile`, `compose.yaml` | Docker, Docker Compose | Multi-architecture image and one-shot scan of a mounted folder |
+
+```text
+molosk-scanner/
+├── src/
+│   ├── main.rs              # CLI, language selection, exit codes
+│   ├── scan.rs              # one scan: walk, analyze, dependencies, report
+│   ├── report/              # text, json, sarif, html
+│   └── i18n/                # en, pt-BR, es
+├── tests/
+│   ├── cli.rs               # end-to-end tests that run the binary
+│   └── fixtures/            # sample projects
+├── tools/                   # rule catalog generator, terminal capture renderer
+├── docs/assets/             # README images, generated by the scanner
+├── install.sh, install.ps1  # one-line installers
+├── Dockerfile
+├── compose.yaml             # builds from the checkout
+├── compose.ghcr.yaml        # uses the published image
+├── Makefile
+└── README.md
+```
+
+`src/rules_data.rs` is **generated** by `tools/gen-rules.mjs` from the official Molosk rule catalog. Do not edit it by hand:
 
 ```sh
-node tools/gen-rules.mjs caminho/para/collector/rules.mjs > src/rules_data.rs
+node tools/gen-rules.mjs path/to/collector/rules.mjs > src/rules_data.rs
 cargo test
 ```
 
-O gerador avisa (na saída de erro) quais regras estão sem tradução em `src/i18n/rules.en.json` e `rules.es.json`, e `cargo test` falha enquanto faltar alguma.
+The generator reports the rules that have no translation in `src/i18n/rules.en.json` and `rules.es.json`, and `cargo test` fails while any is missing.
 
-Para mexer nos textos:
+## Verification and testing
 
-- Mensagens: cada texto tem uma chave em `src/i18n/pt_br.rs` (a referência), `en.rs` e `es.rs`, com parâmetros no formato `{nome}`. No código, `t!("chave")` ou `t!("chave", nome = valor)`. Os testes exigem as mesmas chaves e os mesmos parâmetros nos três arquivos; se uma chave faltar em tempo de execução, sai o texto em pt-BR.
-- Regras: o pt-BR vem do catálogo (`rules_data.rs`, gerado). As traduções de título, descrição, grupo, tipo, gravidade e nota ficam em `src/i18n/rules.<idioma>.json`, indexadas pelo id.
-- Idioma novo: uma variante em `Lang` (`src/i18n/mod.rs`), uma tabela de mensagens e um `rules.<idioma>.json`.
+Run the unit tests and the end-to-end tests, which run the binary against `tests/fixtures`:
 
-## Licença
+```bash
+cargo test
+cargo clippy --all-targets -- -D warnings
+```
 
-A definir pelo proprietário. Veja [LICENSE](LICENSE).
+Scan the sample project without touching the network:
+
+```bash
+cargo run -- scan tests/fixtures/node-suspeito --offline
+```
+
+Check the Docker setup. The second command scans this repository inside the container:
+
+```bash
+docker compose config
+docker compose build
+docker compose run --rm scanner scan . --offline
+```
+
+Pull requests run the same clippy and test commands in GitHub Actions, then the scanner analyzes its own source with `--offline --fail-on blocker`.
+
+Useful Make targets are also available:
+
+```bash
+make build
+make test
+make lint
+make scan
+make docker-build
+make docker-scan
+make docker-scan-published
+```
+
+### Privacy checks
+
+`molosk scan --offline` opens no connection. The tests in [`tests/cli.rs`](tests/cli.rs) run the binary against a local server and assert exactly what is sent to OSV and to the dashboard, and that the upload payload is identical in every language.
+
+### Changing texts
+
+- **Messages**: each text has a key in `src/i18n/en.rs`, `pt_br.rs`, and `es.rs`, with parameters written as `{name}`. In code, `t!("key")` or `t!("key", name = value)`. The tests require the same keys and the same parameters in the three files. A key missing at run time falls back to the English text.
+- **Rules**: the catalog source is in Portuguese (`rules_data.rs`, generated). The English and Spanish titles, descriptions, groups, types, severities, and ratings live in `src/i18n/rules.<language>.json`, indexed by rule id.
+- **New language**: a variant in `Lang` (`src/i18n/mod.rs`), a message table, and a `rules.<language>.json`.
+
+## Security model
+
+The scanner is built so that the analysis itself is never a data leak.
+
+1. **The code does not leave the machine.** The whole analysis runs locally, with the scanner's own engine. There is no mode that sends source code, snippets, or file contents.
+2. **Without `--upload`, nothing goes to the Molosk dashboard.** The upload is optional and requested on each run.
+3. **`--offline` makes no network calls.**
+4. **What goes to OSV** (unless `--offline`): only the ecosystem, name, and version of the dependencies. Nothing about the project: no name, no path, no code, no dashboard token.
+5. **Private libraries are never looked up.** Dependencies matching the `private` patterns in `molosk.toml` are not sent to OSV or to any other external service, and appear as "private" in the report. Local dependencies (path, git, workspace) are not looked up either.
+6. **What goes to the dashboard with `--upload`**: the `molosk.scan/1` body, built field by field:
+   - project: name, repository address (without user and password), branch, and commit;
+   - scanner: version, system, and architecture;
+   - ratings, metrics, counts by type and severity, counts by rule;
+   - dependency list: ecosystem, name, version, use (`prod`/`dev`), direct or transitive, and the file that declares it;
+   - `findings`: `null`. With `--with-locations`, the list of `{ rule, file, line }`.
+
+   Never sent: code snippets, file contents, the local folder, vulnerability details. Private libraries are part of the uploaded dependency list, because the dashboard shows you your own; by the platform contract they stay only in the owner's document and never enter the public base.
+7. **The token stays out of the project.** `molosk login` writes the address and the token to the user's configuration folder. `molosk.toml` does not accept a token.
+8. **Secrets found are not copied.** For rules V001 and V002 the value is hidden even in the local report.
+9. **The container runs unprivileged.** The image runs as a non-root user, and the Compose service mounts the scanned folder read-only, with a read-only root filesystem and no capabilities.
+
+> [!IMPORTANT]
+> The installers verify the SHA-256 of the download against `manifest.json`, served from the same address. That protects against a corrupted download, not against a compromised download address. Review [`install.sh`](install.sh) or [`install.ps1`](install.ps1) before piping them into a shell when that matters to you.
+
+## Limits
+
+- **The analysis is static and heuristic**: regular expressions line by line and file-level measurements. There is no data-flow or type analysis. **False positives and false negatives happen.** Treat findings as points to review, not as proof.
+- Files that describe the patterns themselves (rule catalogs, signature lists, security training material) trigger the rules they describe. Use `exclude` for them.
+- Block comments are recognized in a simple, line-by-line way; multi-line texts (template strings, docstrings) are read as code.
+- Complexity is the count of decision points per file, and functions are counted by keywords. The numbers are good for comparing versions of the same project, not for comparing with other tools.
+- Duplication compares blocks of 8 identical lines (trimmed), across the whole project.
+- Languages outside the list (Java, Go, PHP, Ruby, Kotlin, Swift, C/C++...) have no code rules yet; Maven, Go, Composer, and RubyGems dependencies are read.
+- Without a lock file, only exactly declared versions are looked up on OSV. `yarn.lock`, `pnpm-lock.yaml`, `poetry.lock`, `Gemfile.lock`, `composer.lock`, Gradle, Swift, and Dart are not read yet.
+- Up to 20,000 code files and 400 dependency files per run; up to 600 vulnerabilities with details.
+- On upload: a body of up to 2 MB, 20,000 dependencies, and 20,000 finding locations. Anything beyond that is left out, with a warning. Dependencies whose name is outside the pattern accepted by the API are also left out of the upload.
+- The library reputation score (0 to 100) is computed by the Molosk platform after an upload. The local scanner shows known vulnerabilities, not reputation.
+- The binary embeds the expressions that describe malware techniques. Some antivirus products on Windows may flag an unsigned binary as suspicious (a false positive). If that happens, ask your security team for an exception for the file, or sign the binary.
+- There is no prebuilt macOS binary yet.
+
+## Contributing
+
+Bug reports and proposals are welcome. Before opening a pull request:
+
+1. Keep the privacy guarantees: no code, snippet, or file content may leave the machine, and every network call must be covered by a test in `tests/cli.rs`.
+2. Add a positive and a negative case for every new or changed rule, and its English and Spanish translations.
+3. Keep the three message tables in sync; English is the default and the fallback.
+4. Write commit messages as [Conventional Commits](https://www.conventionalcommits.org): the release version is computed from them. Enable the hook with `git config core.hooksPath .githooks`.
+5. Run the verification commands above.
+
+Use [GitHub Issues](https://github.com/molosk-labs/molosk-scanner/issues) for questions, proposals, and bug reports.
+
+## License
+
+The license has not been chosen yet. Until one is published, all rights are reserved. See [LICENSE](LICENSE).
