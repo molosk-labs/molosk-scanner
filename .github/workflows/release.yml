@@ -114,16 +114,31 @@ jobs:
         run: cargo test --locked --target ${{ matrix.target }}
 
       - name: Compilar
-        # sem crt-static no Windows: com o mingw do Linux ele gera um .exe que quebra ao abrir
+        if: matrix.target != 'x86_64-pc-windows-gnu'
         run: cargo build --locked --release --target ${{ matrix.target }}
 
-      - name: O .exe só depende de DLLs do próprio Windows
+      - name: Compilar (Windows, em contêiner Debian)
+        # O mingw do Ubuntu 24.04 gera um .exe que quebra ao abrir no Windows (violação de acesso),
+        # com qualquer opção de ligação; o do Debian 13 gera um .exe que funciona. Por isso o alvo
+        # Windows compila dentro de rust:1-slim-trixie. O código entra e o .exe sai por tar, porque
+        # o runner local fala com o Docker do host e não pode montar a própria pasta de trabalho.
         if: matrix.target == 'x86_64-pc-windows-gnu'
         shell: bash
         run: |
-          dlls=$(x86_64-w64-mingw32-objdump -p "target/${{ matrix.target }}/release/molosk.exe" | awk '/DLL Name/ {print tolower($3)}' | sort -u)
-          echo "$dlls"
-          if echo "$dlls" | grep -E 'libgcc|libwinpthread|libstdc' ; then echo "::error::o .exe depende de DLL do mingw"; exit 1; fi
+          mkdir -p "target/${{ matrix.target }}/release"
+          tar c --exclude=./target --exclude=./.git . | docker run --rm -i rust:1-slim-trixie sh -ec '
+            mkdir /w && cd /w && tar x
+            apt-get update -qq > /dev/null
+            apt-get install -y -qq --no-install-recommends gcc-mingw-w64-x86-64 > /dev/null
+            rustup target add x86_64-pc-windows-gnu > /dev/null
+            export CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER=x86_64-w64-mingw32-gcc
+            cargo build --locked --release --target x86_64-pc-windows-gnu >&2
+            dlls=$(x86_64-w64-mingw32-objdump -p target/x86_64-pc-windows-gnu/release/molosk.exe | grep "DLL Name" | tr A-Z a-z)
+            echo "$dlls" >&2
+            if echo "$dlls" | grep -E "libgcc|libwinpthread|libstdc" >&2; then echo "o .exe depende de DLL do mingw" >&2; exit 1; fi
+            cat target/x86_64-pc-windows-gnu/release/molosk.exe
+          ' > "target/${{ matrix.target }}/release/molosk.exe"
+          test "$(stat -c %s "target/${{ matrix.target }}/release/molosk.exe")" -gt 500000
 
       - name: Empacotar
         shell: bash
