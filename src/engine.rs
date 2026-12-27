@@ -1,0 +1,436 @@
+//! Junta a análise dos arquivos num relatório de código: contagens, métricas,
+//! duplicação entre arquivos, regras combinadas e as notas de A a E.
+
+use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Mutex;
+
+use serde::Serialize;
+
+use crate::analyze::{self, effective_sev, Extra, FileResult, RawFinding};
+use crate::rules::{self, grade, maintainability_grade, sev_rank, type_rank};
+
+/// Limite de arquivos de código analisados numa execução.
+pub const MAX_FILES: usize = 20_000;
+/// Limite de achados S068 (binários) listados.
+const MAX_BINARY_FINDINGS: usize = 20;
+const MAX_DUP_WINDOWS: usize = 400_000;
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Finding {
+    pub rule: &'static str,
+    #[serde(rename = "type")]
+    pub kind: &'static str,
+    pub severity: &'static str,
+    pub title: &'static str,
+    pub group: &'static str,
+    pub file: String,
+    pub line: u32,
+    /// Trecho da linha. Só existe nos relatórios locais; nunca é enviado.
+    pub snippet: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub install: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub test: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct RuleStat {
+    pub id: &'static str,
+    #[serde(rename = "type")]
+    pub kind: &'static str,
+    pub severity: &'static str,
+    pub count: u64,
+    pub files: u64,
+}
+
+#[derive(Debug, Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Metrics {
+    /// Arquivos de código analisados.
+    pub files: u64,
+    /// Linhas totais dos arquivos analisados.
+    pub lines: u64,
+    /// Linhas não vazias.
+    pub code_lines: u64,
+    pub functions: u64,
+    pub complexity: u64,
+    pub complexity_per_function: f64,
+    /// Percentual de linhas duplicadas (0-100).
+    pub duplication: f64,
+    pub languages: BTreeMap<String, u64>,
+    // --- só nos relatórios locais ---
+    pub files_seen: u64,
+    pub minified: u64,
+    pub binaries: u64,
+    pub skipped: u64,
+    pub debt_minutes: u64,
+    pub debt_ratio: f64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Ratings {
+    pub suspicion: char,
+    pub security: char,
+    pub reliability: char,
+    pub maintainability: char,
+}
+
+impl Ratings {
+    pub fn all(&self) -> [(&'static str, char); 4] {
+        [
+            ("suspicion", self.suspicion),
+            ("security", self.security),
+            ("reliability", self.reliability),
+            ("maintainability", self.maintainability),
+        ]
+    }
+}
+
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct Counts {
+    #[serde(rename = "byType")]
+    pub by_type: BTreeMap<&'static str, u64>,
+    #[serde(rename = "bySeverity")]
+    pub by_severity: BTreeMap<&'static str, u64>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CodeReport {
+    pub ratings: Ratings,
+    pub metrics: Metrics,
+    pub counts: Counts,
+    pub rules: Vec<RuleStat>,
+    pub findings: Vec<Finding>,
+    pub capabilities: Vec<&'static str>,
+    pub install_files: Vec<String>,
+    pub verdict: String,
+    pub worst_suspicion: Option<&'static str>,
+    pub note: Option<String>,
+}
+
+pub struct Binary {
+    pub file: String,
+    pub size: u64,
+}
+
+/// Entrada da análise: caminhos relativos (com "/") e como ler cada um.
+pub struct Inputs<'a> {
+    /// Arquivos de código a analisar.
+    pub sources: Vec<String>,
+    /// Lê o conteúdo de um arquivo. `None` = ignorado (grande demais, binário, erro).
+    pub load: &'a (dyn Fn(&str) -> Option<String> + Sync),
+    pub binaries: Vec<Binary>,
+    /// Todos os caminhos vistos (para achar Cargo.toml vizinho de build.rs).
+    pub all_paths: HashSet<String>,
+    pub files_seen: u64,
+    pub skipped: u64,
+}
+
+fn cap_label(cap: &str) -> Option<&'static str> {
+    Some(match cap {
+        "net" => "Acessa a rede",
+        "shell" => "Executa comandos do sistema",
+        "eval" => "Executa código montado em tempo de execução",
+        "dynload" => "Carrega módulos por nome calculado",
+        "envall" => "Lê todas as variáveis de ambiente",
+        "secretfile" => "Lê arquivos de credenciais",
+        "blob" => "Traz blocos grandes de dados codificados",
+        _ => return None,
+    })
+}
+
+fn dir_of(file: &str) -> &str {
+    file.rfind('/').map(|i| &file[..i]).unwrap_or("")
+}
+
+fn join(dir: &str, name: &str) -> String {
+    if dir.is_empty() {
+        name.to_string()
+    } else {
+        format!("{dir}/{name}")
+    }
+}
+
+/// Arquivos que rodam na instalação ou no build, conhecidos antes de ler os package.json.
+fn initial_install_files(inp: &Inputs) -> BTreeSet<String> {
+    let mut set = BTreeSet::new();
+    for f in &inp.sources {
+        let base = analyze::base_of(f);
+        let depth = f.split('/').count();
+        if base == "setup.py" && depth <= 2 {
+            set.insert(f.clone());
+        }
+        if base == "build.rs" && inp.all_paths.contains(&join(dir_of(f), "Cargo.toml")) {
+            set.insert(f.clone());
+        }
+        let ext = analyze::ext_of(f);
+        if ext == "targets" || ext == "props" || matches!(base.as_str(), "install.ps1" | "init.ps1" | "uninstall.ps1") {
+            set.insert(f.clone());
+        }
+    }
+    set
+}
+
+fn run_parallel(files: &[String], install: &BTreeSet<String>, load: &(dyn Fn(&str) -> Option<String> + Sync)) -> Vec<FileResult> {
+    let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(2).clamp(1, 12);
+    let next = AtomicUsize::new(0);
+    let out: Mutex<Vec<(usize, FileResult)>> = Mutex::new(Vec::with_capacity(files.len()));
+    // compila as regras antes de abrir as threads
+    let _ = rules::compiled();
+    std::thread::scope(|s| {
+        for _ in 0..threads.min(files.len().max(1)) {
+            s.spawn(|| loop {
+                let i = next.fetch_add(1, Ordering::Relaxed);
+                let Some(f) = files.get(i) else { break };
+                let Some(text) = load(f) else { continue };
+                if let Some(r) = analyze::analyze_file(f, &text, install.contains(f)) {
+                    out.lock().unwrap_or_else(|e| e.into_inner()).push((i, r));
+                }
+            });
+        }
+    });
+    let mut v = out.into_inner().unwrap_or_else(|e| e.into_inner());
+    v.sort_by_key(|(i, _)| *i);
+    v.into_iter().map(|(_, r)| r).collect()
+}
+
+pub fn analyze(inp: Inputs) -> CodeReport {
+    let all_rules = rules::compiled();
+    let mut sources = inp.sources.clone();
+    sources.sort();
+    sources.dedup();
+    let mut skipped = inp.skipped;
+    if sources.len() > MAX_FILES {
+        skipped += (sources.len() - MAX_FILES) as u64;
+        sources.truncate(MAX_FILES);
+    }
+
+    // 1ª passada: package.json (para saber quais arquivos rodam na instalação); 2ª: o resto
+    let mut install = initial_install_files(&inp);
+    let (manifests, rest): (Vec<String>, Vec<String>) = sources.iter().cloned().partition(|f| analyze::base_of(f) == "package.json");
+    let mut results = run_parallel(&manifests, &install, inp.load);
+    for r in &results {
+        for f in &r.install_files {
+            install.insert(f.clone());
+        }
+    }
+    results.extend(run_parallel(&rest, &install, inp.load));
+
+    let mut m = Metrics { files_seen: inp.files_seen, skipped, binaries: inp.binaries.len() as u64, ..Default::default() };
+    let mut raw: Vec<(String, RawFinding)> = Vec::new();
+    let mut hits = vec![0u64; all_rules.len()];
+    let mut hit_files = vec![0u64; all_rules.len()];
+    let mut caps: BTreeSet<&'static str> = BTreeSet::new();
+    let mut dup_seen: HashSet<u64> = HashSet::new();
+    let (mut dup_lines, mut dup_base) = (0u64, 0u64);
+    let mut analyzed: HashSet<String> = HashSet::new();
+
+    for r in results {
+        m.files += 1;
+        m.lines += r.total_lines;
+        m.code_lines += r.code_lines;
+        m.complexity += r.decisions;
+        m.functions += r.functions;
+        if r.minified {
+            m.minified += 1;
+        }
+        *m.languages.entry(r.language.to_string()).or_insert(0) += r.code_lines;
+        for (idx, n) in &r.hits {
+            hits[*idx] += u64::from(*n);
+            hit_files[*idx] += 1;
+        }
+        caps.extend(r.caps.iter().copied());
+        // duplicação
+        let mut dup = 0u64;
+        for h in &r.dup_windows {
+            if dup_seen.len() >= MAX_DUP_WINDOWS {
+                break;
+            }
+            if !dup_seen.insert(*h) {
+                dup += 4;
+            }
+        }
+        dup_lines += dup;
+        dup_base += r.dup_base;
+        if dup >= 40 {
+            raw.push((
+                r.file.clone(),
+                RawFinding {
+                    rule: rules::by_id("C014").index,
+                    line: 1,
+                    snippet: format!("cerca de {dup} linhas repetidas"),
+                    extra: Extra { install: install.contains(&r.file), test: r.is_test, ..Default::default() },
+                },
+            ));
+        }
+        for f in r.findings {
+            raw.push((r.file.clone(), f));
+        }
+        analyzed.insert(r.file);
+    }
+
+    // binários prontos dentro do projeto
+    for b in inp.binaries.iter().take(MAX_BINARY_FINDINGS) {
+        raw.push((
+            b.file.clone(),
+            RawFinding {
+                rule: rules::by_id("S068").index,
+                line: 1,
+                snippet: format!("{} KB", b.size / 1024),
+                extra: Extra { test: analyze::is_test_path(&b.file), ..Default::default() },
+            },
+        ));
+    }
+    // build.rs que usa rede, shell ou execução dinâmica roda ao compilar
+    let s061 = rules::by_id("S061").index;
+    let build_scripts: Vec<String> = raw
+        .iter()
+        .filter(|(f, r)| r.rule == s061 && analyze::base_of(f) == "build.rs")
+        .map(|(f, _)| f.clone())
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect();
+    for f in build_scripts {
+        raw.push((
+            f,
+            RawFinding {
+                rule: rules::by_id("S060").index,
+                line: 1,
+                snippet: "build.rs roda ao compilar o projeto".into(),
+                extra: Extra::default(),
+            },
+        ));
+    }
+
+    let mut findings: Vec<Finding> = raw
+        .into_iter()
+        .map(|(file, f)| {
+            let rule = &all_rules[f.rule];
+            let severity = effective_sev(rule, &file, &f.extra);
+            Finding {
+                rule: rule.def.id,
+                kind: rule.def.kind,
+                severity,
+                title: rule.def.title,
+                group: rule.def.group,
+                file,
+                line: f.line,
+                snippet: f.snippet,
+                detail: f.extra.detail,
+                install: f.extra.install,
+                test: f.extra.test,
+            }
+        })
+        .collect();
+
+    // contagem por tipo e gravidade (cada achado guardado conta uma vez)
+    let mut counts = Counts::default();
+    for t in rules::TYPE_ORDER {
+        counts.by_type.insert(t, 0);
+    }
+    for s in rules::SEV_ORDER {
+        counts.by_severity.insert(s, 0);
+    }
+    let mut found = vec![0u64; all_rules.len()];
+    let mut found_files: Vec<BTreeSet<&str>> = vec![BTreeSet::new(); all_rules.len()];
+    for f in &findings {
+        *counts.by_type.entry(f.kind).or_insert(0) += 1;
+        *counts.by_severity.entry(f.severity).or_insert(0) += 1;
+        let idx = rules::by_id(f.rule).index;
+        found[idx] += 1;
+        found_files[idx].insert(f.file.as_str());
+    }
+
+    // esforço de correção: regras de linha contam uma vez por arquivo afetado
+    let mut debt = 0u64;
+    for r in all_rules.iter().filter(|r| r.def.kind == "smell") {
+        let n = if r.re.is_some() { hit_files[r.index] } else { found[r.index] };
+        debt += u64::from(r.def.min) * n;
+    }
+    // 30 s por linha, como no Sonar: custo de escrever o código
+    let ratio = debt as f64 / (m.code_lines as f64 * 0.5).max(1.0);
+    let worst = |kind: &str, skip_info: bool| -> Option<&'static str> {
+        findings
+            .iter()
+            .filter(|f| f.kind == kind && !(skip_info && f.severity == "info"))
+            .map(|f| f.severity)
+            .max_by_key(|s| sev_rank(s))
+    };
+    let ratings = Ratings {
+        suspicion: grade(worst("suspeita", false)),
+        security: grade(worst("vuln", false)),
+        reliability: grade(worst("bug", false)),
+        maintainability: maintainability_grade(ratio),
+    };
+    let worst_suspicion = worst("suspeita", true);
+
+    let rule_stats: Vec<RuleStat> = all_rules
+        .iter()
+        .filter(|r| hits[r.index] > 0 || found[r.index] > 0)
+        .map(|r| RuleStat {
+            id: r.def.id,
+            kind: r.def.kind,
+            severity: r.def.sev,
+            count: hits[r.index].max(found[r.index]),
+            files: hit_files[r.index].max(found_files[r.index].len() as u64),
+        })
+        .collect();
+    drop(found_files);
+
+    findings.sort_by(|a, b| {
+        let rank = |f: &Finding| u32::from(sev_rank(f.severity)) * 10 + u32::from(type_rank(f.kind));
+        rank(b).cmp(&rank(a)).then_with(|| a.file.cmp(&b.file)).then_with(|| a.line.cmp(&b.line)).then_with(|| a.rule.cmp(b.rule))
+    });
+
+    let suspicious: Vec<&Finding> = findings.iter().filter(|f| f.kind == "suspeita" && f.severity != "info").collect();
+    let verdict = match suspicious.first() {
+        None => "Nenhuma técnica suspeita encontrada.".to_string(),
+        Some(first) => format!("{} sinal(is) suspeito(s); o mais grave: {}.", suspicious.len(), first.title.to_lowercase()),
+    };
+
+    let round1 = |v: f64| (v * 10.0).round() / 10.0;
+    m.complexity_per_function = round1(m.complexity as f64 / m.functions.max(1) as f64 + 1.0);
+    m.duplication = if dup_base > 0 { round1(dup_lines as f64 / dup_base as f64 * 100.0).min(100.0) } else { 0.0 };
+    m.debt_minutes = debt;
+    m.debt_ratio = round1(ratio * 100.0);
+
+    let note = if m.files == 0 && m.binaries > 0 {
+        Some("O projeto traz só binários compilados: não há código-fonte para ler.".to_string())
+    } else if m.skipped > 0 {
+        Some(format!("{} arquivo(s) grandes demais ou além do limite ficaram de fora.", m.skipped))
+    } else {
+        None
+    };
+
+    CodeReport {
+        ratings,
+        metrics: m,
+        counts,
+        rules: rule_stats,
+        findings,
+        capabilities: caps.iter().filter_map(|c| cap_label(c)).collect(),
+        install_files: install.into_iter().filter(|f| analyzed.contains(f)).collect(),
+        verdict,
+        worst_suspicion,
+        note,
+    }
+}
+
+/// Analisa um conjunto de arquivos em memória (usado nos testes).
+#[cfg(test)]
+pub fn analyze_texts(files: &[(&str, &str)]) -> CodeReport {
+    let map: std::collections::HashMap<String, String> = files.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
+    let load = |f: &str| map.get(f).cloned();
+    analyze(Inputs {
+        sources: files.iter().filter(|(k, _)| analyze::is_source(k)).map(|(k, _)| k.to_string()).collect(),
+        load: &load,
+        binaries: Vec::new(),
+        all_paths: files.iter().map(|(k, _)| k.to_string()).collect(),
+        files_seen: files.len() as u64,
+        skipped: 0,
+    })
+}
