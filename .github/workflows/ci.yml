@@ -1,8 +1,8 @@
 name: CI
 
+# Em cada pull request: mensagens no padrão Conventional Commits, clippy e testes.
+# Na main, quem testa e publica é o release.yml.
 on:
-  push:
-    branches: [main]
   pull_request:
 
 permissions:
@@ -12,6 +12,17 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  commits:
+    name: Conventional Commits
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - run: bash .github/scripts/commit-lint.sh --range "$BASE" "$HEAD"
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+
   test:
     name: Testes (${{ matrix.os }})
     runs-on: ${{ matrix.os }}

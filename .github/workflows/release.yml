@@ -1,21 +1,50 @@
 name: Release
 
-# Gera o binário `molosk` para cada plataforma quando uma tag vX.Y.Z é criada.
+# A cada push na main: valida as mensagens, calcula a próxima versão pelos
+# Conventional Commits, compila o binário `molosk` para cada plataforma com essa
+# versão e cria a tag vX.Y.Z com as notas e os binários.
+# Commits que não mudam o produto (docs, ci, chore...) não geram versão.
 on:
   push:
-    tags: ["v*"]
-  workflow_dispatch:
+    branches: [main]
 
 permissions:
   contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  version:
+    name: Versão
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      released: ${{ steps.v.outputs.released }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - name: Conventional Commits
+        run: bash .github/scripts/commit-lint.sh --push "$BEFORE" "$GITHUB_SHA"
+        env:
+          BEFORE: ${{ github.event.before }}
+      - name: Próxima versão
+        id: v
+        run: bash .github/scripts/next-version.sh release-notes.md
+      - uses: actions/upload-artifact@v4
+        with: { name: release-notes, path: release-notes.md }
+
   build:
     name: ${{ matrix.target }}
+    needs: version
+    if: needs.version.outputs.released == 'true'
     runs-on: ${{ matrix.os }}
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
     strategy:
       fail-fast: false
       matrix:
@@ -28,6 +57,13 @@ jobs:
           - { target: aarch64-apple-darwin, os: macos-latest, ext: "" }
     steps:
       - uses: actions/checkout@v4
+
+      - name: Grava a versão no Cargo.toml e no Cargo.lock
+        shell: bash
+        run: |
+          perl -0pi -e 's/^version = "[^"]*"/version = "$ENV{VERSION}"/m' Cargo.toml
+          perl -0pi -e 's/(name = "molosk-scanner"\r?\nversion = ")[^"]+/${1}$ENV{VERSION}/' Cargo.lock
+          grep -m1 '^version' Cargo.toml
 
       - name: Rust estável + alvo
         shell: bash
@@ -54,7 +90,7 @@ jobs:
       - name: Empacotar
         shell: bash
         run: |
-          name="molosk-${GITHUB_REF_NAME}-${{ matrix.target }}"
+          name="molosk-v${VERSION}-${{ matrix.target }}"
           mkdir "$name"
           cp "target/${{ matrix.target }}/release/molosk${{ matrix.ext }}" README.md LICENSE "$name/"
           if [ "${{ runner.os }}" = "Windows" ]; then
@@ -80,15 +116,18 @@ jobs:
 
   publish:
     name: Publicar release
-    needs: build
-    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [version, build]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
         with:
           path: dist
+          pattern: molosk-*
           merge-multiple: true
-      - name: Criar release e anexar os binários
+      - uses: actions/download-artifact@v4
+        with: { name: release-notes }
+      - name: Tag, notas e binários
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --title "Molosk Scanner $GITHUB_REF_NAME" --generate-notes
+          VERSION: ${{ needs.version.outputs.version }}
+        run: gh release create "v$VERSION" dist/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Molosk Scanner v$VERSION" --notes-file release-notes.md
