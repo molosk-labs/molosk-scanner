@@ -450,7 +450,9 @@ pub fn analyze(inp: Inputs) -> CodeReport {
     // remediation effort: line rules count once per affected file
     let mut debt = 0u64;
     for r in profile.rules().filter(|r| r.def.kind == "smell") {
-        let n = if r.patterns.is_empty() { found[r.index] } else { hit_files[r.index].max(u64::from(found[r.index] > 0)) };
+        // the rules of the platform catalog that are about the whole file count per finding (one
+        // per file); every other rule counts once for each file it is found in
+        let n = if r.patterns.is_empty() && r.index < rules::RULES.len() { found[r.index] } else { hit_files[r.index].max(found_files[r.index].len() as u64) };
         debt += u64::from(r.def.min) * n;
     }
     // 30 s per line, as in Sonar: the cost of writing the code

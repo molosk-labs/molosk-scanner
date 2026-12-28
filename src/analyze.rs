@@ -14,7 +14,7 @@ use crate::i18n::t;
 use crate::lang::{self, Lang};
 use crate::profile::{comment_can_silence, By, Ignore, Profile, Suppressions};
 use crate::rules::{self, Pattern, Rule, Scope, View};
-use crate::{flow, iac, structure};
+use crate::{iac, structure};
 
 macro_rules! re {
     ($name:ident, $pat:expr) => {
@@ -737,7 +737,6 @@ pub fn analyze_file(file: &str, text: &str, install: bool, profile: &Profile) ->
                 functions = out.functions;
                 res.imports = out.imports;
                 hits = out.hits;
-                hits.extend(flow::analyze(&ctx, &out.funcs));
             }
             lang::Class::Config => hits = iac::analyze(&ctx),
             lang::Class::Markup => {}
@@ -747,6 +746,10 @@ pub fn analyze_file(file: &str, text: &str, install: bool, profile: &Profile) ->
             let Some(rule) = rules::find_id(h.rule) else { continue };
             let i = (h.line.max(1) - 1) as usize;
             if i >= lines.len() || !applies(rule.scope, is_test, minified) {
+                continue;
+            }
+            // a check in code does not repeat what an expression of the same rule already found on the line
+            if res.findings.iter().any(|f| f.rule == rule.index && f.line == h.line) && h.detail.is_none() {
                 continue;
             }
             record(&mut res, rule, i, h.col, h.col, h.detail, false);

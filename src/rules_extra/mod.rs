@@ -6,8 +6,8 @@
 //!
 //! - `security`: injection, cryptography, configuration and other security checks;
 //! - `quality`: bugs, code smells, performance and tests found by an expression;
-//! - `structure`: checks that need the shape of the code (functions, blocks, loops),
-//!   implemented in `structure.rs` and `flow.rs`;
+//! - `structure`, `control`, `data`, `resources`: checks that need the shape of the code
+//!   (functions, blocks, loops), implemented in `structure/` and `flow.rs`;
 //! - `variants`: more expressions for the rules of the platform catalog, which take
 //!   them to the languages added later;
 //! - `iac`: Dockerfile, Compose, Kubernetes, Terraform, CloudFormation and CI files,
@@ -20,8 +20,11 @@ use std::sync::OnceLock;
 
 use crate::rules::{Scope, View};
 
+mod control;
+mod data;
 mod iac;
 mod quality;
+mod resources;
 mod security;
 mod structure;
 mod variants;
@@ -161,12 +164,12 @@ pub const TAGS: &[(&str, &[&str])] = &[
 
 pub fn rules() -> &'static [ExtraDef] {
     static CELL: OnceLock<Vec<ExtraDef>> = OnceLock::new();
-    CELL.get_or_init(|| [security::RULES, quality::RULES, structure::RULES, iac::RULES].concat())
+    CELL.get_or_init(|| [security::RULES, quality::RULES, structure::RULES, control::RULES, data::RULES, resources::RULES, iac::RULES].concat())
 }
 
 pub fn variants() -> &'static [Variant] {
     static CELL: OnceLock<Vec<Variant>> = OnceLock::new();
-    CELL.get_or_init(|| [variants::VARIANTS, security::VARIANTS, quality::VARIANTS, structure::VARIANTS, iac::VARIANTS].concat())
+    CELL.get_or_init(|| [variants::VARIANTS, security::VARIANTS, quality::VARIANTS, structure::VARIANTS, control::VARIANTS, data::VARIANTS, resources::VARIANTS, iac::VARIANTS].concat())
 }
 
 /// Languages where the expression of a platform rule is not tried: the rule lists every
@@ -177,5 +180,5 @@ pub fn not_in(id: &str) -> &'static [&'static str] {
 
 /// Area of a rule, which is also the name of the file with its texts.
 pub fn area_of(id: &str) -> Option<&'static str> {
-    [("security", security::RULES), ("quality", quality::RULES), ("structure", structure::RULES), ("iac", iac::RULES)].iter().find(|(_, list)| list.iter().any(|r| r.id == id)).map(|(name, _)| *name)
+    [("security", security::RULES), ("quality", quality::RULES), ("structure", structure::RULES), ("control", control::RULES), ("data", data::RULES), ("resources", resources::RULES), ("iac", iac::RULES)].iter().find(|(_, list)| list.iter().any(|r| r.id == id)).map(|(name, _)| *name)
 }

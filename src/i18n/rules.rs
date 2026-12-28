@@ -101,6 +101,9 @@ macro_rules! extra_files {
             include_str!(concat!("extra/security.", $lang, ".json")),
             include_str!(concat!("extra/quality.", $lang, ".json")),
             include_str!(concat!("extra/structure.", $lang, ".json")),
+            include_str!(concat!("extra/control.", $lang, ".json")),
+            include_str!(concat!("extra/data.", $lang, ".json")),
+            include_str!(concat!("extra/resources.", $lang, ".json")),
             include_str!(concat!("extra/iac.", $lang, ".json")),
         ]
     };
