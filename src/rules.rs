@@ -45,8 +45,6 @@ pub struct RuleDef {
     pub title: &'static str,
     pub why: &'static str,
     pub langs: &'static [&'static str],
-    /// Languages the expression is not tried on, even when `langs` covers them.
-    pub except: &'static [&'static str],
     /// Optional restriction by file extension.
     pub ext: &'static [&'static str],
     /// Expression tested line by line.
@@ -283,6 +281,8 @@ fn expand(pattern: &str) -> std::borrow::Cow<'_, str> {
 /// One expression of a rule, for a set of languages.
 pub struct Pattern {
     pub langs: &'static [&'static str],
+    /// Languages the expression is not tried on, even when `langs` covers them.
+    pub except: &'static [&'static str],
     /// Optional restriction by file extension.
     pub ext: &'static [&'static str],
     pub source: &'static str,
