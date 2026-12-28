@@ -270,6 +270,12 @@ pub enum Scope {
 /// stands for it: a rule written as `sink(...{{SRC}}` finds input used right at the sink.
 const SRC: &str = r"(?:\breq(?:uest)?\.(?:query|params|body|headers|cookies|args|form|values|json|data|GET|POST|files|getParameter\(|getHeader\(|getQueryString\(|Query\b|Form\b|Headers\b|Cookies\b|QueryString\b|Params\b|URL\.Query\(\)|FormValue\(|PostFormValue\()|\$_(?:GET|POST|REQUEST|COOKIE|FILES)\b|\bparams\[|\bctx\.(?:query|params|request\.body)|\bc\.(?:Query|Param|PostForm|DefaultQuery|FormValue|QueryParam)\(|\br\.(?:URL\.Query\(\)|FormValue\(|PostFormValue\(|Header\.Get\()|\bRequest\.(?:Query|Form|Headers|Cookies|QueryString|Params)\b|\bRequest\[|\bHttpContext\.Request\.|\bgetParameter\()";
 
+/// Request data, as an expression of its own: used to follow it through the variables of a function.
+pub fn request_data() -> &'static regex::Regex {
+    static CELL: OnceLock<regex::Regex> = OnceLock::new();
+    CELL.get_or_init(|| regex::Regex::new(SRC).expect("valid expression"))
+}
+
 fn expand(pattern: &str) -> std::borrow::Cow<'_, str> {
     if pattern.contains("{{SRC}}") {
         std::borrow::Cow::Owned(pattern.replace("{{SRC}}", SRC))
