@@ -191,7 +191,7 @@
     "V012": {
       "title": "Request data placed in an XPath expression",
       "why": "The XPath expression is assembled with a value that comes from the request. A quote in the value changes the expression, so a client can read parts of the document it should not see or skip a check.",
-      "fix": "Pass the value as an XPath variable (XPathVariableResolver in Java, XsltArgumentList or a compiled expression with variables in .NET, the variables argument of lxml's xpath) or accept only the characters you expect before building the expression."
+      "fix": "Pass the value as an XPath variable (XPathVariableResolver in Java, XsltArgumentList or a compiled expression with variables in .NET, the keyword arguments of xpath() in lxml) or accept only the characters you expect before building the expression."
     },
     "V013": {
       "title": "Page or XML built with request data",

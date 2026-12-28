@@ -1,4 +1,257 @@
 {
-  "groups": {},
-  "rules": {}
+  "groups": {
+    "Access control": "Zugriffskontrolle",
+    "Authentication": "Authentifizierung",
+    "Data exposure": "Offenlegung von Daten",
+    "Files": "Dateien",
+    "Configuration": "Konfiguration",
+    "Browser": "Browser"
+  },
+  "rules": {
+    "H021": {
+      "title": "Wert aus der Anfrage ohne Typprüfung in einem Datenbankfilter verwendet",
+      "why": "Ein Feld der Anfrage gelangt unverändert in den Filter. Bei JSON oder erweiterten Query-Strings kann der Wert statt eines Textes ein Objekt wie {\"$ne\": null} sein, das auf Datensätze passt, die der Client nicht erhalten sollte.",
+      "fix": "Wandeln Sie den Wert vor der Verwendung in den erwarteten Typ um (String(x), Number(x), int(x)) oder validieren Sie die Anfrage mit einem Schema, und vergleichen Sie mit $eq, wenn der Treiber es erlaubt."
+    },
+    "H022": {
+      "title": "Anfragedaten ins Log geschrieben",
+      "why": "Ein Wert aus der Anfrage wird unverändert ins Log geschrieben. Zeilenumbrüche darin erzeugen gefälschte Log-Einträge, und im Log können am Ende personenbezogene Daten oder Geheimnisse stehen, die der Client gesendet hat.",
+      "fix": "Protokollieren Sie Anfragedaten als eigenes Feld eines strukturierten Logs (JSON) oder entfernen Sie vorher die Zeilenumbrüche, und lassen Sie Felder weg, die personenbezogene Daten oder Geheimnisse enthalten können."
+    },
+    "H023": {
+      "title": "Anfragedaten in einen Header der Antwort geschrieben",
+      "why": "Ein Wert aus der Anfrage wird in einen Header der Antwort geschrieben. Gelangen Zeilenumbrüche in den Header, kann ein Client Header hinzufügen oder die Antwort aufteilen; die meisten Server lehnen sie heute ab, aber nicht alle.",
+      "fix": "Akzeptieren Sie nur die erwarteten Werte oder entfernen Sie CR und LF aus dem Wert, bevor Sie den Header setzen."
+    },
+    "H024": {
+      "title": "Schutz vor Cross-Site-Request-Forgery abgeschaltet",
+      "why": "Ist die CSRF-Prüfung abgeschaltet, kann eine Seite auf einer anderen Website den Browser eines angemeldeten Benutzers dazu bringen, Anfragen zu senden, die Daten ändern, und dabei das Sitzungs-Cookie des Benutzers verwenden.",
+      "fix": "Lassen Sie den Schutz für alles eingeschaltet, was Cookies verwendet. Schalten Sie ihn nur für Endpunkte ab, die jede Anfrage mit einem Token in einem Header authentifizieren, und vermerken Sie das in einem Kommentar."
+    },
+    "H025": {
+      "title": "Anfragen von jeder Website werden akzeptiert (CORS)",
+      "why": "Der Server teilt Browsern mit, dass Seiten von jedem Origin seine Antworten lesen dürfen. Zusammen mit Cookies oder mit Daten, die vom Netzwerk abhängen, in dem sich der Benutzer befindet, kann eine andere Website lesen, was dem Benutzer gehört.",
+      "fix": "Führen Sie die Origins auf, die Zugriff brauchen. Behalten Sie \"*\" nur für öffentliche Daten bei und kombinieren Sie es nie mit Zugangsdaten; kopieren Sie nicht den Origin-Header der Anfrage in die Antwort."
+    },
+    "H026": {
+      "title": "Cookie ohne das Attribut Secure oder HttpOnly",
+      "why": "Ohne Secure wird das Cookie auch über unverschlüsseltes HTTP übertragen und kann unterwegs mitgelesen werden. Ohne HttpOnly kann ein in die Seite eingeschleustes Skript es lesen und die Sitzung übernehmen.",
+      "fix": "Setzen Sie Secure und HttpOnly bei Sitzungs- und Authentifizierungs-Cookies, außerdem SameSite=Lax oder Strict."
+    },
+    "H027": {
+      "title": "Endpunkt für alle offen",
+      "why": "Die Einstellung lässt Anfragen ohne angemeldeten Benutzer durch: alle Routen auf einmal oder eine Route, die Daten ändert. War das nicht beabsichtigt, kann jeder im Netzwerk den Endpunkt aufrufen.",
+      "fix": "Verlangen Sie standardmäßig eine Authentifizierung und öffnen Sie nur die Routen, die öffentlich sein müssen, und zwar namentlich: die Anmeldeseite, Health-Checks, Webhooks, die eine Signatur prüfen."
+    },
+    "H028": {
+      "title": "Eine Prüfung des Zugriffstokens ist abgeschaltet",
+      "why": "Das Token wird gelesen, ohne zu prüfen, wer es ausgestellt hat, für wen es bestimmt ist oder ob es abgelaufen ist, oder sein Inhalt wird ganz ohne Prüfung verwendet. Dann werden auch Token akzeptiert, die für einen anderen Dienst ausgestellt wurden oder veraltet sind.",
+      "fix": "Lassen Sie die Prüfungen von Aussteller, Zielgruppe und Ablaufzeit eingeschaltet, verlangen Sie HTTPS für die Metadaten des Identitätsanbieters und treffen Sie Entscheidungen nur anhand eines Tokens, das mit dem Schlüssel geprüft wurde."
+    },
+    "H029": {
+      "title": "Geheimnis ins Log oder in die Ausgabe geschrieben",
+      "why": "Ein Passwort, ein Token oder ein Schlüssel wird ausgegeben oder protokolliert. Logs werden lange aufbewahrt, in andere Systeme kopiert und von vielen Personen gelesen, sodass das Geheimnis den Ort verlässt, der es schützt.",
+      "fix": "Protokollieren Sie den Wert nicht. Protokollieren Sie, dass er empfangen wurde, seine Länge oder seine letzten vier Zeichen, wenn das zur Untersuchung eines Problems nötig ist."
+    },
+    "H030": {
+      "title": "Fehlerdetails an den Client gesendet",
+      "why": "Der Stacktrace oder der Text der Ausnahme gelangt in die Antwort. Das zeigt Dateipfade, Bibliotheksversionen, Abfragen und manchmal Daten und hilft allen, die nach einem Weg hinein suchen.",
+      "fix": "Protokollieren Sie den Fehler auf dem Server mit einer Kennung und senden Sie dem Client eine allgemeine Meldung mit dieser Kennung. Schalten Sie Fehlerseiten mit Details außerhalb der Entwicklung ab."
+    },
+    "H031": {
+      "title": "Upload unter dem vom Client gesendeten Namen gespeichert",
+      "why": "Der Dateiname kommt vom Client und wird verwendet, um den Pfad auf dem Datenträger zu bilden. Ein Name wie ../../app.py schreibt außerhalb des Ordners, und eine Endung wie .php oder .jsp kann den Upload zu Code machen, den der Server ausführt.",
+      "fix": "Erzeugen Sie den Namen auf dem Server (eine UUID) und bewahren Sie den ursprünglichen Namen nur als Daten auf. Prüfen Sie Endung und Typ gegen eine Liste erlaubter Werte, begrenzen Sie die Größe und speichern Sie Uploads außerhalb der Ordner, aus denen der Webserver Code ausführt."
+    },
+    "H032": {
+      "title": "Kopieren ohne Größenbegrenzung",
+      "why": "strcpy, strcat, sprintf und ähnliche Funktionen schreiben, bis die Quelle endet, unabhängig von der Größe des Ziels. Kann die Quelle länger sein, wird der Speicher neben dem Puffer überschrieben.",
+      "fix": "Verwenden Sie die Variante, die die Größe des Ziels entgegennimmt, und prüfen Sie das Ergebnis: snprintf(dst, sizeof dst, \"%s\", src), strlcpy und strlcat, wo es sie gibt, strncat mit dem verbleibenden Platz. In C++ verwenden Sie std::string."
+    },
+    "H033": {
+      "title": "Temporäre Datei mit erratbarem Namen",
+      "why": "mktemp, tmpnam und feste Namen in /tmp liefern einen Namen, den ein anderer Benutzer des Rechners erraten kann. Dieser Benutzer kann die Datei oder einen Link vorher anlegen und das Programm dazu bringen, an eine andere Stelle zu schreiben oder untergeschobene Daten zu lesen.",
+      "fix": "Lassen Sie das System die Datei in einem einzigen Schritt anlegen und öffnen: mkstemp in C, tempfile.NamedTemporaryFile oder mkstemp in Python, fs.mkdtemp in Node.js, Files.createTempFile in Java, os.CreateTemp in Go, Tempfile in Ruby, tempnam mit einem privaten Ordner in PHP."
+    },
+    "H034": {
+      "title": "Passwort durch einen schnellen Hash oder wenige Runden geschützt",
+      "why": "MD5 und die SHA-Familie sind auf Geschwindigkeit ausgelegt, sodass sich Milliarden von Versuchen pro Sekunde gegen eine entwendete Tabelle durchprobieren lassen. Dasselbe gilt für bcrypt und PBKDF2, wenn der Kostenfaktor oder die Rundenzahl niedrig ist.",
+      "fix": "Verwenden Sie eine für Passwörter entwickelte Funktion mit einem zufälligen Salt pro Benutzer: Argon2id, scrypt oder bcrypt mit einem Kostenfaktor von 10 oder mehr, oder PBKDF2 mit 600.000 Runden SHA-256. Verwenden Sie die Passwort-API des Frameworks, wenn es eine gibt."
+    },
+    "H035": {
+      "title": "Geheimnis in ungeschütztem Speicher abgelegt",
+      "why": "Ein Token oder Passwort wird im Speicher des Browsers, in den Einstellungen der App oder an einem ähnlichen Ort abgelegt. Jedes Skript auf der Seite, ein Backup des Geräts oder ein anderes Programm mit Zugriff auf die Dateien kann es lesen.",
+      "fix": "Im Browser legen Sie Sitzungstoken in einem Cookie mit HttpOnly und Secure ab. In Apps verwenden Sie die Keychain unter iOS, EncryptedSharedPreferences oder den Keystore unter Android, flutter_secure_storage in Flutter."
+    },
+    "H036": {
+      "title": "App erlaubt unverschlüsselte Verbindungen",
+      "why": "Die Einstellung erlaubt der App, über unverschlüsseltes HTTP zu kommunizieren. In einem gemeinsam genutzten oder öffentlichen Netzwerk kann unterwegs mitgelesen und verändert werden, was die App sendet und empfängt.",
+      "fix": "Entfernen Sie die Einstellung und verwenden Sie HTTPS für jede Adresse. Wenn ein Host wirklich HTTP braucht, legen Sie die Ausnahme nur für diesen Host an, in der Netzwerksicherheitskonfiguration unter Android oder in NSExceptionDomains unter iOS."
+    },
+    "H037": {
+      "title": "Riskante Einstellung im Android-Manifest",
+      "why": "Die App lässt sich debuggen, erlaubt das Kopieren ihrer Daten per Backup oder öffnet eine Komponente für jede andere App, ohne eine Berechtigung zu verlangen. Jeder dieser Punkte gibt einer anderen App oder jemandem, der das Gerät in der Hand hat, einen Weg zu den Daten der App.",
+      "fix": "Setzen Sie android:debuggable nicht von Hand (der Build setzt es für Debug-Builds), setzen Sie android:allowBackup auf false oder begrenzen Sie, was gesichert wird, und geben Sie exportierten Komponenten eine Berechtigung oder setzen Sie android:exported auf false."
+    },
+    "H038": {
+      "title": "Schutz in einer Konfigurationsdatei abgeschaltet",
+      "why": "Eine Einstellung in dieser Datei schaltet einen Schutz ab oder zeigt mehr, als sie sollte: Zertifikatsprüfung, Fehlerseiten mit Details, Validierung von Anfragen, Verwaltungsendpunkte, Verzeichnislisten, Zugriff ohne Passwort.",
+      "fix": "Setzen Sie die Einstellung auf ihren sicheren Wert zurück. Wird sie während der Entwicklung gebraucht, halten Sie sie in einer Datei, die nur dort verwendet wird, und stellen Sie sicher, dass die Produktionskonfiguration sie nicht enthält."
+    },
+    "H039": {
+      "title": "Anfragedaten als Ganzes an ein Objekt gebunden",
+      "why": "Jedes Feld der Anfrage wird in den Datensatz kopiert. Ein Client kann Felder hinzufügen, die das Formular nie hatte, etwa role, isAdmin oder den Besitzer des Datensatzes, und sie werden mit dem Rest gespeichert.",
+      "fix": "Kopieren Sie nur die Felder, die die Operation akzeptiert: Wählen Sie sie einzeln aus oder über ein DTO oder Schema, params.require(...).permit(...) in Rails, $request->validated() oder only() mit $fillable in Laravel."
+    },
+    "H040": {
+      "title": "Nachrichten zwischen Fenstern ohne Prüfung des Origins",
+      "why": "postMessage mit \"*\" stellt die Nachricht jeder Seite zu, die sich gerade in diesem Fenster befindet, und ein Nachrichten-Listener, der event.origin nicht ansieht, nimmt Nachrichten von jeder Website an. Daten können abfließen, oder die Seite lässt sich von außen steuern.",
+      "fix": "Geben Sie postMessage den genauen Origin des Ziels mit und vergleichen Sie im Listener event.origin mit den erwarteten Origins, bevor Sie event.data verwenden."
+    },
+    "H041": {
+      "title": "Link öffnet einen neuen Tab ohne rel=\"noopener\"",
+      "why": "Die mit target=\"_blank\" geöffnete Seite erhält eine Referenz auf die Seite, die sie geöffnet hat, und kann diese auf eine andere Adresse schicken, etwa auf eine Kopie Ihrer Anmeldeseite. Aktuelle Browser schützen standardmäßig davor, ältere nicht.",
+      "fix": "Ergänzen Sie rel=\"noopener noreferrer\" bei Links, die in einem neuen Tab geöffnet werden."
+    },
+    "H042": {
+      "title": "Skript von einer anderen Website ohne Integritätsprüfung",
+      "why": "Die Seite führt ein Skript aus, das von einer anderen Website ausgeliefert wird, und hat kein integrity-Attribut. Wird diese Website oder ihr CDN verändert oder übernommen, läuft der neue Code in Ihrer Seite mit vollem Zugriff darauf.",
+      "fix": "Ergänzen Sie integrity=\"sha384-...\" und crossorigin=\"anonymous\" am Tag und verweisen Sie auf eine feste Version der Datei, oder liefern Sie eine Kopie des Skripts von Ihrer eigenen Website aus."
+    },
+    "H043": {
+      "title": "WebView mit Zugriff auf Dateien oder auf den Code der App",
+      "why": "Die Einstellung erlaubt Seiten, die in der App angezeigt werden, lokale Dateien zu lesen, Code der App aufzurufen oder die Schutzmechanismen des Browsers zu umgehen. Eine Seite mit eingeschleustem Skript oder jede Seite, zu der die WebView geleitet wird, erhält diesen Zugriff.",
+      "fix": "Belassen Sie diese Einstellungen auf ihren sicheren Standardwerten. Zeigen Sie in einer WebView, die eine Brücke zur App hat, nur eigene Inhalte an, prüfen Sie die Adresse vor dem Laden und lassen Sie in Electron contextIsolation eingeschaltet und nodeIntegration ausgeschaltet; stellen Sie das Nötige über ein Preload-Skript bereit."
+    },
+    "H044": {
+      "title": "Datei geprüft und danach über den Namen verwendet",
+      "why": "Das Programm prüft eine Datei über ihren Namen und öffnet oder ändert sie erst danach. Zwischen den beiden Schritten kann ein anderer Prozess die Datei austauschen oder einen Link an ihre Stelle setzen, und die Prüfung sagt nichts mehr über das aus, was geöffnet wird.",
+      "fix": "Öffnen Sie die Datei zuerst und prüfen Sie die geöffnete Datei mit fstat, oder verwenden Sie Flags, die das Öffnen selbst fehlschlagen lassen, wenn die Datei nicht die erwartete ist, etwa O_NOFOLLOW, O_CREAT mit O_EXCL oder openat."
+    },
+    "H045": {
+      "title": "IP-Adresse im Code hinterlegt",
+      "why": "Eine IP-Adresse im Code bindet das Programm an ein einzelnes Netzwerk. Ändert sich die Adresse, muss auch der Code geändert werden, und die Adresse verrät allen, die den Code oder die Binärdatei lesen, wie das interne Netzwerk aufgebaut ist.",
+      "fix": "Lesen Sie die Adresse aus der Konfiguration oder aus einer Umgebungsvariable, oder verwenden Sie einen Namen, den DNS auflöst."
+    },
+    "H048": {
+      "title": "Fester Salt oder Initialisierungsvektor",
+      "why": "Der Salt oder der Initialisierungsvektor ist ein im Code hinterlegter Wert. Mit demselben Salt ergeben gleiche Passwörter gleiche Hashes, und eine einzige Tabelle greift alle Benutzer an; mit demselben Vektor ergeben gleiche Nachrichten denselben Geheimtext, und in Modi wie GCM und CTR wird der Schlüsselstrom offengelegt.",
+      "fix": "Erzeugen Sie für jedes Passwort und für jede Nachricht einen neuen Zufallswert mit dem sicheren Generator des Systems und speichern Sie ihn neben dem Ergebnis. Er muss nicht geheim sein, er muss jedes Mal anders sein."
+    },
+    "H049": {
+      "title": "Regulärer Ausdruck aus Anfragedaten gebildet",
+      "why": "Das Muster stammt aus der Anfrage. Ein Client kann einen Ausdruck senden, dessen Auswertung sehr lange dauert und den Server beschäftigt hält, oder einen, der auf mehr passt, als der Code erwartet.",
+      "fix": "Escapen Sie den Wert, damit er als gewöhnlicher Text behandelt wird (re.escape, Pattern.quote, Regex.Escape, preg_quote, Regexp.escape, eine Hilfsfunktion wie escapeRegExp in JavaScript), oder verwenden Sie eine einfache Textsuche, wenn kein Muster nötig ist."
+    },
+    "H050": {
+      "title": "Archiv ohne Prüfung seiner Einträge entpackt",
+      "why": "Das Programm vertraut den Namen und Größen im Archiv. Ein Eintrag namens ../../file schreibt außerhalb des Zielordners, und ein kleines Archiv kann sich auf mehrere Gigabyte ausdehnen und den Datenträger füllen.",
+      "fix": "Lösen Sie für jeden Eintrag den endgültigen Pfad auf und prüfen Sie, ob er innerhalb des Zielordners bleibt, lehnen Sie Links ab und begrenzen Sie die Zahl der Einträge und die insgesamt geschriebene Größe."
+    },
+    "H051": {
+      "title": "LDAP-Filter durch Aneinanderhängen von Text gebildet",
+      "why": "Der Filter wird durch Aneinanderhängen von Text und einer Variable zusammengesetzt. Kann die Variable enthalten, was ein Benutzer eingegeben hat, verändern Zeichen wie *, ( und ) den Filter.",
+      "fix": "Escapen Sie den Wert für LDAP-Filter, bevor Sie ihn anhängen, mit der Funktion Ihrer Bibliothek: escape_filter_chars, Filter.encodeValue, LdapFilterEncode, ldap_escape, ldap.EscapeFilter."
+    },
+    "H052": {
+      "title": "XPath-Ausdruck durch Aneinanderhängen von Text gebildet",
+      "why": "Der Ausdruck wird durch Aneinanderhängen von Text und einer Variable zusammengesetzt. Kann die Variable enthalten, was ein Benutzer eingegeben hat, verändert ein Anführungszeichen darin, was der Ausdruck auswählt.",
+      "fix": "Übergeben Sie den Wert als XPath-Variable, wenn die Bibliothek das unterstützt, oder akzeptieren Sie nur die erwarteten Zeichen, bevor Sie den Ausdruck zusammensetzen."
+    },
+    "H053": {
+      "title": "Geheimnis in der Adresse einer Anfrage gesendet",
+      "why": "Ein Passwort, ein Token oder ein Schlüssel steht im Query-String. Adressen werden in Server- und Proxy-Logs, im Browserverlauf und im Referer-Header gespeichert, sodass das Geheimnis an Orte kopiert wird, die es nicht schützen.",
+      "fix": "Senden Sie das Geheimnis in einem Header wie Authorization oder im Body einer POST-Anfrage."
+    },
+    "H054": {
+      "title": "Protokoll ohne Verschlüsselung",
+      "why": "FTP, Telnet und E-Mail ohne TLS senden alles im Klartext, auch das Passwort. Jeder auf dem Übertragungsweg kann mitlesen und verändern, was gesendet wird.",
+      "fix": "Verwenden Sie die verschlüsselte Variante: SFTP oder FTPS statt FTP, SSH statt Telnet sowie SMTP, IMAP und POP3 über TLS (SMTP_SSL oder starttls(), EnableSsl = true)."
+    },
+    "H056": {
+      "title": "Escaping in Templates oder Validierung von Anfragen abgeschaltet",
+      "why": "Ist das automatische Escaping abgeschaltet, wird jeder Wert unverändert in die Seite geschrieben, und ein einziger vergessener Wert genügt für eine Skript-Injection (XSS). Dasselbe gilt, wenn die Validierung dessen abgeschaltet wird, was die Anfrage mitbringt.",
+      "fix": "Lassen Sie das automatische Escaping eingeschaltet und markieren Sie nur die wenigen Werte als sicher, die absichtlich HTML sind: select_autoescape() in Jinja2, html/template in Go, die Standardeinstellungen von Twig, Handlebars und Razor."
+    },
+    "H057": {
+      "title": "Variable als Formatstring verwendet",
+      "why": "Das Format von printf, syslog oder NSLog ist eine Variable. Kann ihr Text von außerhalb des Programms kommen, lesen und schreiben %x und %n darin den Speicher; aus demselben Grund warnen Compiler davor.",
+      "fix": "Geben Sie ein festes Format an und übergeben Sie den Text als Argument: printf(\"%s\", text), syslog(LOG_INFO, \"%s\", text), NSLog(@\"%@\", text)."
+    },
+    "V010": {
+      "title": "Anfragedaten als Datenbankabfrage verwendet (NoSQL-Injection)",
+      "why": "Der Body oder der Query-String der Anfrage wird der Datenbank als Filter selbst übergeben. Ein Client kann statt eines Werts Operatoren wie $ne, $gt oder $where senden und Datensätze lesen oder ändern, die ihm nicht gehören.",
+      "fix": "Bauen Sie den Filter Feld für Feld auf und wandeln Sie jeden Wert in den erwarteten Typ um (String(x), int(x), ein Schema-Validator). Übergeben Sie niemals req.body, request.json oder $_GET als Filter, und schreiben Sie keine Anfragedaten in $where."
+    },
+    "V011": {
+      "title": "Anfragedaten in einen LDAP-Filter eingefügt",
+      "why": "Der LDAP-Filter wird mit einem Wert aus der Anfrage zusammengesetzt. Zeichen wie *, ( und ) verändern den Filter, sodass sich ein Client als jemand anderes anmelden oder das Verzeichnis auflisten kann.",
+      "fix": "Escapen Sie den Wert für LDAP-Filter, bevor Sie ihn verwenden: ldap.filter.escape_filter_chars oder filter_format in Python, Filter.encodeValue oder LdapEncoder.filterEncode in Java, Encoder.LdapFilterEncode in .NET, ldap_escape in PHP, ldap.EscapeFilter in Go."
+    },
+    "V012": {
+      "title": "Anfragedaten in einen XPath-Ausdruck eingefügt",
+      "why": "Der XPath-Ausdruck wird mit einem Wert aus der Anfrage zusammengesetzt. Ein Anführungszeichen im Wert verändert den Ausdruck, sodass ein Client Teile des Dokuments lesen kann, die er nicht sehen sollte, oder eine Prüfung umgehen kann.",
+      "fix": "Übergeben Sie den Wert als XPath-Variable (XPathVariableResolver in Java, XsltArgumentList oder ein kompilierter Ausdruck mit Variablen in .NET, die Schlüsselwortargumente von xpath() in lxml) oder akzeptieren Sie nur die erwarteten Zeichen, bevor Sie den Ausdruck zusammensetzen."
+    },
+    "V013": {
+      "title": "Seite oder XML mit Anfragedaten zusammengesetzt",
+      "why": "Ein Wert aus der Anfrage wird ohne Escaping an HTML- oder XML-Text angehängt. In einer Seite wird dadurch das Skript des Angreifers im Browser des Besuchers ausgeführt (XSS); in einem XML-Dokument werden Elemente hinzugefügt oder ersetzt.",
+      "fix": "Lassen Sie eine Template-Engine oder einen XML-Writer die Ausgabe erzeugen, denn sie escapen Werte standardmäßig. Wenn Sie von Hand schreiben, escapen Sie zuerst: html.escape in Python, htmlspecialchars in PHP, Encode.forHtml oder StringEscapeUtils.escapeHtml4 in Java, HtmlEncoder oder WebUtility.HtmlEncode in .NET, html.EscapeString in Go, textContent im Browser."
+    },
+    "V014": {
+      "title": "Server ruft eine Adresse aus der Anfrage ab (SSRF)",
+      "why": "Die Adresse einer ausgehenden Anfrage wird aus der Anfrage übernommen, die der Server erhalten hat. Ein Client kann sie auf interne Dienste, auf die Metadaten-Adresse der Cloud oder auf lokale Dateien richten und die Antwort lesen.",
+      "fix": "Lassen Sie den Client die Adresse nicht wählen. Führen Sie eine Liste erlaubter Hosts und vergleichen Sie den aus der Adresse ermittelten Host damit, lehnen Sie private Adressen und Loopback-Adressen nach dem Auflösen des Namens ab und schalten Sie Weiterleitungen für diesen Aufruf ab."
+    },
+    "V015": {
+      "title": "Weiterleitung an eine Adresse aus der Anfrage",
+      "why": "Das Ziel der Weiterleitung wird ungeprüft aus der Anfrage übernommen. Ein Link auf Ihre Website kann den Besucher dann auf eine gefälschte Seite schicken, die nach seinem Passwort fragt.",
+      "fix": "Leiten Sie nur auf Pfade Ihrer eigenen Website oder auf eine Liste bekannter Adressen weiter: url_has_allowed_host_and_scheme in Django, Url.IsLocalUrl oder LocalRedirect in ASP.NET, sonst eine Prüfung, dass der Wert mit einem einzelnen \"/\" beginnt."
+    },
+    "V016": {
+      "title": "Anfragedaten bestimmen, welcher Code ausgeführt wird",
+      "why": "Ein Wert aus der Anfrage wird als Code ausgewertet oder benennt die Klasse, die Methode, das Modul oder die Datei, die geladen wird. Ein Client kann Befehle auf dem Server ausführen oder Code erreichen, der nie für Aufrufe von außen gedacht war.",
+      "fix": "Werten Sie Anfragedaten niemals aus. Ordnen Sie die akzeptierten Werte den Funktionen oder Klassen zu, für die sie stehen (ein Dictionary oder ein switch), und lehnen Sie alles andere ab."
+    },
+    "V017": {
+      "title": "Template aus Anfragedaten gebildet",
+      "why": "Der Text des Templates selbst stammt aus der Anfrage. Template-Engines können Code aufrufen, sodass ein Client, der das Template schreibt, die Geheimnisse des Servers lesen oder Befehle ausführen kann.",
+      "fix": "Halten Sie Templates in Dateien und übergeben Sie Anfragedaten nur als einzusetzende Werte: render_template(\"page.html\", name=name), res.render(\"page\", { name }). Wenn Benutzer Templates schreiben müssen, verwenden Sie eine dafür gebaute Engine, etwa eine mit Sandbox oder eine ohne Logik."
+    },
+    "V020": {
+      "title": "Token ohne Prüfung der Signatur akzeptiert",
+      "why": "Das Token wird mit abgeschalteter Signaturprüfung gelesen, oder der Algorithmus \"none\" wird akzeptiert. Jeder kann ein Token mit beliebigem Benutzer und beliebiger Rolle schreiben, und die Anwendung wird ihm glauben.",
+      "fix": "Prüfen Sie die Signatur immer mit dem Schlüssel und benennen Sie die akzeptierten Algorithmen: jwt.verify(token, key, { algorithms: [\"RS256\"] }), jwt.decode(token, key, algorithms=[\"RS256\"]), parseSignedClaims in jjwt, RequireSignedTokens = true in .NET."
+    },
+    "V021": {
+      "title": "Passwort in einer Verbindungszeichenfolge oder URL hinterlegt",
+      "why": "Die Adresse einer Datenbank oder eines Dienstes enthält Benutzer und Passwort im Code oder in einer Datei des Repositorys. Wer das Repository, ein Build-Log oder eine nach außen gelangte Kopie lesen kann, kann das Konto verwenden.",
+      "fix": "Nehmen Sie das Passwort aus der Datei und ändern Sie es, denn es steht in der Historie. Lesen Sie es aus einer Umgebungsvariable oder einem Secret Manager und setzen Sie die Verbindungszeichenfolge zur Laufzeit zusammen."
+    },
+    "V022": {
+      "title": "Eingabe ohne Größenbegrenzung gelesen",
+      "why": "gets und scanf mit einem einfachen %s schreiben so viele Bytes, wie die Eingabe hat, unabhängig von der Größe des Puffers. Eine längere Eingabe überschreibt den Speicher daneben, was das Programm zum Absturz bringt oder einem Angreifer erlaubt, Code auszuführen.",
+      "fix": "Verwenden Sie fgets(buf, sizeof buf, stdin) statt gets, und geben Sie scanf eine Breite an, die um eins unter der Größe des Puffers liegt, etwa %63s für char buf[64]."
+    },
+    "V023": {
+      "title": "Text von außen als Formatstring verwendet",
+      "why": "Das Format von printf, syslog oder NSLog kommt direkt von der Kommandozeile oder aus der Umgebung. Wer das Programm startet, kann %x und %n hineinschreiben und Speicher lesen oder schreiben.",
+      "fix": "Geben Sie ein festes Format an und übergeben Sie den Text als Argument: printf(\"%s\", text), syslog(LOG_INFO, \"%s\", text), NSLog(@\"%@\", text)."
+    },
+    "V024": {
+      "title": "Alte SSL- oder TLS-Version akzeptiert",
+      "why": "Für SSL 2, SSL 3, TLS 1.0 und TLS 1.1 gibt es bekannte Angriffe, und sie werden weder von Browsern noch von Standards wie PCI DSS mehr akzeptiert. Eine Verbindung, die eine dieser Versionen aushandelt, kann unterwegs mitgelesen oder verändert werden.",
+      "fix": "Verlangen Sie TLS 1.2 oder neuer: SslProtocols.Tls12 | Tls13 oder den Systemstandard in .NET, MinVersion: tls.VersionTLS12 in Go, ssl.TLSVersion.TLSv1_2 in Python, minVersion: \"TLSv1.2\" in Node.js, ssl_protocols TLSv1.2 TLSv1.3 in nginx."
+    },
+    "V025": {
+      "title": "Kryptografischer Schlüssel zu kurz",
+      "why": "Ein RSA-, DSA- oder Diffie-Hellman-Schlüssel unter 2048 Bit lässt sich mit heute verfügbaren Mitteln brechen, was alles offenlegt, was damit geschützt oder signiert wurde.",
+      "fix": "Erzeugen Sie Schlüssel mit 2048 Bit oder mehr (3072 für Daten, die viele Jahre geheim bleiben müssen), oder verwenden Sie eine elliptische Kurve wie P-256 oder Ed25519."
+    },
+    "V026": {
+      "title": "Geheimnis in einer Konfigurationsdatei hinterlegt",
+      "why": "Ein Passwort, ein Token oder ein Schlüssel steht mit seinem Wert in einer Konfigurationsdatei des Repositorys. Wer das Repository oder eine Kopie davon lesen kann, kann das Geheimnis verwenden, und es bleibt auch nach dem Entfernen in der Historie.",
+      "fix": "Ändern Sie das Geheimnis, belassen Sie dann nur seinen Namen in der Datei und lesen Sie den Wert aus einer Umgebungsvariable oder einem Secret Manager. Halten Sie Dateien mit echten Werten wie .env aus dem Repository heraus und legen Sie dort eine Beispieldatei mit leeren Werten ab."
+    }
+  }
 }

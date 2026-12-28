@@ -1,4 +1,257 @@
 {
-  "groups": {},
-  "rules": {}
+  "groups": {
+    "Access control": "Controle de acesso",
+    "Authentication": "Autenticação",
+    "Data exposure": "Exposição de dados",
+    "Files": "Arquivos",
+    "Configuration": "Configuração",
+    "Browser": "Navegador"
+  },
+  "rules": {
+    "H021": {
+      "title": "Valor da requisição usado em um filtro de banco de dados sem conferir o tipo",
+      "why": "Um campo da requisição entra no filtro do jeito que veio. Com JSON ou com query strings estendidas, o valor pode ser um objeto como {\"$ne\": null} no lugar de um texto, e esse objeto corresponde a registros que o cliente não deveria receber.",
+      "fix": "Converta o valor para o tipo que você espera antes de usá-lo (String(x), Number(x), int(x)), ou valide a requisição com um esquema, e compare com $eq quando o driver permitir."
+    },
+    "H022": {
+      "title": "Dados da requisição gravados no log",
+      "why": "Um valor da requisição é gravado no log do jeito que veio. Quebras de linha nele criam entradas falsas no log, e o log pode acabar guardando dados pessoais ou segredos enviados pelo cliente.",
+      "fix": "Registre os dados da requisição como um campo separado de um log estruturado (JSON), ou remova antes as quebras de linha, e deixe de fora os campos que possam trazer dados pessoais ou segredos."
+    },
+    "H023": {
+      "title": "Dados da requisição colocados em um cabeçalho da resposta",
+      "why": "Um valor da requisição é escrito em um cabeçalho da resposta. Se quebras de linha chegarem ao cabeçalho, um cliente consegue acrescentar cabeçalhos ou dividir a resposta; hoje a maioria dos servidores as recusa, mas não todos.",
+      "fix": "Aceite apenas os valores que você espera, ou remova CR e LF do valor antes de definir o cabeçalho."
+    },
+    "H024": {
+      "title": "Proteção contra falsificação de requisição entre sites desligada",
+      "why": "Com a verificação de CSRF desligada, uma página em outro site consegue fazer o navegador de um usuário autenticado enviar requisições que alteram dados, usando o cookie de sessão do usuário.",
+      "fix": "Deixe a proteção ligada para tudo o que usa cookies. Desligue-a apenas em endpoints que autenticam cada requisição com um token em um cabeçalho, e diga isso em um comentário."
+    },
+    "H025": {
+      "title": "Requisições de qualquer site são aceitas (CORS)",
+      "why": "O servidor diz aos navegadores que páginas de qualquer origem podem ler as respostas dele. Junto com cookies ou com dados que dependem da rede em que o usuário está, outro site consegue ler o que pertence ao usuário.",
+      "fix": "Liste as origens que precisam de acesso. Mantenha \"*\" apenas para dados públicos e nunca o combine com credenciais; não copie o cabeçalho Origin da requisição para a resposta."
+    },
+    "H026": {
+      "title": "Cookie sem o atributo Secure ou HttpOnly",
+      "why": "Sem Secure, o cookie também trafega por HTTP sem criptografia, onde pode ser lido no caminho. Sem HttpOnly, um script injetado na página consegue lê-lo e assumir a sessão.",
+      "fix": "Defina Secure e HttpOnly nos cookies de sessão e de autenticação, e também SameSite=Lax ou Strict."
+    },
+    "H027": {
+      "title": "Endpoint aberto a qualquer pessoa",
+      "why": "A configuração deixa passar requisições sem um usuário autenticado: todas as rotas de uma vez, ou uma rota que altera dados. Se essa não era a intenção, qualquer pessoa na rede consegue chamar o endpoint.",
+      "fix": "Exija autenticação por padrão e abra apenas as rotas que precisam ser públicas, pelo nome: a página de login, as verificações de saúde, os webhooks que verificam uma assinatura."
+    },
+    "H028": {
+      "title": "Uma verificação do token de acesso está desligada",
+      "why": "O token é lido sem conferir quem o emitiu, para quem ele é ou se já expirou, ou o conteúdo dele é usado sem nenhuma verificação. Assim, tokens feitos para outro serviço, ou antigos, são aceitos.",
+      "fix": "Mantenha ligadas as verificações de emissor, audiência e expiração, exija HTTPS para os metadados do provedor de identidade e tome decisões apenas com base em um token que foi verificado com a chave."
+    },
+    "H029": {
+      "title": "Segredo gravado no log ou na saída",
+      "why": "Uma senha, um token ou uma chave é impressa na saída ou gravada no log. Logs ficam guardados por muito tempo, são copiados para outros sistemas e lidos por muita gente, então o segredo acaba fora do lugar que o protege.",
+      "fix": "Não grave o valor no log. Registre que ele foi recebido, o tamanho dele ou os quatro últimos caracteres, quando isso for necessário para investigar um problema."
+    },
+    "H030": {
+      "title": "Detalhes do erro enviados ao cliente",
+      "why": "A pilha de chamadas ou o texto da exceção vai na resposta. Isso mostra caminhos de arquivos, versões de bibliotecas, consultas e às vezes dados, o que ajuda quem está procurando uma forma de entrar.",
+      "fix": "Registre o erro no log do servidor com um identificador e envie ao cliente uma mensagem genérica com esse identificador. Desligue as páginas de erro com detalhes fora do desenvolvimento."
+    },
+    "H031": {
+      "title": "Upload salvo com o nome enviado pelo cliente",
+      "why": "O nome do arquivo vem do cliente e é usado para montar o caminho no disco. Um nome como ../../app.py grava fora da pasta, e uma extensão como .php ou .jsp pode transformar o upload em código que o servidor executa.",
+      "fix": "Gere o nome no servidor (um UUID) e guarde o nome original apenas como dado. Confira a extensão e o tipo em uma lista de permitidos, limite o tamanho e guarde os uploads fora das pastas de onde o servidor web executa código."
+    },
+    "H032": {
+      "title": "Cópia sem limite de tamanho",
+      "why": "strcpy, strcat, sprintf e funções parecidas escrevem até a origem acabar, seja qual for o tamanho do destino. Se a origem puder ser maior, a memória ao lado do buffer é sobrescrita.",
+      "fix": "Use a versão que recebe o tamanho do destino e confira o resultado: snprintf(dst, sizeof dst, \"%s\", src), strlcpy e strlcat onde existirem, strncat com o espaço que sobra. Em C++, use std::string."
+    },
+    "H033": {
+      "title": "Arquivo temporário com nome que pode ser adivinhado",
+      "why": "mktemp, tmpnam e nomes fixos em /tmp dão um nome que outro usuário da máquina consegue adivinhar. Esse usuário pode criar antes o arquivo ou um link e fazer o programa gravar em outro lugar ou ler dados plantados.",
+      "fix": "Peça ao sistema para criar e abrir o arquivo em um único passo: mkstemp em C, tempfile.NamedTemporaryFile ou mkstemp em Python, fs.mkdtemp em Node.js, Files.createTempFile em Java, os.CreateTemp em Go, Tempfile em Ruby, tempnam com uma pasta privada em PHP."
+    },
+    "H034": {
+      "title": "Senha protegida por um hash rápido ou por poucas iterações",
+      "why": "O MD5 e a família SHA são feitos para ser rápidos, então bilhões de tentativas por segundo podem ser testadas contra uma tabela vazada. O mesmo vale para bcrypt e PBKDF2 quando o custo ou o número de iterações é baixo.",
+      "fix": "Use uma função feita para senhas, com um salt aleatório por usuário: Argon2id, scrypt ou bcrypt com custo 10 ou mais, ou PBKDF2 com 600.000 iterações de SHA-256. Use a API de senhas do framework quando houver uma."
+    },
+    "H035": {
+      "title": "Segredo guardado em armazenamento sem proteção",
+      "why": "Um token ou uma senha é salva no armazenamento do navegador, nas preferências do aplicativo ou em um lugar parecido. Qualquer script na página, um backup do dispositivo ou outro programa com acesso aos arquivos consegue ler esse valor.",
+      "fix": "No navegador, guarde os tokens de sessão em um cookie com HttpOnly e Secure. Em aplicativos, use o Keychain no iOS, EncryptedSharedPreferences ou o Keystore no Android, flutter_secure_storage no Flutter."
+    },
+    "H036": {
+      "title": "Aplicativo permite conexões sem criptografia",
+      "why": "A configuração deixa o aplicativo se comunicar por HTTP sem criptografia. Em uma rede compartilhada ou pública, o que o aplicativo envia e recebe pode ser lido e alterado no caminho.",
+      "fix": "Remova a configuração e use HTTPS em todos os endereços. Se um host realmente precisar de HTTP, abra a exceção só para esse host, na configuração de segurança de rede no Android ou em NSExceptionDomains no iOS."
+    },
+    "H037": {
+      "title": "Configuração arriscada no manifesto do Android",
+      "why": "O aplicativo pode ser depurado, deixa seus dados serem copiados por um backup ou abre um componente para todos os outros aplicativos sem pedir uma permissão. Cada uma dessas coisas dá a outro aplicativo, ou a alguém com o dispositivo em mãos, um caminho até os dados do aplicativo.",
+      "fix": "Não defina android:debuggable à mão (o build define isso nas versões de depuração), defina android:allowBackup como false ou limite o que entra no backup, e dê uma permissão aos componentes exportados ou defina android:exported como false."
+    },
+    "H038": {
+      "title": "Proteção desligada em um arquivo de configuração",
+      "why": "Uma configuração neste arquivo desliga uma proteção ou mostra mais do que deveria: verificação de certificados, páginas de erro com detalhes, validação de requisições, endpoints de gerenciamento, listagem de diretórios, acesso sem senha.",
+      "fix": "Volte a configuração ao valor seguro. Se ela for necessária durante o desenvolvimento, mantenha-a em um arquivo usado só ali e garanta que a configuração de produção não a inclua."
+    },
+    "H039": {
+      "title": "Dados da requisição vinculados em bloco a um objeto",
+      "why": "Todos os campos da requisição são copiados para o registro. Um cliente pode acrescentar campos que o formulário nunca teve, como role, isAdmin ou o dono do registro, e eles são salvos junto com o resto.",
+      "fix": "Copie apenas os campos que a operação aceita: escolha-os um a um ou por meio de um DTO ou esquema, params.require(...).permit(...) no Rails, $request->validated() ou only() com $fillable no Laravel."
+    },
+    "H040": {
+      "title": "Mensagens entre janelas sem conferir a origem",
+      "why": "postMessage com \"*\" entrega a mensagem a qualquer página que esteja naquela janela, e um ouvinte de mensagens que não olha event.origin aceita mensagens de qualquer site. Dados podem vazar ou a página pode ser comandada de fora.",
+      "fix": "Passe ao postMessage a origem exata do destino e, no ouvinte, compare event.origin com as origens que você espera antes de usar event.data."
+    },
+    "H041": {
+      "title": "Link abre uma nova aba sem rel=\"noopener\"",
+      "why": "A página aberta por target=\"_blank\" recebe uma referência à página que a abriu e pode mandá-la para outro endereço, como uma cópia da sua página de login. Os navegadores atuais protegem contra isso por padrão; os mais antigos, não.",
+      "fix": "Acrescente rel=\"noopener noreferrer\" aos links que abrem em uma nova aba."
+    },
+    "H042": {
+      "title": "Script de outro site sem verificação de integridade",
+      "why": "A página executa um script servido por outro site e não tem o atributo integrity. Se esse site ou a CDN dele for alterado ou tomado por outra pessoa, o novo código roda na sua página com acesso total a ela.",
+      "fix": "Acrescente integrity=\"sha384-...\" e crossorigin=\"anonymous\" à tag, apontando para uma versão fixa do arquivo, ou sirva uma cópia do script a partir do seu próprio site."
+    },
+    "H043": {
+      "title": "WebView com acesso a arquivos ou ao código do aplicativo",
+      "why": "A configuração deixa as páginas exibidas dentro do aplicativo lerem arquivos locais, chamarem código do aplicativo ou contornarem as proteções do navegador. Uma página com script injetado, ou qualquer página para a qual a WebView seja levada, ganha esse acesso.",
+      "fix": "Mantenha essas configurações nos valores padrão, que são seguros. Exiba apenas conteúdo seu em uma WebView que tenha uma ponte para o aplicativo, confira o endereço antes de carregá-lo e, no Electron, mantenha contextIsolation ligado e nodeIntegration desligado, expondo o que for necessário por meio de um script de preload."
+    },
+    "H044": {
+      "title": "Arquivo conferido e depois usado pelo nome",
+      "why": "O programa confere um arquivo pelo nome e só depois o abre ou altera. Entre os dois passos, outro processo pode trocar o arquivo ou colocar um link no lugar, e a conferência deixa de dizer qualquer coisa sobre o que é aberto.",
+      "fix": "Abra o arquivo primeiro e confira o arquivo aberto com fstat, ou use opções que façam a própria abertura falhar quando o arquivo não é o esperado, como O_NOFOLLOW, O_CREAT com O_EXCL, ou openat."
+    },
+    "H045": {
+      "title": "Endereço IP escrito no código",
+      "why": "Um endereço IP no código prende o programa a uma única rede. Quando o endereço muda, o código também precisa mudar, e o endereço conta a quem lê o código ou o binário como a rede interna está organizada.",
+      "fix": "Leia o endereço da configuração ou de uma variável de ambiente, ou use um nome que o DNS resolva."
+    },
+    "H048": {
+      "title": "Salt ou vetor de inicialização fixo",
+      "why": "O salt ou o vetor de inicialização é um valor escrito no código. Com o mesmo salt, senhas iguais geram hashes iguais e uma única tabela ataca todos os usuários; com o mesmo vetor, mensagens iguais geram o mesmo texto cifrado e, em modos como GCM e CTR, o fluxo de chave fica exposto.",
+      "fix": "Gere um novo valor aleatório para cada senha e para cada mensagem com o gerador seguro do sistema e guarde-o junto do resultado. Ele não precisa ser secreto, precisa ser diferente a cada vez."
+    },
+    "H049": {
+      "title": "Expressão regular escrita com dados da requisição",
+      "why": "O padrão vem da requisição. Um cliente pode enviar uma expressão que leva muito tempo para ser avaliada e mantém o servidor ocupado, ou uma que corresponde a mais do que o código espera.",
+      "fix": "Escape o valor para que ele seja tratado como texto literal (re.escape, Pattern.quote, Regex.Escape, preg_quote, Regexp.escape, uma função auxiliar como escapeRegExp em JavaScript), ou use uma busca de texto simples quando não for preciso um padrão."
+    },
+    "H050": {
+      "title": "Arquivo compactado extraído sem conferir as entradas",
+      "why": "O programa confia nos nomes e nos tamanhos que estão dentro do arquivo compactado. Uma entrada chamada ../../file grava fora da pasta de destino, e um arquivo compactado pequeno pode se expandir em gigabytes e encher o disco.",
+      "fix": "Para cada entrada, resolva o caminho final e confira se ele fica dentro da pasta de destino, recuse links e limite o número de entradas e o tamanho total gravado."
+    },
+    "H051": {
+      "title": "Filtro LDAP montado juntando textos",
+      "why": "O filtro é montado juntando texto com uma variável. Se a variável puder conter o que um usuário digitou, caracteres como *, ( e ) mudam o filtro.",
+      "fix": "Escape o valor para filtros LDAP antes de juntá-lo, com a função da sua biblioteca: escape_filter_chars, Filter.encodeValue, LdapFilterEncode, ldap_escape, ldap.EscapeFilter."
+    },
+    "H052": {
+      "title": "Expressão XPath montada juntando textos",
+      "why": "A expressão é montada juntando texto com uma variável. Se a variável puder conter o que um usuário digitou, uma aspa nela muda o que a expressão seleciona.",
+      "fix": "Passe o valor como uma variável XPath quando a biblioteca oferecer suporte, ou aceite apenas os caracteres que você espera antes de montar a expressão."
+    },
+    "H053": {
+      "title": "Segredo enviado no endereço de uma requisição",
+      "why": "Uma senha, um token ou uma chave vai na query string. Endereços ficam salvos nos logs de servidores e proxies, no histórico do navegador e no cabeçalho Referer, então o segredo é copiado para lugares que não o protegem.",
+      "fix": "Envie o segredo em um cabeçalho, como Authorization, ou no corpo de uma requisição POST."
+    },
+    "H054": {
+      "title": "Protocolo sem criptografia",
+      "why": "FTP, Telnet e e-mail sem TLS enviam tudo em texto aberto, inclusive a senha. Qualquer pessoa no caminho consegue ler e alterar o que é enviado.",
+      "fix": "Use a versão criptografada: SFTP ou FTPS no lugar de FTP, SSH no lugar de Telnet, e SMTP, IMAP e POP3 sobre TLS (SMTP_SSL ou starttls(), EnableSsl = true)."
+    },
+    "H056": {
+      "title": "Escape de templates ou validação de requisições desligados",
+      "why": "Com o escape automático desligado, todo valor escrito na página sai como está, e um único valor esquecido basta para uma injeção de script (XSS). O mesmo vale para desligar a validação do que a requisição traz.",
+      "fix": "Deixe o escape automático ligado e marque como seguros apenas os poucos valores que são HTML de propósito: select_autoescape() no Jinja2, html/template em Go, as configurações padrão do Twig, do Handlebars e do Razor."
+    },
+    "H057": {
+      "title": "Variável usada como string de formato",
+      "why": "O formato de printf, syslog ou NSLog é uma variável. Se o texto dela puder vir de fora do programa, %x e %n nele leem e escrevem na memória; os compiladores avisam sobre isso pelo mesmo motivo.",
+      "fix": "Passe um formato fixo e o texto como argumento: printf(\"%s\", text), syslog(LOG_INFO, \"%s\", text), NSLog(@\"%@\", text)."
+    },
+    "V010": {
+      "title": "Dados da requisição usados como consulta ao banco de dados (injeção de NoSQL)",
+      "why": "O corpo ou a query string da requisição é entregue ao banco de dados como o próprio filtro. Um cliente pode enviar operadores como $ne, $gt ou $where no lugar de um valor e ler ou alterar registros que não são dele.",
+      "fix": "Monte o filtro campo a campo e converta cada valor para o tipo que você espera (String(x), int(x), um validador de esquema). Nunca passe req.body, request.json ou $_GET como filtro, e não coloque dados da requisição em $where."
+    },
+    "V011": {
+      "title": "Dados da requisição colocados em um filtro LDAP",
+      "why": "O filtro LDAP é montado com um valor que vem da requisição. Caracteres como *, ( e ) mudam o filtro, o que permite a um cliente entrar como outra pessoa ou listar o diretório.",
+      "fix": "Escape o valor para filtros LDAP antes de usá-lo: ldap.filter.escape_filter_chars ou filter_format em Python, Filter.encodeValue ou LdapEncoder.filterEncode em Java, Encoder.LdapFilterEncode em .NET, ldap_escape em PHP, ldap.EscapeFilter em Go."
+    },
+    "V012": {
+      "title": "Dados da requisição colocados em uma expressão XPath",
+      "why": "A expressão XPath é montada com um valor que vem da requisição. Uma aspa no valor muda a expressão, então um cliente consegue ler partes do documento que não deveria ver ou pular uma verificação.",
+      "fix": "Passe o valor como uma variável XPath (XPathVariableResolver em Java, XsltArgumentList ou uma expressão compilada com variáveis em .NET, os argumentos nomeados de xpath() no lxml) ou aceite apenas os caracteres que você espera antes de montar a expressão."
+    },
+    "V013": {
+      "title": "Página ou XML montado com dados da requisição",
+      "why": "Um valor da requisição é juntado a um texto HTML ou XML sem ser escapado. Em uma página, isso executa o script do atacante no navegador do visitante (XSS); em um documento XML, acrescenta ou substitui elementos.",
+      "fix": "Deixe um motor de templates ou um escritor de XML montar a saída, porque eles escapam os valores por padrão. Ao escrever à mão, escape antes: html.escape em Python, htmlspecialchars em PHP, Encode.forHtml ou StringEscapeUtils.escapeHtml4 em Java, HtmlEncoder ou WebUtility.HtmlEncode em .NET, html.EscapeString em Go, textContent no navegador."
+    },
+    "V014": {
+      "title": "Servidor busca um endereço que vem da requisição (SSRF)",
+      "why": "O endereço de uma requisição de saída é tirado da requisição que o servidor recebeu. Um cliente pode apontá-lo para serviços internos, para o endereço de metadados da nuvem ou para arquivos locais, e ler a resposta.",
+      "fix": "Não deixe o cliente escolher o endereço. Mantenha uma lista de hosts permitidos e compare com ela o host extraído do endereço, recuse endereços privados e de loopback depois de resolver o nome e desligue os redirecionamentos nessa chamada."
+    },
+    "V015": {
+      "title": "Redirecionamento para um endereço que vem da requisição",
+      "why": "O destino do redirecionamento é tirado da requisição sem nenhuma conferência. Assim, um link para o seu site pode mandar o visitante para uma página falsa que pede a senha dele.",
+      "fix": "Redirecione apenas para caminhos do seu próprio site ou para uma lista de endereços conhecidos: url_has_allowed_host_and_scheme no Django, Url.IsLocalUrl ou LocalRedirect no ASP.NET, e, nos demais casos, uma verificação de que o valor começa com uma única \"/\"."
+    },
+    "V016": {
+      "title": "Dados da requisição decidem qual código é executado",
+      "why": "Um valor da requisição é avaliado como código, ou indica a classe, o método, o módulo ou o arquivo a carregar. Um cliente pode executar comandos no servidor ou alcançar código que nunca foi feito para ser chamado de fora.",
+      "fix": "Nunca avalie dados da requisição. Associe os valores aceitos às funções ou classes que eles representam (um dicionário ou um switch) e recuse todo o resto."
+    },
+    "V017": {
+      "title": "Template escrito com dados da requisição",
+      "why": "O próprio texto do template vem da requisição. Motores de templates conseguem chamar código, então um cliente que escreve o template pode ler os segredos do servidor ou executar comandos.",
+      "fix": "Mantenha os templates em arquivos e passe os dados da requisição apenas como valores a preencher: render_template(\"page.html\", name=name), res.render(\"page\", { name }). Se os usuários precisarem escrever templates, use um motor feito para isso, como um que rode em sandbox ou um sem lógica."
+    },
+    "V020": {
+      "title": "Token aceito sem conferir a assinatura",
+      "why": "O token é lido com a verificação da assinatura desligada, ou o algoritmo \"none\" é aceito. Qualquer pessoa pode escrever um token com qualquer usuário e qualquer papel, e a aplicação vai acreditar nele.",
+      "fix": "Sempre verifique a assinatura com a chave e indique os algoritmos aceitos: jwt.verify(token, key, { algorithms: [\"RS256\"] }), jwt.decode(token, key, algorithms=[\"RS256\"]), parseSignedClaims no jjwt, RequireSignedTokens = true em .NET."
+    },
+    "V021": {
+      "title": "Senha escrita dentro de uma string de conexão ou URL",
+      "why": "O endereço de um banco de dados ou serviço traz o usuário e a senha no código ou em um arquivo do repositório. Quem consegue ler o repositório, um log de build ou uma cópia vazada pode usar a conta.",
+      "fix": "Tire a senha do arquivo e troque-a, já que ela está no histórico. Leia-a de uma variável de ambiente ou de um gerenciador de segredos e monte a string de conexão em tempo de execução."
+    },
+    "V022": {
+      "title": "Entrada lida sem limite de tamanho",
+      "why": "gets e scanf com um %s simples escrevem tantos bytes quantos a entrada tiver, seja qual for o tamanho do buffer. Uma entrada mais longa sobrescreve a memória ao lado dele, o que derruba o programa ou deixa um atacante executar código.",
+      "fix": "Use fgets(buf, sizeof buf, stdin) no lugar de gets, e dê ao scanf uma largura uma unidade menor que o tamanho do buffer, como %63s para char buf[64]."
+    },
+    "V023": {
+      "title": "Texto vindo de fora usado como string de formato",
+      "why": "O formato de printf, syslog ou NSLog vem direto da linha de comando ou do ambiente. Quem inicia o programa pode colocar %x e %n nele e ler ou escrever na memória.",
+      "fix": "Passe um formato fixo e o texto como argumento: printf(\"%s\", text), syslog(LOG_INFO, \"%s\", text), NSLog(@\"%@\", text)."
+    },
+    "V024": {
+      "title": "Versão antiga de SSL ou TLS aceita",
+      "why": "SSL 2, SSL 3, TLS 1.0 e TLS 1.1 têm ataques conhecidos e não são mais aceitos pelos navegadores nem por padrões como o PCI DSS. Uma conexão que negocia uma dessas versões pode ser lida ou alterada no caminho.",
+      "fix": "Exija TLS 1.2 ou mais novo: SslProtocols.Tls12 | Tls13 ou o padrão do sistema em .NET, MinVersion: tls.VersionTLS12 em Go, ssl.TLSVersion.TLSv1_2 em Python, minVersion: \"TLSv1.2\" em Node.js, ssl_protocols TLSv1.2 TLSv1.3 no nginx."
+    },
+    "V025": {
+      "title": "Chave criptográfica curta demais",
+      "why": "Uma chave RSA, DSA ou Diffie-Hellman com menos de 2048 bits pode ser quebrada com recursos disponíveis hoje, o que expõe tudo o que foi protegido ou assinado com ela.",
+      "fix": "Gere chaves de 2048 bits ou mais (3072 para dados que precisam ficar em sigilo por muitos anos), ou use uma curva elíptica como P-256 ou Ed25519."
+    },
+    "V026": {
+      "title": "Segredo escrito em um arquivo de configuração",
+      "why": "Uma senha, um token ou uma chave tem o valor escrito em um arquivo de configuração do repositório. Quem consegue ler o repositório ou uma cópia dele pode usar o segredo, e ele continua no histórico depois de removido.",
+      "fix": "Troque o segredo, depois mantenha apenas o nome dele no arquivo e leia o valor de uma variável de ambiente ou de um gerenciador de segredos. Deixe arquivos com valores reais, como o .env, fora do repositório e inclua nele um arquivo de exemplo com valores vazios."
+    }
+  }
 }

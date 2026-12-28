@@ -1,4 +1,257 @@
 {
-  "groups": {},
-  "rules": {}
+  "groups": {
+    "Access control": "Contrôle d'accès",
+    "Authentication": "Authentification",
+    "Data exposure": "Exposition de données",
+    "Files": "Fichiers",
+    "Configuration": "Configuration",
+    "Browser": "Navigateur"
+  },
+  "rules": {
+    "H021": {
+      "title": "Valeur de la requête utilisée dans un filtre de base de données sans vérification de type",
+      "why": "Un champ de la requête entre dans le filtre tel qu'il est arrivé. Avec du JSON ou des chaînes de requête étendues, la valeur peut être un objet comme {\"$ne\": null} au lieu d'un texte, et cet objet correspond à des enregistrements que le client ne devrait pas obtenir.",
+      "fix": "Convertissez la valeur dans le type attendu avant de l'utiliser (String(x), Number(x), int(x)), ou validez la requête avec un schéma, et comparez avec $eq lorsque le pilote le permet."
+    },
+    "H022": {
+      "title": "Données de la requête écrites dans le journal",
+      "why": "Une valeur de la requête est écrite dans le journal telle qu'elle est arrivée. Les sauts de ligne qu'elle contient créent de fausses entrées de journal, et le journal peut finir par contenir des données personnelles ou des secrets envoyés par le client.",
+      "fix": "Journalisez les données de la requête dans un champ distinct d'un journal structuré (JSON), ou supprimez d'abord les sauts de ligne, et laissez de côté les champs susceptibles de contenir des données personnelles ou des secrets."
+    },
+    "H023": {
+      "title": "Données de la requête placées dans un en-tête de la réponse",
+      "why": "Une valeur de la requête est écrite dans un en-tête de la réponse. Si des sauts de ligne atteignent l'en-tête, un client peut ajouter des en-têtes ou scinder la réponse ; la plupart des serveurs les refusent aujourd'hui, mais pas tous.",
+      "fix": "N'acceptez que les valeurs attendues, ou supprimez CR et LF de la valeur avant de définir l'en-tête."
+    },
+    "H024": {
+      "title": "Protection contre la falsification de requête intersites désactivée",
+      "why": "Lorsque la vérification CSRF est désactivée, une page d'un autre site peut amener le navigateur d'un utilisateur connecté à envoyer des requêtes qui modifient des données, en utilisant le cookie de session de cet utilisateur.",
+      "fix": "Laissez la protection activée pour tout ce qui utilise des cookies. Ne la désactivez que pour les points de terminaison qui authentifient chaque requête avec un jeton dans un en-tête, et indiquez-le dans un commentaire."
+    },
+    "H025": {
+      "title": "Les requêtes de n'importe quel site sont acceptées (CORS)",
+      "why": "Le serveur indique aux navigateurs que les pages de n'importe quelle origine peuvent lire ses réponses. Combiné à des cookies ou à des données qui dépendent du réseau où se trouve l'utilisateur, cela permet à un autre site de lire ce qui appartient à l'utilisateur.",
+      "fix": "Énumérez les origines qui ont besoin d'un accès. Ne gardez \"*\" que pour des données publiques et ne le combinez jamais avec des identifiants ; ne recopiez pas l'en-tête Origin de la requête dans la réponse."
+    },
+    "H026": {
+      "title": "Cookie sans l'attribut Secure ou HttpOnly",
+      "why": "Sans Secure, le cookie circule aussi en HTTP non chiffré, où il peut être lu en chemin. Sans HttpOnly, un script injecté dans la page peut le lire et prendre le contrôle de la session.",
+      "fix": "Définissez Secure et HttpOnly sur les cookies de session et d'authentification, ainsi que SameSite=Lax ou Strict."
+    },
+    "H027": {
+      "title": "Point de terminaison ouvert à tous",
+      "why": "Le réglage laisse passer les requêtes sans utilisateur connecté : toutes les routes d'un coup, ou une route qui modifie des données. Si ce n'était pas voulu, n'importe qui sur le réseau peut appeler ce point de terminaison.",
+      "fix": "Exigez l'authentification par défaut et n'ouvrez que les routes qui doivent être publiques, en les nommant : la page de connexion, les contrôles d'état, les webhooks qui vérifient une signature."
+    },
+    "H028": {
+      "title": "Une vérification du jeton d'accès est désactivée",
+      "why": "Le jeton est lu sans vérifier qui l'a émis, à qui il est destiné ou s'il a expiré, ou son contenu est utilisé sans aucune vérification. Des jetons créés pour un autre service, ou anciens, sont alors acceptés.",
+      "fix": "Gardez activées les vérifications de l'émetteur, de l'audience et de l'expiration, exigez HTTPS pour les métadonnées du fournisseur d'identité et ne prenez de décisions qu'à partir d'un jeton vérifié avec la clé."
+    },
+    "H029": {
+      "title": "Secret écrit dans le journal ou sur la sortie",
+      "why": "Un mot de passe, un jeton ou une clé est affiché ou journalisé. Les journaux sont conservés longtemps, copiés vers d'autres systèmes et lus par de nombreuses personnes, si bien que le secret se retrouve hors de l'endroit qui le protège.",
+      "fix": "Ne journalisez pas la valeur. Journalisez le fait qu'elle a été reçue, sa longueur ou ses quatre derniers caractères lorsque c'est nécessaire pour enquêter sur un problème."
+    },
+    "H030": {
+      "title": "Détails de l'erreur envoyés au client",
+      "why": "La pile d'appels ou le texte de l'exception part dans la réponse. On y voit des chemins de fichiers, des versions de bibliothèques, des requêtes et parfois des données, ce qui aide quiconque cherche un moyen d'entrer.",
+      "fix": "Journalisez l'erreur sur le serveur avec un identifiant et envoyez au client un message générique portant cet identifiant. Désactivez les pages d'erreur détaillées en dehors du développement."
+    },
+    "H031": {
+      "title": "Fichier téléversé enregistré sous le nom envoyé par le client",
+      "why": "Le nom du fichier vient du client et sert à construire le chemin sur le disque. Un nom comme ../../app.py écrit hors du dossier, et une extension comme .php ou .jsp peut transformer le fichier téléversé en code que le serveur exécute.",
+      "fix": "Générez le nom sur le serveur (un UUID) et ne conservez le nom d'origine que comme donnée. Vérifiez l'extension et le type par rapport à une liste de valeurs autorisées, limitez la taille et stockez les fichiers téléversés hors des dossiers depuis lesquels le serveur web exécute du code."
+    },
+    "H032": {
+      "title": "Copie sans limite de taille",
+      "why": "strcpy, strcat, sprintf et les fonctions similaires écrivent jusqu'à la fin de la source, quelle que soit la taille de la destination. Si la source peut être plus longue, la mémoire voisine du tampon est écrasée.",
+      "fix": "Utilisez la version qui prend la taille de la destination et vérifiez le résultat : snprintf(dst, sizeof dst, \"%s\", src), strlcpy et strlcat là où elles existent, strncat avec la place restante. En C++, utilisez std::string."
+    },
+    "H033": {
+      "title": "Fichier temporaire dont le nom peut être deviné",
+      "why": "mktemp, tmpnam et les noms fixes dans /tmp donnent un nom qu'un autre utilisateur de la machine peut deviner. Cet utilisateur peut créer le fichier ou un lien en premier et amener le programme à écrire ailleurs ou à lire des données placées là exprès.",
+      "fix": "Demandez au système de créer et d'ouvrir le fichier en une seule étape : mkstemp en C, tempfile.NamedTemporaryFile ou mkstemp en Python, fs.mkdtemp en Node.js, Files.createTempFile en Java, os.CreateTemp en Go, Tempfile en Ruby, tempnam avec un dossier privé en PHP."
+    },
+    "H034": {
+      "title": "Mot de passe protégé par un hachage rapide ou par peu d'itérations",
+      "why": "MD5 et la famille SHA sont conçus pour être rapides, si bien que des milliards d'essais par seconde peuvent être tentés contre une table qui a fuité. Il en va de même pour bcrypt et PBKDF2 lorsque le coût ou le nombre d'itérations est faible.",
+      "fix": "Utilisez une fonction conçue pour les mots de passe, avec un sel aléatoire par utilisateur : Argon2id, scrypt ou bcrypt avec un coût de 10 ou plus, ou PBKDF2 avec 600 000 itérations de SHA-256. Utilisez l'API de mots de passe du framework lorsqu'il y en a une."
+    },
+    "H035": {
+      "title": "Secret conservé dans un stockage non protégé",
+      "why": "Un jeton ou un mot de passe est enregistré dans le stockage du navigateur, dans les préférences de l'application ou à un endroit similaire. N'importe quel script de la page, une sauvegarde de l'appareil ou un autre programme ayant accès aux fichiers peut le lire.",
+      "fix": "Dans le navigateur, conservez les jetons de session dans un cookie avec HttpOnly et Secure. Dans les applications, utilisez le Keychain sur iOS, EncryptedSharedPreferences ou le Keystore sur Android, flutter_secure_storage avec Flutter."
+    },
+    "H036": {
+      "title": "L'application autorise les connexions non chiffrées",
+      "why": "Le réglage laisse l'application communiquer en HTTP non chiffré. Sur un réseau partagé ou public, ce que l'application envoie et reçoit peut être lu et modifié en chemin.",
+      "fix": "Supprimez le réglage et utilisez HTTPS pour toutes les adresses. Si un hôte a vraiment besoin de HTTP, n'ouvrez l'exception que pour cet hôte, dans la configuration de sécurité réseau sur Android ou dans NSExceptionDomains sur iOS."
+    },
+    "H037": {
+      "title": "Réglage risqué dans le manifeste Android",
+      "why": "L'application peut être déboguée, laisse une sauvegarde copier ses données ou ouvre un composant à toutes les autres applications sans exiger de permission. Chacun de ces points donne à une autre application, ou à quelqu'un qui a l'appareil entre les mains, un accès aux données de l'application.",
+      "fix": "Ne définissez pas android:debuggable à la main (la compilation le définit pour les versions de débogage), mettez android:allowBackup à false ou limitez ce qui est sauvegardé, et donnez une permission aux composants exportés ou mettez android:exported à false."
+    },
+    "H038": {
+      "title": "Protection désactivée dans un fichier de configuration",
+      "why": "Un réglage de ce fichier désactive une protection ou en montre plus qu'il ne devrait : vérification des certificats, pages d'erreur détaillées, validation des requêtes, points de terminaison d'administration, listes de répertoires, accès sans mot de passe.",
+      "fix": "Remettez le réglage à sa valeur sûre. S'il est nécessaire pendant le développement, gardez-le dans un fichier utilisé uniquement là et assurez-vous que la configuration de production ne l'inclut pas."
+    },
+    "H039": {
+      "title": "Données de la requête affectées en bloc à un objet",
+      "why": "Tous les champs de la requête sont copiés dans l'enregistrement. Un client peut ajouter des champs que le formulaire n'a jamais eus, comme role, isAdmin ou le propriétaire de l'enregistrement, et ils sont enregistrés avec le reste.",
+      "fix": "Ne copiez que les champs acceptés par l'opération : choisissez-les un par un ou au moyen d'un DTO ou d'un schéma, params.require(...).permit(...) dans Rails, $request->validated() ou only() avec $fillable dans Laravel."
+    },
+    "H040": {
+      "title": "Messages entre fenêtres sans vérification de l'origine",
+      "why": "postMessage avec \"*\" remet le message à n'importe quelle page présente dans cette fenêtre, et un écouteur de messages qui ne regarde pas event.origin accepte les messages de n'importe quel site. Des données peuvent fuir ou la page peut être pilotée de l'extérieur.",
+      "fix": "Donnez à postMessage l'origine exacte du destinataire et, dans l'écouteur, comparez event.origin aux origines attendues avant d'utiliser event.data."
+    },
+    "H041": {
+      "title": "Un lien ouvre un nouvel onglet sans rel=\"noopener\"",
+      "why": "La page ouverte par target=\"_blank\" reçoit une référence à la page qui l'a ouverte et peut l'envoyer vers une autre adresse, par exemple une copie de votre page de connexion. Les navigateurs actuels protègent contre cela par défaut ; les plus anciens, non.",
+      "fix": "Ajoutez rel=\"noopener noreferrer\" aux liens qui s'ouvrent dans un nouvel onglet."
+    },
+    "H042": {
+      "title": "Script d'un autre site sans contrôle d'intégrité",
+      "why": "La page exécute un script servi par un autre site et n'a pas d'attribut integrity. Si ce site ou son CDN est modifié ou tombe entre d'autres mains, le nouveau code s'exécute dans votre page avec un accès complet à celle-ci.",
+      "fix": "Ajoutez integrity=\"sha384-...\" et crossorigin=\"anonymous\" à la balise, en pointant vers une version fixe du fichier, ou servez une copie du script depuis votre propre site."
+    },
+    "H043": {
+      "title": "Vue web ayant accès aux fichiers ou au code de l'application",
+      "why": "Le réglage permet aux pages affichées dans l'application de lire des fichiers locaux, d'appeler du code de l'application ou de contourner les protections du navigateur. Une page contenant un script injecté, ou toute page vers laquelle la vue est dirigée, obtient cet accès.",
+      "fix": "Gardez ces réglages à leurs valeurs par défaut, qui sont sûres. N'affichez que votre propre contenu dans une vue dotée d'un pont vers l'application, vérifiez l'adresse avant de la charger et, dans Electron, gardez contextIsolation activé et nodeIntegration désactivé, en exposant le nécessaire au moyen d'un script de préchargement."
+    },
+    "H044": {
+      "title": "Fichier vérifié puis utilisé par son nom",
+      "why": "Le programme vérifie un fichier par son nom, puis l'ouvre ou le modifie. Entre les deux étapes, un autre processus peut remplacer le fichier ou mettre un lien à sa place, et la vérification ne dit plus rien de ce qui est ouvert.",
+      "fix": "Ouvrez d'abord le fichier et vérifiez le fichier ouvert avec fstat, ou utilisez des options qui font échouer l'ouverture elle-même lorsque le fichier n'est pas celui attendu, comme O_NOFOLLOW, O_CREAT avec O_EXCL, ou openat."
+    },
+    "H045": {
+      "title": "Adresse IP écrite dans le code",
+      "why": "Une adresse IP dans le code lie le programme à un seul réseau. Quand l'adresse change, le code doit changer aussi, et l'adresse révèle à quiconque lit le code ou le binaire comment le réseau interne est organisé.",
+      "fix": "Lisez l'adresse depuis la configuration ou depuis une variable d'environnement, ou utilisez un nom que le DNS résout."
+    },
+    "H048": {
+      "title": "Sel ou vecteur d'initialisation fixe",
+      "why": "Le sel ou le vecteur d'initialisation est une valeur écrite dans le code. Avec le même sel, des mots de passe identiques donnent des hachages identiques et une seule table permet d'attaquer tous les utilisateurs ; avec le même vecteur, des messages identiques donnent le même texte chiffré et, dans des modes comme GCM et CTR, le flux de clé est exposé.",
+      "fix": "Générez une nouvelle valeur aléatoire pour chaque mot de passe et pour chaque message avec le générateur sûr du système, et stockez-la à côté du résultat. Elle n'a pas besoin d'être secrète, elle doit être différente à chaque fois."
+    },
+    "H049": {
+      "title": "Expression régulière écrite avec des données de la requête",
+      "why": "Le motif vient de la requête. Un client peut envoyer une expression dont l'évaluation prend très longtemps et occupe le serveur, ou une expression qui correspond à plus que ce que le code attend.",
+      "fix": "Échappez la valeur pour qu'elle soit traitée comme du texte littéral (re.escape, Pattern.quote, Regex.Escape, preg_quote, Regexp.escape, une fonction utilitaire comme escapeRegExp en JavaScript), ou utilisez une simple recherche de texte lorsqu'aucun motif n'est nécessaire."
+    },
+    "H050": {
+      "title": "Archive décompressée sans vérifier ses entrées",
+      "why": "Le programme fait confiance aux noms et aux tailles contenus dans l'archive. Une entrée nommée ../../file écrit hors du dossier de destination, et une petite archive peut se décompresser en plusieurs gigaoctets et remplir le disque.",
+      "fix": "Pour chaque entrée, résolvez le chemin final et vérifiez qu'il reste dans le dossier de destination, refusez les liens et limitez le nombre d'entrées ainsi que la taille totale écrite."
+    },
+    "H051": {
+      "title": "Filtre LDAP construit en assemblant du texte",
+      "why": "Le filtre est construit en assemblant du texte et une variable. Si la variable peut contenir ce qu'un utilisateur a saisi, des caractères comme *, ( et ) modifient le filtre.",
+      "fix": "Échappez la valeur pour les filtres LDAP avant de l'assembler, avec la fonction de votre bibliothèque : escape_filter_chars, Filter.encodeValue, LdapFilterEncode, ldap_escape, ldap.EscapeFilter."
+    },
+    "H052": {
+      "title": "Expression XPath construite en assemblant du texte",
+      "why": "L'expression est construite en assemblant du texte et une variable. Si la variable peut contenir ce qu'un utilisateur a saisi, un guillemet qui s'y trouve modifie ce que l'expression sélectionne.",
+      "fix": "Passez la valeur comme variable XPath lorsque la bibliothèque le permet, ou n'acceptez que les caractères attendus avant de construire l'expression."
+    },
+    "H053": {
+      "title": "Secret envoyé dans l'adresse d'une requête",
+      "why": "Un mot de passe, un jeton ou une clé passe dans la chaîne de requête. Les adresses sont enregistrées dans les journaux des serveurs et des proxys, dans l'historique du navigateur et dans l'en-tête Referer, si bien que le secret est copié vers des endroits qui ne le protègent pas.",
+      "fix": "Envoyez le secret dans un en-tête, comme Authorization, ou dans le corps d'une requête POST."
+    },
+    "H054": {
+      "title": "Protocole sans chiffrement",
+      "why": "FTP, Telnet et le courrier électronique sans TLS envoient tout en clair, mot de passe compris. N'importe qui sur le trajet peut lire et modifier ce qui est envoyé.",
+      "fix": "Utilisez la version chiffrée : SFTP ou FTPS à la place de FTP, SSH à la place de Telnet, et SMTP, IMAP et POP3 sur TLS (SMTP_SSL ou starttls(), EnableSsl = true)."
+    },
+    "H056": {
+      "title": "Échappement des gabarits ou validation des requêtes désactivés",
+      "why": "Lorsque l'échappement automatique est désactivé, chaque valeur écrite dans la page sort telle quelle, et une seule valeur oubliée suffit pour une injection de script (XSS). Il en va de même si l'on désactive la validation de ce que transporte la requête.",
+      "fix": "Laissez l'échappement automatique activé et ne marquez comme sûres que les quelques valeurs qui sont volontairement du HTML : select_autoescape() dans Jinja2, html/template en Go, les réglages par défaut de Twig, Handlebars et Razor."
+    },
+    "H057": {
+      "title": "Variable utilisée comme chaîne de format",
+      "why": "Le format de printf, syslog ou NSLog est une variable. Si son texte peut venir de l'extérieur du programme, les %x et %n qu'il contient lisent et écrivent la mémoire ; c'est pour la même raison que les compilateurs émettent un avertissement.",
+      "fix": "Donnez un format fixe et passez le texte en argument : printf(\"%s\", text), syslog(LOG_INFO, \"%s\", text), NSLog(@\"%@\", text)."
+    },
+    "V010": {
+      "title": "Données de la requête utilisées comme requête de base de données (injection NoSQL)",
+      "why": "Le corps de la requête, ou sa chaîne de requête, est transmis à la base de données comme étant le filtre lui-même. Un client peut envoyer des opérateurs comme $ne, $gt ou $where à la place d'une valeur et lire ou modifier des enregistrements qui ne sont pas les siens.",
+      "fix": "Construisez le filtre champ par champ et convertissez chaque valeur dans le type attendu (String(x), int(x), un validateur de schéma). Ne passez jamais req.body, request.json ou $_GET comme filtre, et ne mettez pas de données de la requête dans $where."
+    },
+    "V011": {
+      "title": "Données de la requête placées dans un filtre LDAP",
+      "why": "Le filtre LDAP est construit avec une valeur qui vient de la requête. Des caractères comme *, ( et ) modifient le filtre, ce qui permet à un client de se connecter en tant que quelqu'un d'autre ou de lister l'annuaire.",
+      "fix": "Échappez la valeur pour les filtres LDAP avant de l'utiliser : ldap.filter.escape_filter_chars ou filter_format en Python, Filter.encodeValue ou LdapEncoder.filterEncode en Java, Encoder.LdapFilterEncode en .NET, ldap_escape en PHP, ldap.EscapeFilter en Go."
+    },
+    "V012": {
+      "title": "Données de la requête placées dans une expression XPath",
+      "why": "L'expression XPath est construite avec une valeur qui vient de la requête. Un guillemet dans la valeur modifie l'expression, si bien qu'un client peut lire des parties du document qu'il ne devrait pas voir ou contourner une vérification.",
+      "fix": "Passez la valeur comme variable XPath (XPathVariableResolver en Java, XsltArgumentList ou une expression compilée avec des variables en .NET, les arguments nommés de xpath() dans lxml) ou n'acceptez que les caractères attendus avant de construire l'expression."
+    },
+    "V013": {
+      "title": "Page ou XML construit avec des données de la requête",
+      "why": "Une valeur de la requête est assemblée à du texte HTML ou XML sans être échappée. Dans une page, cela exécute le script de l'attaquant dans le navigateur du visiteur (XSS) ; dans un document XML, cela ajoute ou remplace des éléments.",
+      "fix": "Laissez un moteur de gabarits ou un générateur XML construire la sortie, car ils échappent les valeurs par défaut. Si vous écrivez à la main, échappez d'abord : html.escape en Python, htmlspecialchars en PHP, Encode.forHtml ou StringEscapeUtils.escapeHtml4 en Java, HtmlEncoder ou WebUtility.HtmlEncode en .NET, html.EscapeString en Go, textContent dans le navigateur."
+    },
+    "V014": {
+      "title": "Le serveur interroge une adresse qui vient de la requête (SSRF)",
+      "why": "L'adresse d'une requête sortante est tirée de la requête reçue par le serveur. Un client peut la faire pointer vers des services internes, vers l'adresse de métadonnées du cloud ou vers des fichiers locaux, et lire la réponse.",
+      "fix": "Ne laissez pas le client choisir l'adresse. Tenez une liste d'hôtes autorisés et comparez-y l'hôte extrait de l'adresse, refusez les adresses privées et de bouclage après avoir résolu le nom, et désactivez les redirections pour cet appel."
+    },
+    "V015": {
+      "title": "Redirection vers une adresse qui vient de la requête",
+      "why": "La destination de la redirection est tirée de la requête sans vérification. Un lien vers votre site peut alors envoyer le visiteur sur une fausse page qui lui demande son mot de passe.",
+      "fix": "Ne redirigez que vers des chemins de votre propre site ou vers une liste d'adresses connues : url_has_allowed_host_and_scheme dans Django, Url.IsLocalUrl ou LocalRedirect dans ASP.NET, et ailleurs une vérification que la valeur commence par un seul \"/\"."
+    },
+    "V016": {
+      "title": "Des données de la requête décident du code exécuté",
+      "why": "Une valeur de la requête est évaluée comme du code, ou désigne la classe, la méthode, le module ou le fichier à charger. Un client peut exécuter des commandes sur le serveur ou atteindre du code qui n'a jamais été prévu pour être appelé de l'extérieur.",
+      "fix": "N'évaluez jamais de données de la requête. Associez les valeurs acceptées aux fonctions ou aux classes qu'elles représentent (un dictionnaire ou un switch) et refusez tout le reste."
+    },
+    "V017": {
+      "title": "Gabarit écrit avec des données de la requête",
+      "why": "Le texte même du gabarit vient de la requête. Les moteurs de gabarits peuvent appeler du code, si bien qu'un client qui écrit le gabarit peut lire les secrets du serveur ou exécuter des commandes.",
+      "fix": "Gardez les gabarits dans des fichiers et ne passez les données de la requête que comme valeurs à insérer : render_template(\"page.html\", name=name), res.render(\"page\", { name }). Si les utilisateurs doivent écrire des gabarits, utilisez un moteur conçu pour cela, par exemple un moteur en bac à sable ou sans logique."
+    },
+    "V020": {
+      "title": "Jeton accepté sans vérification de sa signature",
+      "why": "Le jeton est lu avec la vérification de signature désactivée, ou l'algorithme \"none\" est accepté. N'importe qui peut écrire un jeton avec n'importe quel utilisateur et n'importe quel rôle, et l'application le croira.",
+      "fix": "Vérifiez toujours la signature avec la clé et nommez les algorithmes acceptés : jwt.verify(token, key, { algorithms: [\"RS256\"] }), jwt.decode(token, key, algorithms=[\"RS256\"]), parseSignedClaims dans jjwt, RequireSignedTokens = true en .NET."
+    },
+    "V021": {
+      "title": "Mot de passe écrit dans une chaîne de connexion ou une URL",
+      "why": "L'adresse d'une base de données ou d'un service contient l'utilisateur et le mot de passe dans le code ou dans un fichier du dépôt. Quiconque peut lire le dépôt, un journal de compilation ou une copie qui a fuité peut utiliser le compte.",
+      "fix": "Retirez le mot de passe du fichier et changez-le, puisqu'il est dans l'historique. Lisez-le depuis une variable d'environnement ou un gestionnaire de secrets, et construisez la chaîne de connexion à l'exécution."
+    },
+    "V022": {
+      "title": "Entrée lue sans limite de taille",
+      "why": "gets et scanf avec un simple %s écrivent autant d'octets que l'entrée en contient, quelle que soit la taille du tampon. Une entrée plus longue écrase la mémoire voisine, ce qui fait planter le programme ou permet à un attaquant d'exécuter du code.",
+      "fix": "Utilisez fgets(buf, sizeof buf, stdin) à la place de gets, et donnez à scanf une largeur inférieure d'une unité à la taille du tampon, par exemple %63s pour char buf[64]."
+    },
+    "V023": {
+      "title": "Texte venant de l'extérieur utilisé comme chaîne de format",
+      "why": "Le format de printf, syslog ou NSLog vient directement de la ligne de commande ou de l'environnement. Quiconque lance le programme peut y mettre %x et %n et lire ou écrire la mémoire.",
+      "fix": "Donnez un format fixe et passez le texte en argument : printf(\"%s\", text), syslog(LOG_INFO, \"%s\", text), NSLog(@\"%@\", text)."
+    },
+    "V024": {
+      "title": "Ancienne version de SSL ou TLS acceptée",
+      "why": "SSL 2, SSL 3, TLS 1.0 et TLS 1.1 font l'objet d'attaques connues et ne sont plus acceptés par les navigateurs ni par des normes comme PCI DSS. Une connexion qui négocie l'une de ces versions peut être lue ou modifiée en chemin.",
+      "fix": "Exigez TLS 1.2 ou plus récent : SslProtocols.Tls12 | Tls13 ou la valeur par défaut du système en .NET, MinVersion: tls.VersionTLS12 en Go, ssl.TLSVersion.TLSv1_2 en Python, minVersion: \"TLSv1.2\" en Node.js, ssl_protocols TLSv1.2 TLSv1.3 dans nginx."
+    },
+    "V025": {
+      "title": "Clé cryptographique trop courte",
+      "why": "Une clé RSA, DSA ou Diffie-Hellman de moins de 2048 bits peut être cassée avec des moyens disponibles aujourd'hui, ce qui expose tout ce qu'elle protège ou signe.",
+      "fix": "Générez des clés de 2048 bits ou plus (3072 pour des données qui doivent rester secrètes pendant de nombreuses années), ou utilisez une courbe elliptique comme P-256 ou Ed25519."
+    },
+    "V026": {
+      "title": "Secret écrit dans un fichier de configuration",
+      "why": "Un mot de passe, un jeton ou une clé a sa valeur dans un fichier de configuration du dépôt. Quiconque peut lire le dépôt ou une copie de celui-ci peut utiliser le secret, et celui-ci reste dans l'historique après sa suppression.",
+      "fix": "Changez le secret, puis ne gardez que son nom dans le fichier et lisez la valeur depuis une variable d'environnement ou un gestionnaire de secrets. Gardez les fichiers contenant de vraies valeurs, comme .env, hors du dépôt et ajoutez-y un fichier d'exemple avec des valeurs vides."
+    }
+  }
 }
