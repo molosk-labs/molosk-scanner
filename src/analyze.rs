@@ -577,6 +577,8 @@ pub fn analyze_file(file: &str, text: &str, install: bool, profile: &Profile) ->
     let mut comment = false;
     let th = &profile.thresholds;
     let unit = if lang.blocks == lang::Blocks::Indent && !lang.legacy { indent_unit(&lines) } else { 4 };
+    // the first languages count braces even where the language has no blocks of its own, as they always did
+    let counts_braces = !minified && (lang.blocks == lang::Blocks::Braces || (lang.blocks == lang::Blocks::None && lang.legacy));
     // `once`: a rule with several expressions counts a line only once
     let mut record = |res: &mut FileResult, rule: &Rule, i: usize, start: usize, end: usize, detail: Option<String>, once: bool| {
         let d = rule.def;
@@ -639,27 +641,28 @@ pub fn analyze_file(file: &str, text: &str, install: bool, profile: &Profile) ->
             long_lines += 1;
         }
         if !is_comment {
-            // the first languages are measured on the line as written, as they always were
+            // the first languages count their decisions on the line as written, as they always did
             let measured = if lang.legacy { raw } else { view_of(i, View::Code) };
             decisions_n += count_decisions(measured);
-            match lang.blocks {
-                lang::Blocks::Indent => {
-                    let lead = raw.len() - t.len();
-                    let level = if raw.starts_with('\t') { lead } else { lead / unit };
-                    max_depth = max_depth.max(level as i64);
-                }
-                _ if lang.id == "sh" && lang.legacy && minified => {}
-                lang::Blocks::None if !lang.legacy => {}
-                _ => {
-                    if !minified && measured.len() < 2000 {
-                        for b in measured.bytes() {
-                            if b == b'{' {
-                                depth += 1;
-                                max_depth = max_depth.max(depth);
-                            } else if b == b'}' {
-                                depth = (depth - 1).max(0);
-                            }
-                        }
+            if lang.blocks == lang::Blocks::Indent {
+                let lead = raw.len() - t.len();
+                let level = if raw.starts_with('\t') { lead } else { lead / unit };
+                max_depth = max_depth.max(level as i64);
+            }
+        }
+        // Nesting by braces is read on the code alone, and on every line: the braces of a text, of a
+        // comment or of a template kept in a string (`@if (x) { ... }`, `{{ value }}`) open no block,
+        // and a line taken for a comment (a `/*` inside a string starts one, read line by line) still
+        // closes the blocks it closes.
+        if counts_braces {
+            let code = view_of(i, View::Code);
+            if code.len() < 2000 {
+                for b in code.bytes() {
+                    if b == b'{' {
+                        depth += 1;
+                        max_depth = max_depth.max(depth);
+                    } else if b == b'}' {
+                        depth = (depth - 1).max(0);
                     }
                 }
             }

@@ -284,6 +284,23 @@ fn whole_file_rules() {
     let deep = format!("function f() {}\n  go();\n{}\n", "{ if (a) ".repeat(8), "}".repeat(8));
     assert!(ids("src/deep.js", &deep).contains(&"C011"));
     assert!(!ids("src/flat.js", "function f() {\n  if (a) { go(); }\n}\n").contains(&"C011"));
+    // the braces of a template kept in a string are not blocks of the program
+    let template = "@if (a) { @for (i of list; track i) { @if (b) { @switch (c) { @case (1) { <p>{{ i }}</p> } } } } }";
+    let component = |body: &str| format!("@Component({{\n  selector: 'x',\n  template: `\n    {template}\n  `,\n}})\nexport class X {{\n  run() {{\n    {body}\n  }}\n}}\n");
+    assert!(!ids("src/app/x.component.ts", &component("if (this.a) { go(); }")).contains(&"C011"));
+    // ...and the blocks around it still count
+    let nested = format!("{} go(); {}", "if (a) {".repeat(5), "}".repeat(5));
+    assert!(ids("src/app/y.component.ts", &component(&nested)).contains(&"C011"));
+    // nor are the braces of a text or of a comment
+    let texts = "function f() {\n  const open = '{{{{{{{{';\n  // {{{{{{{{\n  /* {{{{{{{{ */\n  return open;\n}\n";
+    assert!(!ids("src/texts.js", texts).contains(&"C011"));
+    assert!(!ids("src/fmt.rs", "fn f(out: &mut String) {\n    out.push_str(\"{{{{{{{{\");\n    out.push_str(\"}}}}}}}}\");\n}\n").contains(&"C011"));
+    // a `/*` inside a string hides no closing brace: the count goes back down before the next function
+    let glob = "function one() {\n  if (a) {\n    if (b) {\n      const glob = 'lists/*';\n    }\n  }\n}\n/** next */\nfunction two() {\n  if (a) {\n    if (b) {\n      if (c) { go(); }\n    }\n  }\n}\n";
+    assert!(!ids("src/glob.js", glob).contains(&"C011"));
+    // PowerShell: `'\'` is a whole string, the braces after it close their blocks
+    let ps = format!("function Get-Clean {{\n{}}}\n", "  $a = $list | Where-Object { $_.TrimEnd('\\') -ne '' }\n".repeat(8));
+    assert!(!ids("src/clean.ps1", &ps).contains(&"C011"));
     // C012: long file
     let long: String = (0..1600).map(|i| format!("let v{i} = {i};\n")).collect();
     assert!(ids("src/long.js", &long).contains(&"C012"));
