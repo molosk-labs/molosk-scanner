@@ -881,6 +881,19 @@ fn banners_are_self_contained_svg_in_every_model_and_theme() {
     assert!(render(crate::banner::Model::Vulns, &p, false).contains("não consultadas"));
     let md = crate::banner::summary_markdown(&d);
     assert!(md.contains("| Suspeita |") && md.contains("**D**") && md.contains("scanner v9.8.7"));
+    // nothing about a gate, a baseline or coverage when the report has none
+    assert!(!md.contains("Portão de qualidade") && !md.contains("Comparado com a base") && !md.contains("Cobertura de testes"));
+    // with them, the summary of the run says what a pull request needs to know
+    let mut full = banner_report("loja");
+    full["gate"] = serde_json::json!({ "failed": true, "reasons": ["2 achado(s) novo(s) com severidade major ou pior", "linha com [link](http://x) e <b>html</b>"] });
+    full["baseline"] = serde_json::json!({ "file": "base.json", "newFindings": 2, "known": 1234, "fixed": 3 });
+    full["coverage"] = serde_json::json!({ "lineRate": 81.25 });
+    let md = crate::banner::summary_markdown(&Data::from_report(&full, true).unwrap());
+    assert!(md.contains("**Cobertura de testes:** 81,3% das linhas") || md.contains("**Cobertura de testes:** 81,2% das linhas"), "{md}");
+    assert!(md.contains("**Comparado com a base:** 2 novo(s), 1.234 já conhecido(s), 3 que não aparece(m) mais"), "{md}");
+    assert!(md.contains("Portão de qualidade: reprovado") && md.contains("- 2 achado(s) novo(s) com severidade major ou pior"), "{md}");
+    // a reason is plain text: no link and no markup of its own
+    assert!(!md.contains("[link](http://x)") && !md.contains("<b>html</b>"), "{md}");
 }
 
 #[test]
