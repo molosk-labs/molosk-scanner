@@ -735,7 +735,9 @@ pub fn analyze_file(file: &str, text: &str, install: bool, profile: &Profile) ->
         let mut hits: Vec<Hit> = Vec::new();
         match lang.class {
             lang::Class::Code => {
+                let clock = timing::start();
                 let out = structure::analyze(&ctx);
+                timing::blocks(clock);
                 functions = out.functions;
                 res.imports = out.imports;
                 hits = out.hits;
@@ -913,8 +915,30 @@ pub mod timing {
         }
     }
 
+    static BLOCKS: AtomicU64 = AtomicU64::new(0);
+
+    /// Time of the checks that read the blocks of a file.
+    pub fn blocks(clock: Option<Instant>) {
+        if let Some(t) = clock {
+            BLOCKS.fetch_add(t.elapsed().as_nanos() as u64, Ordering::Relaxed);
+        }
+    }
+
+    static COMPILED: AtomicU64 = AtomicU64::new(0);
+    static EXPRESSIONS: AtomicU64 = AtomicU64::new(0);
+
+    /// Time spent preparing the expressions of the checks on blocks, part of the time above.
+    pub fn compiled(clock: Option<Instant>) {
+        if let Some(t) = clock {
+            COMPILED.fetch_add(t.elapsed().as_nanos() as u64, Ordering::Relaxed);
+            EXPRESSIONS.fetch_add(1, Ordering::Relaxed);
+        }
+    }
+
     pub fn report() {
         let Some(table) = table() else { return };
+        eprintln!("molosk: time of the checks on blocks (sum across threads): {} ms", BLOCKS.load(Ordering::Relaxed) / 1_000_000);
+        eprintln!("molosk:   of which {} expressions prepared: {} ms", EXPRESSIONS.load(Ordering::Relaxed), COMPILED.load(Ordering::Relaxed) / 1_000_000);
         let mut rows: Vec<(u64, &str)> = table.iter().enumerate().map(|(i, n)| (n.load(Ordering::Relaxed), crate::rules::compiled()[i].def.id)).collect();
         rows.sort_by_key(|r| std::cmp::Reverse(r.0));
         let total: u64 = rows.iter().map(|r| r.0).sum();

@@ -28,7 +28,10 @@ pub(crate) use parse::{Block, Kind, Tree};
 /// Compiles an expression of `rx!`. They are written in this crate: one that does not compile
 /// is a mistake in the code, caught by the tests.
 pub(crate) fn compile(pattern: &str) -> regex::Regex {
-    regex::Regex::new(pattern).expect("valid expression")
+    let clock = crate::analyze::timing::start();
+    let re = regex::Regex::new(pattern).expect("valid expression");
+    crate::analyze::timing::compiled(clock);
+    re
 }
 
 /// Something a file imports, as written in the code.

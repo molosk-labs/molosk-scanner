@@ -265,6 +265,7 @@ fn warm(files: &[String], profile: &Profile, threads: usize) {
     let wanted = |p: &&rules::Pattern| langs.iter().any(|l| lang::covers(p.langs, l) && !p.except.contains(&l.id));
     let patterns: Vec<&rules::Pattern> = profile.rules().filter(|r| profile.enabled(r.index) || r.def.cap.is_some()).flat_map(|r| r.patterns.iter()).filter(wanted).collect();
     let next = AtomicUsize::new(0);
+    let clock = analyze::timing::start();
     std::thread::scope(|s| {
         for _ in 0..threads.min(patterns.len()) {
             s.spawn(|| {
@@ -274,6 +275,9 @@ fn warm(files: &[String], profile: &Profile, threads: usize) {
             });
         }
     });
+    if let Some(clock) = clock.filter(|_| !patterns.is_empty()) {
+        eprintln!("molosk: {} expressions of the rules prepared in {} ms", patterns.len(), clock.elapsed().as_millis());
+    }
 }
 
 fn run_parallel(files: &[String], install: &BTreeSet<String>, load: &(dyn Fn(&str) -> Option<String> + Sync), profile: &Profile) -> Vec<FileResult> {
