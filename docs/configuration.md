@@ -14,7 +14,7 @@ lang = "en"                                 # output language: en (default), pt-
 exclude = ["legacy/**", "**/*.generated.cs"]
 
 # internal libraries: never looked up outside the machine. Accepts * and ?.
-# optional stack prefix: npm:, pypi:, cargo:, nuget:, php:, go:, maven:, gem:
+# optional stack prefix: npm:, pypi:, cargo:, nuget:, php:, go:, maven:, gem:, pub:, swift:, hex:
 private = ["@my-company/*", "nuget:MyCompany.*"]
 
 [gate]
