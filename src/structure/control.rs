@@ -9,8 +9,6 @@
 //! both sides (B030, C096), `c ? a : a` (C096), the `if` that returns `true` or `false`
 //! (C065), and the line where a function nests too deeply (C023).
 
-// `rx!` compiles its expression once and keeps it: inside a loop it costs a lookup, not a compilation.
-#![allow(clippy::regex_creation_in_loops)]
 
 use std::borrow::Cow;
 use std::collections::HashSet;

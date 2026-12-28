@@ -19,8 +19,6 @@
 //! - Loops: C090 string concatenation, C091 query or remote call, C092 expensive object
 //!   built again, C093 slow lookup, C098 polling with sleep.
 
-// `rx!` compiles each expression once and keeps it; the lint does not see through the macro
-#![allow(clippy::regex_creation_in_loops)]
 
 use std::collections::{HashMap, HashSet};
 

@@ -4,8 +4,6 @@
 //! wrong by the way it is written, inside one function or one file, and says nothing when
 //! the text leaves room for doubt: a wrong finding costs more than a missed one.
 
-// `rx!` compiles each expression once, wherever it is written
-#![allow(clippy::regex_creation_in_loops)]
 
 use std::collections::{HashMap, HashSet};
 
