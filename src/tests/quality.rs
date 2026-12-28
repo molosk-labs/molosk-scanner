@@ -196,6 +196,8 @@ fn concurrency() {
         ("C070", "src/A.cs", "lock (typeof(Cache)) { Run(); }\n", "lock (Gate) { Run(); }\n"),
         ("B065", "src/A.java", "synchronized (\"cache\") { run(); }\n", "synchronized (gate) { run(); }\n"),
         ("B065", "src/A.java", "synchronized (getClass()) { run(); }\n", "synchronized (this) { run(); }\n"),
+        ("B065", "src/A.java", "synchronized (key.intern()) { run(); }\n", "synchronized (locks.get(key)) { run(); }\n"),
+        ("B065", "src/A.cs", "lock (string.Intern(key)) { Run(); }\n", "lock (_locks[key]) { Run(); }\n"),
         ("B065", "src/a.py", "with threading.Lock():\n    run()\n", "with self._lock:\n    run()\n"),
         ("B065", "src/a.cpp", "std::lock_guard<std::mutex>(mutex_);\n", "std::lock_guard<std::mutex> guard(mutex_);\n"),
         ("B065", "src/a.rs", "let _ = state.lock();\n", "let _guard = state.lock();\n"),

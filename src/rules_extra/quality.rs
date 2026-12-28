@@ -735,9 +735,11 @@ pub const VARIANTS: &[Variant] = &[
     Variant {
         rule: "B065",
         langs: JVM,
-        re: r#"\bsynchronized\s*\(\s*(?:"|new\b|(?:this\.)?getClass\s*\(\s*\)|Boolean\.(?:TRUE|FALSE)\b|(?:Integer|Long|Short|Byte|Character|Boolean)\.valueOf\s*\(|Any\s*\(\s*\)|Object\s*\(\s*\))"#,
+        re: r#"\bsynchronized\s*\(\s*(?:"|new\b|(?:this\.)?getClass\s*\(\s*\)|Boolean\.(?:TRUE|FALSE)\b|(?:Integer|Long|Short|Byte|Character|Boolean)\.valueOf\s*\(|Any\s*\(\s*\)|Object\s*\(\s*\)|[\w.]+(?:\(\s*\))?\.intern\s*\(\s*\)\s*\))"#,
         ..V
     },
+    // an interned string is the same object for every piece of code that interns the same text
+    Variant { rule: "B065", langs: &["cs"], re: r"\block\s*\(\s*string\.Intern\s*\(", ..V },
     Variant { rule: "B065", langs: &["py"], re: r"\bwith\s+(?:threading\.|multiprocessing\.|asyncio\.)?(?:R?Lock|Semaphore|BoundedSemaphore)\s*\(\s*\d*\s*\)\s*:", ..V },
     // a guard without a name is gone at the end of its own line
     Variant { rule: "B065", langs: &["cpp"], re: r"^\s*(?:std::)?(?:lock_guard|unique_lock|scoped_lock|shared_lock)\s*(?:<[^<>;]*>)?\s*\(\s*[\w.>\-:]+\s*\)\s*;", ..V },
