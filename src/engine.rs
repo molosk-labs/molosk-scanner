@@ -194,6 +194,12 @@ pub struct Inputs<'a> {
     pub profile: &'a Profile,
 }
 
+/// A `.dockerignore` that applies to this Dockerfile: its own (`Dockerfile.dockerignore`), one in
+/// its folder, or one at the root of the project, where the build usually runs from.
+fn has_dockerignore(dockerfile: &str, all_paths: &HashSet<String>) -> bool {
+    all_paths.contains(&format!("{dockerfile}.dockerignore")) || all_paths.contains(&join(dir_of(dockerfile), ".dockerignore")) || all_paths.contains(".dockerignore")
+}
+
 fn cap_label(cap: &str) -> Option<&'static str> {
     Some(match cap {
         "net" => t!("cap.net"),
@@ -305,8 +311,9 @@ pub fn analyze(inp: Inputs) -> CodeReport {
     let (mut dup_lines, mut dup_base) = (0u64, 0u64);
     let mut analyzed: HashSet<String> = HashSet::new();
     let mut modules: Vec<FileImports> = Vec::new();
+    let h107 = rules::by_id("H107").index;
 
-    for r in results {
+    for mut r in results {
         m.files += 1;
         m.lines += r.total_lines;
         m.code_lines += r.code_lines;
@@ -334,6 +341,11 @@ pub fn analyze(inp: Inputs) -> CodeReport {
             }
         }
         *m.languages.entry(r.language.to_string()).or_insert(0) += r.code_lines;
+        // `COPY . .` copies what a `.dockerignore` does not leave out: with one, there is a list to trust
+        if r.findings.iter().any(|f| f.rule == h107) && has_dockerignore(&r.file, &inp.all_paths) {
+            r.findings.retain(|f| f.rule != h107);
+            r.hits.retain(|(idx, _)| *idx != h107);
+        }
         for (idx, n) in &r.hits {
             hits[*idx] += u64::from(*n);
             hit_files[*idx] += 1;

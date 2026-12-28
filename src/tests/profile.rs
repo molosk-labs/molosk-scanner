@@ -322,3 +322,15 @@ fn import_cycles_and_forbidden_dependencies() {
     assert!(error("[[architecture.forbid]]\nfrom = [\"src/domain/**\"]\n").contains("[[architecture.forbid]]"));
     assert!(error("[[architecture.forbid]]\nto = [\"x\"]\n").contains("from"));
 }
+
+#[test]
+fn a_dockerignore_answers_for_copy_dot() {
+    let docker = "FROM node:22-slim\nWORKDIR /app\nCOPY . .\nUSER node\n";
+    let found = |files: &[(&str, &str)]| rules(&scan("", files)).contains(&"H107");
+    assert!(found(&[("Dockerfile", docker)]));
+    assert!(found(&[("api/Dockerfile", docker), ("web/.dockerignore", "node_modules\n")]));
+    assert!(!found(&[("Dockerfile", docker), (".dockerignore", "node_modules\n.env\n")]));
+    assert!(!found(&[("api/Dockerfile", docker), ("api/.dockerignore", ".env\n")]));
+    assert!(!found(&[("api/Dockerfile", docker), (".dockerignore", ".env\n")]));
+    assert!(!found(&[("docker/api.Dockerfile", docker), ("docker/api.Dockerfile.dockerignore", ".env\n")]));
+}
