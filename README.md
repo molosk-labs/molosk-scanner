@@ -37,7 +37,7 @@ It works on its own, with no account. Connected to [molosk.com](https://molosk.c
 - **Suspicious behavior**: 43 rules for obfuscation, dynamic execution, run-time downloads, secret harvesting, install hooks, persistence, and mining.
 - **Code quality**: vulnerabilities, security hotspots, bugs, and code smells. 84 rules in total, summed up in four ratings from A to E.
 - **Dependencies from 8 ecosystems**: npm, PyPI, crates.io, NuGet, Packagist, Go, Maven, and RubyGems, with known vulnerabilities from [OSV](https://osv.dev) and the version that fixes each one.
-- **Made for pipelines**: quality gates, stable exit codes, JSON, SARIF 2.1.0, a run summary, and SVG banners for the README.
+- **Made for pipelines**: quality gates, stable exit codes, JSON, SARIF 2.1.0, a run summary, and a live banner for the README.
 - **Private by design**: your files are never uploaded, the lines of a finding go only with `--with-code`, private libraries are never looked up outside, and `--offline` makes no network calls at all.
 - **Six languages**: English by default, plus Brazilian Portuguese, Spanish, German, French, and Simplified Chinese.
 
@@ -136,7 +136,7 @@ Everything up to step 3 happens locally. Dotted arrows are the only network traf
    molosk: platform analysis finished in 42 s · reputation 87/100 (needs attention) · libraries: 48 public, 2 private · 3 with open vulnerabilities
    ```
 
-5. **Open the result** in your [dashboard](https://app.molosk.com/dashboard). To share it, publish the report from the project page: it gets a public address, and the README banners link to it.
+5. **Open the result** in your [dashboard](https://app.molosk.com/dashboard). To share it, add `--banner vulns`: the scan opens a public report of the project, and [the README banner](#readme-banners) links to it.
 
 ### Waiting for the analysis
 
@@ -194,8 +194,8 @@ The [install page](https://app.molosk.com/dashboard/install) of the dashboard bu
 ## README banners
 
 ```sh
-molosk scan --banner summary,vulns   # writes the SVG files to .molosk/banners
-molosk readme                        # adds or updates them in README.md
+molosk scan --upload --banner summary,vulns   # sends the results and opens the public report
+molosk readme                                 # adds or updates the banner in README.md
 ```
 
 <p align="center">
@@ -209,7 +209,12 @@ molosk readme                        # adds or updates them in README.md
   <picture><source media="(prefers-color-scheme: light)" srcset="docs/assets/banners/molosk-vulns-light.svg"><img src="docs/assets/banners/molosk-vulns.svg" alt="Vulnerabilities badge"></picture>
 </p>
 
-They are drawn where the scan runs and carry only totals. Seven models, in dark and light, are shown in [README banners](docs/banners.md).
+The image comes from molosk.com, follows every new scan without a commit, and leads to the project's public report.
+
+> [!IMPORTANT]
+> This opens a page that anyone with the address can read: ratings, totals, and the known vulnerabilities of your public libraries. To keep everything local, add `--banner-local`: the banners become SVG files in your repository and **no report is opened**. You can also turn the report off in the dashboard at any time, and the scanner never turns it on again.
+
+Both ways and the seven models are in [README banners](docs/banners.md).
 
 ## Privacy and security
 
@@ -218,6 +223,7 @@ They are drawn where the scan runs and carry only totals. Seven models, in dark 
 | Nowhere | With `--offline` | Nothing. |
 | [OSV](https://osv.dev) | Default | Ecosystem, name, and version of each public dependency. Never your private libraries. |
 | [molosk.com](https://molosk.com/#privacy) | Only with `--upload` | Project name, repository address, branch and commit, ratings, metrics, counts, and the dependency list. |
+| Anyone with the address | Only with `--upload --banner`, unless you add `--banner-local` | The [public report](docs/banners.md): project name, repository address, ratings, totals, and known vulnerabilities of public libraries. |
 | Anybody | Never | Whole files and the local path of the project. |
 
 - Your private libraries appear only in your own dashboard and never enter the public catalog.

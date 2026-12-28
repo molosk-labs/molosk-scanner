@@ -1,20 +1,77 @@
 //! Molosk block in the README: the banners between two markers.
 //!
+//! After `molosk scan --upload` the banners come from the project's public report on the
+//! dashboard: each image is served by the site and leads to the report. With `--banner-local`
+//! (or with no upload) they are SVG files of the project and nothing is made public.
+//!
 //! `molosk readme` creates the block the first time and, after that, replaces only
 //! what is between `<!-- molosk:start -->` and `<!-- molosk:end -->`. The rest of
 //! the file is left untouched, and running it again with no change rewrites nothing.
 
 use std::path::{Component, Path};
 
-use crate::banner::{self, Model, MODELS};
+use serde_json::{json, Value};
+
+use crate::banner::{self, Model, Theme, MODELS};
 use crate::i18n::t;
 use crate::util::html_escape as esc;
 
 pub const START: &str = "<!-- molosk:start -->";
 pub const END: &str = "<!-- molosk:end -->";
-/// Where the address of the project's public report is kept between `molosk scan --upload` and `molosk readme`,
-/// relative to the project folder. It holds only that address, which is public by definition.
-pub const PUBLIC_LINK_FILE: &str = ".molosk/public-report.json";
+/// Where the last upload leaves, for `molosk readme`, where the banners come from, relative to the project
+/// folder. It holds only the addresses of the public report, which are public by definition.
+pub const STATE_FILE: &str = ".molosk/public-report.json";
+/// Part of the address of every badge served by a dashboard.
+const BADGE_PATH: &str = "/api/public/reports/";
+
+/// The project's public report, as the dashboard describes it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Site {
+    /// The page the banners lead to.
+    pub url: String,
+    /// Address of the badge image. Older dashboards do not say it: then only the link is used.
+    pub badge: Option<String>,
+    /// Models the dashboard draws. The others stay as files of the project.
+    pub drawn: Vec<Model>,
+}
+
+impl Site {
+    pub fn draws(&self, model: Model) -> bool {
+        self.badge.is_some() && self.drawn.contains(&model)
+    }
+}
+
+/// Where the README banners come from, decided by the last upload.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Source {
+    /// The public report, with the models and the theme asked for in the scan (empty: not asked).
+    Site { site: Site, models: Vec<Model>, theme: Theme },
+    /// Files, because `--banner-local` asked for it.
+    Local,
+    /// Files, because the project has no public report.
+    NotPublic,
+}
+
+/// One banner of the block: the model and the address of its image in each theme.
+pub struct Picture {
+    model: Model,
+    dark: Option<String>,
+    light: Option<String>,
+}
+
+impl Picture {
+    /// Served by the dashboard: `<badge>?model=vulns`. The dark theme is the default and is not written.
+    pub fn from_site(badge: &str, model: Model, theme: Theme) -> Picture {
+        let src = |light: bool| format!("{badge}?model={}{}", model.name(), if light { "&theme=light" } else { "" });
+        Picture { model, dark: (theme != Theme::Light).then(|| src(false)), light: (theme != Theme::Dark).then(|| src(true)) }
+    }
+
+    /// Files of the project. `base` is the banner folder as seen from the README.
+    pub fn from_files(base: &str, &(model, dark, light): &(Model, bool, bool)) -> Picture {
+        let src = |light: bool| format!("{base}/{}", banner::file_name(model, light)).replace(' ', "%20");
+        Picture { model, dark: dark.then(|| src(false)), light: light.then(|| src(true)) }
+    }
+}
 
 /// Models that have a file in the folder, in canonical order, and whether the light and dark versions exist.
 pub fn detect(dir: &Path) -> Vec<(Model, bool, bool)> {
@@ -55,14 +112,14 @@ pub fn relative_dir(readme: &Path, dir: &Path) -> Result<String, String> {
     Ok(if parts.is_empty() { ".".into() } else { parts.join("/") })
 }
 
-fn image(base: &str, model: Model, dark: bool, light: bool, link: Option<&str>, width: Option<&str>) -> String {
-    let src = |l: bool| esc(&format!("{base}/{}", banner::file_name(model, l)).replace(' ', "%20"));
+fn image(picture: &Picture, link: Option<&str>, width: Option<&str>) -> String {
     let width = width.map(|w| format!(r#" width="{w}""#)).unwrap_or_default();
-    let alt = esc(model.alt());
-    let img = if dark && light {
-        format!(r#"<picture><source media="(prefers-color-scheme: light)" srcset="{}"><img src="{}" alt="{alt}"{width}></picture>"#, src(true), src(false))
-    } else {
-        format!(r#"<img src="{}" alt="{alt}"{width}>"#, src(light))
+    let alt = esc(picture.model.alt());
+    let img = match (&picture.dark, &picture.light) {
+        (Some(dark), Some(light)) => {
+            format!(r#"<picture><source media="(prefers-color-scheme: light)" srcset="{}"><img src="{}" alt="{alt}"{width}></picture>"#, esc(light), esc(dark))
+        }
+        (one, other) => format!(r#"<img src="{}" alt="{alt}"{width}>"#, esc(one.as_deref().or(other.as_deref()).unwrap_or(""))),
     };
     match link {
         Some(url) => format!(r#"<a href="{}">{img}</a>"#, esc(url)),
@@ -71,25 +128,25 @@ fn image(base: &str, model: Model, dark: bool, light: bool, link: Option<&str>, 
 }
 
 /// The whole block, markers included. No trailing line break.
-pub fn block(base: &str, found: &[(Model, bool, bool)], link: Option<&str>) -> String {
+pub fn block(pictures: &[Picture], link: Option<&str>) -> String {
     let mut lines = vec![START.to_string(), format!("<!-- {} -->", t!("readme.note"))];
     for row in 0..3u8 {
-        let models: Vec<&(Model, bool, bool)> = found.iter().filter(|(m, _, _)| m.row() == row).collect();
-        if models.is_empty() {
+        let row_pictures: Vec<&Picture> = pictures.iter().filter(|p| p.model.row() == row).collect();
+        if row_pictures.is_empty() {
             continue;
         }
         match row {
             // wide models: one per line
             0 => {
-                for (m, dark, light) in models {
-                    lines.push(format!(r#"<p align="center">{}</p>"#, image(base, *m, *dark, *light, link, None)));
+                for p in row_pictures {
+                    lines.push(format!(r#"<p align="center">{}</p>"#, image(p, link, None)));
                 }
             }
             _ => {
-                let width = if row == 2 && models.len() > 1 { Some("49%") } else { None };
+                let width = if row == 2 && row_pictures.len() > 1 { Some("49%") } else { None };
                 lines.push(r#"<p align="center">"#.to_string());
-                for (m, dark, light) in models {
-                    lines.push(format!("  {}", image(base, *m, *dark, *light, link, width)));
+                for p in row_pictures {
+                    lines.push(format!("  {}", image(p, link, width)));
                 }
                 lines.push("</p>".to_string());
             }
@@ -97,6 +154,14 @@ pub fn block(base: &str, found: &[(Model, bool, bool)], link: Option<&str>) -> S
     }
     lines.push(END.to_string());
     lines.join("\n")
+}
+
+/// The block already in the README shows banners served by a dashboard.
+pub fn shows_site(content: &str) -> bool {
+    match (content.find(START), content.find(END)) {
+        (Some(a), Some(b)) if a < b => content[a..b].contains(BADGE_PATH),
+        _ => false,
+    }
 }
 
 /// Puts the block into the README text. With the markers, replaces what is between
@@ -170,41 +235,61 @@ pub fn check_link(url: &str) -> Result<(), String> {
     }
 }
 
-/// Keeps (or forgets, with `None`) the address of the project's public report after an upload.
-/// Nothing is written when the file already says the same; forgetting a file that does not exist is not an error.
-pub fn remember_public_link(root: &Path, url: Option<&str>) -> Result<(), String> {
-    let file = root.join(PUBLIC_LINK_FILE);
+/// Keeps where the banners come from, for the next `molosk readme`.
+/// Nothing is written when the file already says the same.
+pub fn remember(root: &Path, source: &Source) -> Result<(), String> {
+    let names = |models: &[Model]| models.iter().map(|m| m.name()).collect::<Vec<_>>();
+    let value = match source {
+        Source::Local => json!({ "local": true }),
+        Source::NotPublic => json!({ "published": false }),
+        Source::Site { site, models, theme } => {
+            let mut v = json!({ "url": site.url });
+            if let Some(badge) = &site.badge {
+                v["badge"] = json!(badge);
+                v["drawn"] = json!(names(&site.drawn));
+            }
+            if !models.is_empty() {
+                v["models"] = json!(names(models));
+                v["theme"] = json!(theme.name());
+            }
+            v
+        }
+    };
+    let text = format!("{value}\n");
+    let file = root.join(STATE_FILE);
     let failed = |e: std::io::Error| t!("err.write", path = file.display(), err = e);
-    match url.filter(|u| is_link(u)) {
-        Some(url) => {
-            let text = format!("{}\n", serde_json::json!({ "url": url }));
-            // never through a symbolic link, never outside the project (see `util::guard_write`)
-            crate::util::guard_write(root, &file)?;
-            if std::fs::read_to_string(&file).is_ok_and(|current| current == text) {
-                return Ok(());
-            }
-            if let Some(dir) = file.parent() {
-                crate::util::guard_write(root, dir)?;
-                std::fs::create_dir_all(dir).map_err(failed)?;
-            }
-            std::fs::write(&file, text).map_err(failed)
-        }
-        None => {
-            if std::fs::symlink_metadata(&file).is_err() {
-                return Ok(());
-            }
-            crate::util::guard_write(root, &file)?;
-            match std::fs::remove_file(&file) {
-                Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(failed(e)),
-                _ => Ok(()),
-            }
-        }
+    // never through a symbolic link, never outside the project (see `util::guard_write`)
+    crate::util::guard_write(root, &file)?;
+    if std::fs::read_to_string(&file).is_ok_and(|current| current == text) {
+        return Ok(());
     }
+    if let Some(dir) = file.parent() {
+        crate::util::guard_write(root, dir)?;
+        std::fs::create_dir_all(dir).map_err(failed)?;
+    }
+    std::fs::write(&file, text).map_err(failed)
 }
 
-/// The address kept by `remember_public_link`, if there is one and it is still a valid link.
-pub fn public_link(root: &Path) -> Option<String> {
-    let text = std::fs::read_to_string(root.join(PUBLIC_LINK_FILE)).ok()?;
-    let value: serde_json::Value = serde_json::from_str(&text).ok()?;
-    value.get("url")?.as_str().filter(|u| is_link(u)).map(str::to_string)
+/// What the last upload left. `None`: no upload from this folder, or a file with no valid address.
+pub fn remembered(root: &Path) -> Option<Source> {
+    let text = std::fs::read_to_string(root.join(STATE_FILE)).ok()?;
+    let v: Value = serde_json::from_str(&text).ok()?;
+    if v["local"] == true {
+        return Some(Source::Local);
+    }
+    if v["published"] == false {
+        return Some(Source::NotPublic);
+    }
+    let link = |k: &str| v[k].as_str().filter(|u| is_link(u)).map(str::to_string);
+    Some(Source::Site {
+        site: Site { url: link("url")?, badge: link("badge"), drawn: models_in(&v["drawn"]) },
+        models: models_in(&v["models"]),
+        theme: v["theme"].as_str().and_then(|t| Theme::parse(t).ok()).unwrap_or(Theme::Dark),
+    })
+}
+
+/// Models listed in a JSON array, in canonical order. Unknown names are left out.
+pub fn models_in(list: &Value) -> Vec<Model> {
+    let names: Vec<&str> = list.as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+    MODELS.iter().copied().filter(|m| names.contains(&m.name())).collect()
 }

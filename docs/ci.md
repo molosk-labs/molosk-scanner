@@ -37,7 +37,8 @@ jobs:
         if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
         run: |
           molosk readme .
-          git add README.md .molosk/banners
+          git add README.md
+          if [ -d .molosk/banners ]; then git add .molosk/banners; fi
           if git diff --cached --quiet; then echo "Banners unchanged."; exit 0; fi
           git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "docs(readme): update Molosk banners [skip ci]"
           git push

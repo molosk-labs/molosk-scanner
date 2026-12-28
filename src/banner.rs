@@ -130,6 +130,14 @@ impl Theme {
             other => Err(t!("banner.err.theme", value = other)),
         }
     }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Theme::Dark => "dark",
+            Theme::Light => "light",
+            Theme::Both => "both",
+        }
+    }
 }
 
 /// File name of a model. The dark theme is the default and has no suffix.
