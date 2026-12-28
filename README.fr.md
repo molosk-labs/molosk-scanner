@@ -8,7 +8,7 @@
     <a href="https://github.com/molosk-labs/molosk-scanner/actions/workflows/release.yml"><img alt="Build et publication" src="https://github.com/molosk-labs/molosk-scanner/actions/workflows/release.yml/badge.svg?branch=main"></a>
     <a href="https://github.com/molosk-labs/molosk-scanner/releases/latest"><img alt="Dernière version" src="https://img.shields.io/github/v/release/molosk-labs/molosk-scanner?label=Release&color=2E9E5B"></a>
     <a href="docs/installation.md#docker"><img alt="Docker" src="https://img.shields.io/badge/Docker-amd64_%7C_arm64-2496ED?logo=docker&logoColor=white"></a>
-    <a href="docs/rules.md"><img alt="Règles" src="https://img.shields.io/badge/Rules-84-5ED6FF"></a>
+    <a href="docs/rules.md"><img alt="Règles" src="https://img.shields.io/badge/Rules-235-5ED6FF"></a>
     <a href="docs/output.md"><img alt="Rapports" src="https://img.shields.io/badge/Reports-text_%7C_JSON_%7C_SARIF_%7C_HTML-7C3AED"></a>
   </p>
 
@@ -35,8 +35,10 @@ Il fonctionne seul, sans compte. Connecté à [molosk.com](https://molosk.com), 
 ## Points forts
 
 - **Comportements suspects** : 43 règles pour l'obfuscation, l'exécution dynamique, les téléchargements à l'exécution, la collecte de secrets, les scripts d'installation, la persistance et le minage.
-- **Qualité du code** : vulnérabilités, points sensibles de sécurité, bugs et défauts de conception. 84 règles au total, résumées en quatre notes de A à E.
-- **Dépendances de 8 écosystèmes** : npm, PyPI, crates.io, NuGet, Packagist, Go, Maven et RubyGems, avec les vulnérabilités connues issues d'[OSV](https://osv.dev) et la version qui corrige chacune d'elles.
+- **Qualité du code** : vulnérabilités, points sensibles de sécurité, bugs et défauts de conception. 235 règles au total, résumées en quatre notes de A à E.
+- **35 langages et types de fichiers** : JavaScript, TypeScript, Python, Rust, C#, Java, Kotlin, Go, PHP, Ruby, Swift, C, C++ et d'autres, ainsi que Dockerfile, Kubernetes, Terraform, CloudFormation et les pipelines.
+- **À votre mesure** : activez et désactivez des règles, changez les sévérités et les seuils, écartez des problèmes avec un motif et écrivez vos propres règles dans `molosk.toml`. Les règles sont reliées à OWASP, CWE, PCI DSS, CERT et MISRA.
+- **Dépendances de 11 écosystèmes** : npm, PyPI, crates.io, NuGet, Packagist, Go, Maven, RubyGems, Pub, Swift et Hex, avec les vulnérabilités connues issues d'[OSV](https://osv.dev), la version qui corrige chacune d'elles, les licences et la nomenclature logicielle (SBOM).
 - **Conçu pour les pipelines** : seuils de qualité, codes de sortie stables, JSON, SARIF 2.1.0, un résumé d'exécution et une bannière toujours à jour pour le README.
 - **Confidentiel par conception** : vos fichiers ne sont jamais envoyés, les lignes d'un problème ne partent qu'avec `--with-code`, les bibliothèques privées ne sont jamais recherchées à l'extérieur, et `--offline` n'effectue aucun appel réseau.
 - **Six langues** : l'anglais par défaut, ainsi que le portugais du Brésil, l'espagnol, l'allemand, le français et le chinois simplifié.
@@ -252,7 +254,7 @@ Ces guides n'existent qu'en anglais.
 | --- | --- |
 | [Installation](docs/installation.md) | Programmes d'installation, Docker et Compose, plateformes prises en charge, compilation à partir des sources |
 | [Référence des commandes](docs/cli.md) | Commandes, options, langues, fichiers analysés, codes de sortie |
-| [Configuration](docs/configuration.md) | `molosk.toml`, bibliothèques privées, accès au tableau de bord, variables d'environnement |
+| [Configuration](docs/configuration.md) | `molosk.toml` : règles, exceptions, seuils, règles personnalisées, seuil de qualité ; bibliothèques privées, accès au tableau de bord, variables d'environnement |
 | [Intégration continue](docs/ci.md) | GitHub Actions, Azure DevOps, GitLab CI |
 | [Formats de rapport](docs/output.md) | Texte, schéma JSON, SARIF, HTML |
 | [Bannières pour le README](docs/banners.md) | Modèles, thèmes, le bloc du README, le résumé du pipeline |
@@ -263,7 +265,7 @@ Ces guides n'existent qu'en anglais.
 
 ## À savoir
 
-L'analyse est statique et heuristique, des faux positifs et des faux négatifs sont donc possibles : considérez les problèmes signalés comme des points à vérifier, et non comme des preuves. Les règles de code couvrent JavaScript, TypeScript, Python, Rust, C#, les scripts shell, batch et PowerShell. Les autres limites sont énumérées dans [Règles et limites](docs/rules.md#limits).
+L'analyse est statique et heuristique, des faux positifs et des faux négatifs sont donc possibles : considérez les problèmes signalés comme des points à vérifier, et non comme des preuves. Les règles de code couvrent 35 langages et types de fichiers (`molosk rules --languages` en donne la liste) ; JavaScript, TypeScript, Python, Rust, C# et les scripts shell sont ceux qui sont testés depuis le plus longtemps. Les autres limites sont énumérées dans [Règles et limites](docs/rules.md#limits).
 
 ## Contribuer
 
