@@ -1906,10 +1906,8 @@ fn loops(cx: &Cx, hits: &mut Vec<Hit>) {
         };
         // seen once per loop, whatever the answer
         if waits && collection && i > block.open && awaited.insert(lp) && !retrying(lp) && !tree.body_code(lp).any(|(_, c)| rx!(r"\b(?:break|return)\b").is_match(c)) {
-            // a query per item is already reported on this line, with the better fix: one call for all
-            if !hits.iter().any(|h| h.rule == "C091" && h.line as usize == i + 1) {
-                cx.at(hits, "C099", i);
-            }
+            // optional, and its own advice (run them together): it stands beside C091 on the same line
+            cx.at(hits, "C099", i);
         }
     }
 
