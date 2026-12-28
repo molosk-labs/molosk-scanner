@@ -361,3 +361,13 @@ fn a_class_that_does_two_jobs() {
     let py_tied = py.replace("        self.smtp.close()\n", "        self.smtp.close()\n        self.clear()\n");
     assert!(!rules(&scan(on, &[("app/backoffice.py", &py_tied)])).contains(&"C106"));
 }
+
+#[test]
+fn one_rule_reports_a_line_once() {
+    // a rule of the project with an expression that crosses lines and a built-in rule on
+    // the same lines: each one reports each line a single time, in any order of the lines
+    let cfg = "[[rule]]\nid = \"ACME9\"\ntitle = \"Marker\"\npattern = 'MARK\\w*'\nmultiline = true\nscope = \"all\"\n";
+    let r = scan(cfg, &[("src/a.js", "const a = 'MARK1';\nconst b = 'MARK2 MARK3';\nconst c = 1;\n")]);
+    let lines: Vec<u32> = r.findings.iter().filter(|f| f.rule == "ACME9").map(|f| f.line).collect();
+    assert_eq!(lines, [1, 2]);
+}

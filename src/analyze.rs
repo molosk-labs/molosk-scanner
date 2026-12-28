@@ -567,7 +567,9 @@ pub fn analyze_file(file: &str, text: &str, install: bool, profile: &Profile) ->
     }
 
     let mut per_rule = vec![0u32; total];
-    let mut last_line = vec![u32::MAX; total];
+    // (rule, line) already recorded: an expression that crosses lines runs after the ones
+    // that look at one line, so the last line alone would not tell
+    let mut recorded: std::collections::HashSet<(usize, u32)> = std::collections::HashSet::new();
     let mut depth: i64 = 0;
     let mut max_depth: i64 = 0;
     let mut decisions_n: u64 = 0;
@@ -578,10 +580,9 @@ pub fn analyze_file(file: &str, text: &str, install: bool, profile: &Profile) ->
     // `once`: a rule with several expressions counts a line only once
     let mut record = |res: &mut FileResult, rule: &Rule, i: usize, start: usize, end: usize, detail: Option<String>, once: bool| {
         let d = rule.def;
-        if once && last_line[rule.index] == i as u32 {
+        if !recorded.insert((rule.index, i as u32)) && once {
             return;
         }
-        last_line[rule.index] = i as u32;
         if let Some(c) = d.cap {
             res.caps.insert(c);
         }
