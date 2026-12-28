@@ -182,6 +182,11 @@
       "why": "The value already has the type it is converted to, or is copied only to be copied again. It costs time and memory, and suggests that the type of the value is not known.",
       "fix": "Remove the redundant call."
     },
+    "C116": {
+      "title": "Number wrapped in an object where a plain value would do",
+      "why": "The value is put in an object (boxed) for no gain: a wrapper built with `new`, a value boxed only to be read back, a counter or a running total declared with the wrapper type, or a collection that keeps every number as an object. Each one costs an allocation, and in a loop a new object on every turn. Wrappers are also compared by identity, so `==` can be false for equal numbers.",
+      "fix": "Use the plain type (`int`, `long`, `double`) for counters and totals, the parsing function (`Integer.parseInt`) instead of `valueOf(...).intValue()`, `IntArray` in Kotlin, the plain value instead of `new Number(...)` in JavaScript, and a generic collection (`List<int>`, `Dictionary<K, V>`) in .NET."
+    },
     "C096": {
       "title": "Expression that does nothing",
       "why": "The same operand is on both sides of the operator, a value is negated twice, zero is added, or a condition is turned into the `true` and `false` it already is. Usually one of the operands was meant to be something else.",

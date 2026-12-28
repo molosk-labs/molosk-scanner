@@ -530,6 +530,22 @@ pub const RULES: &[ExtraDef] = &[
         tags: &["sonar-s1858", "sonar-s2129"],
         ..Q
     },
+    ExtraDef {
+        id: "C116",
+        kind: "smell",
+        sev: "minor",
+        group: "Performance",
+        langs: &["java"],
+        // a wrapper built by hand, a value boxed only to be unboxed, and a counter or a
+        // running total declared with the wrapper type, which is boxed again on every change
+        re: Some(
+            r"\bnew\s+(?:Integer|Long|Short|Byte|Double|Float|Boolean|Character)\s*\(|\b(?:Integer|Long|Short|Byte|Double|Float|Boolean|Character)\.valueOf\s*\([^()]*\)\s*\.\s*(?:int|long|short|byte|double|float|boolean|char)Value\s*\(\s*\)|\bfor\s*\(\s*(?:Integer|Long|Short|Byte|Double|Float|Character)\s+\w+\s*=|^\s*(?:final\s+)?(?:Integer|Long|Short|Byte|Double|Float)\s+\w+\s*=\s*-?\d[\w.]*\s*;",
+        ),
+        view: View::Code,
+        min: 5,
+        tags: &["sonar-s2153", "sonar-s2129", "sonar-s1533"],
+        ..Q
+    },
     // ----- tests -----
     ExtraDef {
         id: "C111",
@@ -588,6 +604,13 @@ pub const RULES: &[ExtraDef] = &[
 ];
 
 pub const VARIANTS: &[Variant] = &[
+    // ----- C116: boxing -----
+    // an array of the wrapper type where the language has one of plain values
+    Variant { rule: "C116", langs: &["kt"], re: r"\bArray\s*<\s*(?:Int|Long|Short|Byte|Double|Float|Boolean|Char)\s*>", view: View::Code, ..V },
+    // `new Number(1)` is an object, not a number: `typeof` says "object" and `===` compares identities
+    Variant { rule: "C116", langs: &["js"], re: r"\bnew\s+(?:Number|String|Boolean)\s*\(", view: View::Code, ..V },
+    // the collections from before generics keep every number as an object
+    Variant { rule: "C116", langs: &["cs", "vb"], re: r"(?i:\bnew\s+)(?:System\.Collections\.)?(?:ArrayList|Hashtable)\s*\(", view: View::Code, ..V },
     // ----- B024: division by zero -----
     // `%` also formats strings in Python: only the two divisions
     Variant { rule: "B024", langs: &["py"], re: r"(?:[A-Za-z_]\w*|[)\]])\s*//?=?\s*0\s*(?:[;,)\]}:]|[-+*<>=!&|]|$)", ..V },

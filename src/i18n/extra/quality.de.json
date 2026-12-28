@@ -182,6 +182,11 @@
       "why": "Der Wert hat bereits den Typ, in den er umgewandelt wird, oder er wird nur kopiert, um gleich wieder kopiert zu werden. Das kostet Zeit und Speicher und legt nahe, dass der Typ des Werts nicht bekannt ist.",
       "fix": "Entfernen Sie den überflüssigen Aufruf."
     },
+    "C116": {
+      "title": "Zahl in ein Objekt verpackt, wo ein einfacher Wert genügt",
+      "why": "Der Wert wird ohne Nutzen in ein Objekt gepackt (Boxing): ein mit `new` erzeugter Wrapper, ein Wert, der nur verpackt wird, um gleich wieder ausgelesen zu werden, ein Zähler oder eine laufende Summe mit dem Wrapper-Typ oder eine Sammlung, die jede Zahl als Objekt hält. Jedes davon kostet eine Allokation, in einer Schleife ein neues Objekt bei jedem Durchlauf. Wrapper werden außerdem nach Identität verglichen, sodass `==` für gleiche Zahlen falsch sein kann.",
+      "fix": "Verwenden Sie für Zähler und Summen den einfachen Typ (`int`, `long`, `double`), die Parse-Funktion (`Integer.parseInt`) statt `valueOf(...).intValue()`, `IntArray` in Kotlin, den einfachen Wert statt `new Number(...)` in JavaScript und eine generische Sammlung (`List<int>`, `Dictionary<K, V>`) in .NET."
+    },
     "C096": {
       "title": "Ausdruck, der nichts bewirkt",
       "why": "Auf beiden Seiten des Operators steht derselbe Operand, ein Wert wird zweimal negiert, es wird null addiert, oder eine Bedingung wird in das `true` und `false` umgewandelt, das sie ohnehin ist. Meist sollte einer der Operanden etwas anderes sein.",

@@ -182,6 +182,11 @@
       "why": "El valor ya tiene el tipo al que se convierte, o se copia solo para copiarlo otra vez. Cuesta tiempo y memoria, y sugiere que no se conoce el tipo del valor.",
       "fix": "Elimine la llamada redundante."
     },
+    "C116": {
+      "title": "Número envuelto en un objeto donde bastaría un valor simple",
+      "why": "El valor se mete en un objeto (boxing) sin ninguna ganancia: un envoltorio creado con `new`, un valor encapsulado solo para volver a leerlo, un contador o un total declarado con el tipo envoltorio, o una colección que guarda cada número como objeto. Cada uno cuesta una asignación de memoria y, en un bucle, un objeto nuevo en cada vuelta. Los envoltorios además se comparan por identidad, así que `==` puede dar falso para números iguales.",
+      "fix": "Use el tipo simple (`int`, `long`, `double`) en contadores y totales, la función de lectura (`Integer.parseInt`) en lugar de `valueOf(...).intValue()`, `IntArray` en Kotlin, el valor simple en lugar de `new Number(...)` en JavaScript y una colección genérica (`List<int>`, `Dictionary<K, V>`) en .NET."
+    },
     "C096": {
       "title": "Expresión que no hace nada",
       "why": "El mismo operando está a ambos lados del operador, un valor se niega dos veces, se suma cero, o una condición se convierte en el `true` y `false` que ya es. Por lo general, uno de los operandos debía ser otra cosa.",

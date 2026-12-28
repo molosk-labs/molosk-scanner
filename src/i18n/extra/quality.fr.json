@@ -182,6 +182,11 @@
       "why": "La valeur a déjà le type vers lequel elle est convertie, ou elle n'est copiée que pour être copiée de nouveau. Cela coûte du temps et de la mémoire, et laisse penser que le type de la valeur n'est pas connu.",
       "fix": "Supprimez l'appel redondant."
     },
+    "C116": {
+      "title": "Nombre enveloppé dans un objet là où une valeur simple suffirait",
+      "why": "La valeur est placée dans un objet (boxing) sans aucun gain : une enveloppe créée avec `new`, une valeur encapsulée uniquement pour être relue, un compteur ou un total déclaré avec le type enveloppe, ou une collection qui garde chaque nombre sous forme d'objet. Chacun coûte une allocation et, dans une boucle, un nouvel objet à chaque tour. Les enveloppes sont aussi comparées par identité, si bien que `==` peut être faux pour des nombres égaux.",
+      "fix": "Utilisez le type simple (`int`, `long`, `double`) pour les compteurs et les totaux, la fonction de lecture (`Integer.parseInt`) à la place de `valueOf(...).intValue()`, `IntArray` en Kotlin, la valeur simple à la place de `new Number(...)` en JavaScript et une collection générique (`List<int>`, `Dictionary<K, V>`) en .NET."
+    },
     "C096": {
       "title": "Expression qui ne fait rien",
       "why": "Le même opérande se trouve des deux côtés de l'opérateur, une valeur est niée deux fois, on ajoute zéro, ou une condition est transformée en ce `true` et ce `false` qu'elle est déjà. En général, l'un des opérandes devait être autre chose.",
