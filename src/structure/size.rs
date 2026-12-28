@@ -165,6 +165,29 @@ fn is_test_function(lang: &str, name: &str, header: &str, raw_before: &str) -> b
     }
 }
 
+/// A statement that is one call whose only effect is the value it gives back, or whose
+/// value says whether it worked: `name.trim();`, `fread(buf, 1, n, f);`, `os.Remove(path)`.
+/// The languages where the last expression of a block is its value are left out.
+fn ignored_result(lang: &str, line: &str) -> bool {
+    match lang {
+        "c" | "cpp" | "objc" => rx!(r"^\s*(?:setuid|setgid|seteuid|setegid|chdir|chroot|fread|fwrite|fgets|fscanf|sscanf|scanf|fseek|read|write|recv|remove|rename|realloc|pthread_mutex_lock|pthread_create|posix_memalign|pipe|dup2)\s*\([^;]*\)\s*;\s*$").is_match(line),
+        "java" | "groovy" => {
+            rx!(r"^\s*[\w.]+\.(?:trim|strip|stripLeading|stripTrailing|toUpperCase|toLowerCase|substring|concat|replaceAll|replaceFirst|intern)\([^()]*\)\s*;\s*$").is_match(line)
+                || rx!(r"(?i)^\s*\w*(?:file|dir|path|tmp|temp|folder)\w*\.(?:delete|mkdir|mkdirs|createNewFile|renameTo|setReadOnly|setLastModified|setExecutable|setWritable|setReadable)\([^()]*\)\s*;\s*$").is_match(line)
+                || rx!(r"^\s*\w+\.(?:read|skip)\(\s*\w+\s*\)\s*;\s*$").is_match(line)
+        }
+        "cs" => {
+            rx!(r"^\s*[\w.?]+\.(?:Trim|TrimStart|TrimEnd|ToUpper|ToLower|ToUpperInvariant|ToLowerInvariant|Substring|PadLeft|PadRight|Normalize)\([^()]*\)\s*;\s*$").is_match(line)
+                || rx!(r"^\s*(?:await\s+)?[\w.]+\.Read(?:Async)?\(\s*\w+\s*,[^()]*\)\s*;\s*$").is_match(line)
+        }
+        "js" => rx!(r"^\s*[\w.$?]+\.(?:trim|trimStart|trimEnd|toUpperCase|toLowerCase|padStart|padEnd|substring|toFixed|concat|slice)\([^()]*\)\s*;?\s*$").is_match(line),
+        "py" => rx!(r"^\s*[\w.]+\.(?:strip|lstrip|rstrip|upper|lower|title|capitalize|swapcase|casefold|zfill)\([^()]*\)\s*$").is_match(line) || rx!(r"^\s*sorted\([^#]*\)\s*$").is_match(line),
+        "go" => rx!(r"^\s*(?:os\.(?:Remove|RemoveAll|Mkdir|MkdirAll|Chdir|Rename|Setenv|Unsetenv|Chmod|Chown|WriteFile|Symlink|Truncate)|ioutil\.WriteFile|io\.Copy|io\.ReadFull|(?:json|xml|yaml|toml|proto)\.Unmarshal|\w+\.(?:Unmarshal|Decode|Scan|Commit))\(.*\)\s*$").is_match(line),
+        "php" => rx!(r"^\s*(?:str_replace|str_ireplace|trim|ltrim|rtrim|strtolower|strtoupper|ucfirst|substr|sprintf|array_map|array_filter|array_merge|array_values|array_unique|preg_replace|htmlspecialchars|json_encode|implode|explode|nl2br|strip_tags)\s*\([^;]*\)\s*;\s*$").is_match(line),
+        _ => false,
+    }
+}
+
 /// Methods a class needs before its cohesion is looked at, and methods a group needs to count.
 const COHESION_METHODS: usize = 6;
 const COHESION_GROUP: usize = 3;
@@ -382,6 +405,23 @@ pub fn check(tree: &Tree, imports: &[Import], hits: &mut Vec<Hit>) {
         }
         if bad_class_name(lang, &b.name) && !rx!(r"\b(?:impl|extension|object|namespace|module)\b").is_match(&b.header) {
             hits.push(Hit::with("C051", b.head, col(b.head), b.name.clone()));
+        }
+    }
+
+    // ----- statements: a value that is thrown away -----
+    if matches!(lang, "c" | "cpp" | "objc" | "java" | "groovy" | "cs" | "js" | "py" | "go" | "php") {
+        // the end of the line of code before: a statement that goes on is not a statement of its own
+        let mut before = ';';
+        for (i, line) in ctx.code.iter().enumerate() {
+            let t = line.trim();
+            if t.is_empty() {
+                continue;
+            }
+            let continues = matches!(before, '=' | '+' | '-' | '*' | '/' | '%' | '&' | '|' | '^' | '<' | '>' | '!' | '?' | ',' | '(' | '[' | '.' | '\\');
+            if !continues && ignored_result(lang, line) {
+                hits.push(Hit::new("B029", i, col(i)));
+            }
+            before = t.chars().last().unwrap_or(';');
         }
     }
 

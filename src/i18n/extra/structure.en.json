@@ -79,6 +79,11 @@
       "title": "Class with groups of methods that share nothing",
       "why": "The methods of this class fall into groups that use different fields and never call each other. The class is doing more than one job, and each of them is harder to find, to test and to change.",
       "fix": "Split the class along those groups, each one with the fields it uses."
+    },
+    "B029": {
+      "title": "Result of a call is thrown away",
+      "why": "This call changes nothing by itself: it gives back a new value, or a value that says whether it worked. With the result thrown away, the line does nothing, or a failure goes unnoticed.",
+      "fix": "Use the value the call gives back: assign it, or check it and handle the failure."
     }
   }
 }

@@ -121,3 +121,26 @@ fn tests_without_assertions() {
     assert!(!ids("tests/OrderTests.cs", "public class OrderTests {\n  [Fact]\n  public void Saves() {\n    byte[] Entry(string name)\n    {\n      return Encode(name);\n    }\n    Assert.NotNull(Entry(\"a\"));\n  }\n}\n").contains(&"C110"));
     assert!(!ids("src/Order.cs", "public class Orders {\n  [Fact]\n  public void Saves() {\n    var o = new Order();\n    o.Save();\n  }\n}\n").contains(&"C110"));
 }
+
+#[test]
+fn a_result_that_is_thrown_away() {
+    let cases: &[(&str, &str, &str)] = &[
+        ("src/a.js", "function f(name) {\n  name.trim();\n  return name;\n}\n", "function f(name) {\n  name = name.trim();\n  this.open.set(name.trim().length > 0);\n  return name\n    .toLowerCase();\n}\n"),
+        ("src/a.ts", "export function f(list: string[]) {\n  list.concat(['x']);\n}\n", "export function f(list: string[]) {\n  const all =\n    list.concat(['x']);\n  return all;\n}\n"),
+        ("src/A.java", "class A {\n  void f(String s, File tmpFile) {\n    s.toUpperCase();\n  }\n}\n", "class A {\n  String f(String s) {\n    return s.toUpperCase();\n  }\n}\n"),
+        ("src/A.java", "class A {\n  void f(File tmpFile) {\n    tmpFile.delete();\n  }\n}\n", "class A {\n  void f(Repo repo, Item item) {\n    repo.delete(item);\n    if (!tmpFile.delete()) { log(); }\n  }\n}\n"),
+        ("src/A.cs", "class A {\n    void F(string s, Stream input, byte[] buffer) {\n        s.Trim();\n    }\n}\n", "class A {\n    string F(string s, StringBuilder sb) {\n        sb.Replace(\"a\", \"b\");\n        return s.Trim();\n    }\n}\n"),
+        ("src/A.cs", "class A {\n    void F(Stream input, byte[] buffer) {\n        input.Read(buffer, 0, buffer.Length);\n    }\n}\n", "class A {\n    void F(Stream input, byte[] buffer) {\n        var n = input.Read(buffer, 0, buffer.Length);\n        input.ReadExactly(buffer);\n    }\n}\n"),
+        ("app/a.py", "def f(name):\n    name.strip()\n    return name\n", "def f(name):\n    name = name.strip()\n    items.sort()\n    return (\n        name.upper()\n    )\n"),
+        ("pkg/a.go", "func f(path string) {\n\tos.Remove(path)\n}\n", "func f(path string) error {\n\tdefer os.Remove(path)\n\tif err := os.Remove(path); err != nil {\n\t\treturn err\n\t}\n\t_ = os.Remove(path)\n\treturn nil\n}\n"),
+        ("src/a.c", "void f(int fd, char *buf) {\n    read(fd, buf, 10);\n}\n", "void f(int fd, char *buf) {\n    if (read(fd, buf, 10) < 0) return;\n    ssize_t n = read(fd, buf, 10);\n    close(fd);\n}\n"),
+        ("src/a.php", "<?php\nfunction f($s) {\n    trim($s);\n}\n", "<?php\nfunction f($s) {\n    $s = trim($s);\n    return strtolower($s);\n}\n"),
+    ];
+    for (file, bad, good) in cases {
+        let got = ids(file, bad);
+        assert!(got.contains(&"B029"), "{file}: {bad:?} (findings: {got:?})");
+        assert!(!ids(file, good).contains(&"B029"), "{file}: {good:?}");
+    }
+    // Ruby, Kotlin and Rust give back the last expression of a block: nothing is said there
+    assert!(!ids("app/a.rb", "def f(name)\n  name.strip\nend\n").contains(&"B029"));
+}
