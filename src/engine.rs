@@ -10,6 +10,7 @@ use serde::Serialize;
 use crate::analyze::{self, effective_sev, Extra, FileResult, RawFinding};
 use crate::excerpt::Excerpt;
 use crate::i18n::t;
+use crate::profile::{By, Profile};
 use crate::rules::{self, grade, maintainability_grade, sev_rank, type_rank};
 
 /// Limit of code files analyzed in one run.
@@ -17,6 +18,8 @@ pub const MAX_FILES: usize = 20_000;
 /// Limit of S068 (binary) findings listed.
 const MAX_BINARY_FINDINGS: usize = 20;
 const MAX_DUP_WINDOWS: usize = 400_000;
+/// Suppressed findings listed in the report. The total is always counted.
+pub const MAX_SUPPRESSED: usize = 500;
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Finding {
@@ -39,6 +42,44 @@ pub struct Finding {
     pub install: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub test: bool,
+    /// The finding was not in the baseline (`--baseline`). `None` without a baseline.
+    #[serde(rename = "new", skip_serializing_if = "Option::is_none")]
+    pub is_new: Option<bool>,
+    /// Standards the rule maps to (`cwe-89`, `owasp-a03`...). Local reports only.
+    #[serde(skip)]
+    pub tags: &'static [&'static str],
+}
+
+/// A finding left out of the report by the project: a `molosk-ignore` comment in the
+/// code or an `[[ignore]]` entry of `molosk.toml`.
+#[derive(Debug, Clone, Serialize)]
+pub struct SuppressedFinding {
+    pub rule: &'static str,
+    pub file: String,
+    pub line: u32,
+    /// `comment` or `config`.
+    pub by: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+}
+
+/// What the project changed in the analysis.
+#[derive(Debug, Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Customization {
+    /// Built-in rules turned off.
+    pub disabled: Vec<&'static str>,
+    /// Opt-in rules turned on.
+    pub enabled: Vec<&'static str>,
+    /// Rules written by the project.
+    pub custom: Vec<&'static str>,
+    /// Findings left out by a comment in the code.
+    pub suppressed_by_comment: u64,
+    /// Findings left out by `molosk.toml`.
+    pub suppressed_by_config: u64,
+    /// `[[ignore]]` entries that are past their date and no longer apply.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub expired: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -73,6 +114,15 @@ pub struct Metrics {
     pub skipped: u64,
     pub debt_minutes: u64,
     pub debt_ratio: f64,
+    /// Bugs and vulnerabilities per thousand lines of code.
+    pub defect_density: f64,
+    /// Findings the project left out with a comment in the code or in `molosk.toml`.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub suppressed: u64,
+}
+
+fn is_zero(n: &u64) -> bool {
+    *n == 0
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -115,6 +165,12 @@ pub struct CodeReport {
     pub verdict: String,
     pub worst_suspicion: Option<&'static str>,
     pub note: Option<String>,
+    /// Findings the project left out (at most `MAX_SUPPRESSED` are listed).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub suppressed: Vec<SuppressedFinding>,
+    /// What the project changed in the analysis; `None` when it changed nothing.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub customization: Option<Customization>,
 }
 
 pub struct Binary {
@@ -133,6 +189,8 @@ pub struct Inputs<'a> {
     pub all_paths: HashSet<String>,
     pub files_seen: u64,
     pub skipped: u64,
+    /// What the project changed in the analysis.
+    pub profile: &'a Profile,
 }
 
 fn cap_label(cap: &str) -> Option<&'static str> {
@@ -180,7 +238,7 @@ fn initial_install_files(inp: &Inputs) -> BTreeSet<String> {
     set
 }
 
-fn run_parallel(files: &[String], install: &BTreeSet<String>, load: &(dyn Fn(&str) -> Option<String> + Sync)) -> Vec<FileResult> {
+fn run_parallel(files: &[String], install: &BTreeSet<String>, load: &(dyn Fn(&str) -> Option<String> + Sync), profile: &Profile) -> Vec<FileResult> {
     let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(2).clamp(1, 12);
     let next = AtomicUsize::new(0);
     let out: Mutex<Vec<(usize, FileResult)>> = Mutex::new(Vec::with_capacity(files.len()));
@@ -198,7 +256,7 @@ fn run_parallel(files: &[String], install: &BTreeSet<String>, load: &(dyn Fn(&st
                     let i = next.fetch_add(1, Ordering::Relaxed);
                     let Some(f) = files.get(i) else { break };
                     let Some(text) = load(f) else { continue };
-                    if let Some(r) = analyze::analyze_file(f, &text, install.contains(f)) {
+                    if let Some(r) = analyze::analyze_file(f, &text, install.contains(f), profile) {
                         out.lock().unwrap_or_else(|e| e.into_inner()).push((i, r));
                     }
                 }
@@ -211,7 +269,8 @@ fn run_parallel(files: &[String], install: &BTreeSet<String>, load: &(dyn Fn(&st
 }
 
 pub fn analyze(inp: Inputs) -> CodeReport {
-    let all_rules = rules::compiled();
+    let profile = inp.profile;
+    let total = profile.total();
     let mut sources = inp.sources.clone();
     sources.sort();
     sources.dedup();
@@ -224,18 +283,22 @@ pub fn analyze(inp: Inputs) -> CodeReport {
     // 1st pass: package.json (to learn which files run at install time); 2nd: the rest
     let mut install = initial_install_files(&inp);
     let (manifests, rest): (Vec<String>, Vec<String>) = sources.iter().cloned().partition(|f| analyze::base_of(f) == "package.json");
-    let mut results = run_parallel(&manifests, &install, inp.load);
+    let mut results = run_parallel(&manifests, &install, inp.load, profile);
     for r in &results {
         for f in &r.install_files {
             install.insert(f.clone());
         }
     }
-    results.extend(run_parallel(&rest, &install, inp.load));
+    results.extend(run_parallel(&rest, &install, inp.load, profile));
 
     let mut m = Metrics { files_seen: inp.files_seen, skipped, binaries: inp.binaries.len() as u64, ..Default::default() };
     let mut raw: Vec<(String, RawFinding)> = Vec::new();
-    let mut hits = vec![0u64; all_rules.len()];
-    let mut hit_files = vec![0u64; all_rules.len()];
+    let mut hits = vec![0u64; total];
+    let mut hit_files = vec![0u64; total];
+    let mut suppressed: Vec<SuppressedFinding> = Vec::new();
+    let (mut by_comment, mut by_config) = (0u64, 0u64);
+    // lines of the programming languages: the technical debt ratio is measured against them
+    let mut debt_lines = 0u64;
     let mut caps: BTreeSet<&'static str> = BTreeSet::new();
     let mut dup_seen: HashSet<u64> = HashSet::new();
     let (mut dup_lines, mut dup_base) = (0u64, 0u64);
@@ -249,6 +312,24 @@ pub fn analyze(inp: Inputs) -> CodeReport {
         m.functions += r.functions;
         if r.minified {
             m.minified += 1;
+        }
+        if r.measured {
+            debt_lines += r.code_lines;
+        }
+        for s in &r.suppressed {
+            match s.by {
+                By::Comment => by_comment += 1,
+                By::Config => by_config += 1,
+            }
+            if suppressed.len() < MAX_SUPPRESSED {
+                suppressed.push(SuppressedFinding {
+                    rule: profile.rule(s.rule).def.id,
+                    file: r.file.clone(),
+                    line: s.line,
+                    by: if s.by == By::Comment { "comment" } else { "config" },
+                    reason: s.reason.clone(),
+                });
+            }
         }
         *m.languages.entry(r.language.to_string()).or_insert(0) += r.code_lines;
         for (idx, n) in &r.hits {
@@ -268,7 +349,7 @@ pub fn analyze(inp: Inputs) -> CodeReport {
         }
         dup_lines += dup;
         dup_base += r.dup_base;
-        if dup >= 40 {
+        if dup >= u64::from(profile.thresholds.duplicated_lines) && profile.on("C014") && profile.ignored(rules::by_id("C014"), &r.file, "").is_none() {
             raw.push((
                 r.file.clone(),
                 RawFinding {
@@ -287,7 +368,9 @@ pub fn analyze(inp: Inputs) -> CodeReport {
     }
 
     // prebuilt binaries inside the project
-    for b in inp.binaries.iter().take(MAX_BINARY_FINDINGS) {
+    let s068 = rules::by_id("S068");
+    let binaries = inp.binaries.iter().filter(|b| profile.on("S068") && profile.ignored(s068, &b.file, "").is_none());
+    for b in binaries.take(MAX_BINARY_FINDINGS) {
         raw.push((
             b.file.clone(),
             RawFinding {
@@ -303,7 +386,7 @@ pub fn analyze(inp: Inputs) -> CodeReport {
     let s061 = rules::by_id("S061").index;
     let build_scripts: Vec<String> = raw
         .iter()
-        .filter(|(f, r)| r.rule == s061 && analyze::base_of(f) == "build.rs")
+        .filter(|(f, r)| r.rule == s061 && analyze::base_of(f) == "build.rs" && profile.on("S060") && profile.ignored(rules::by_id("S060"), f, "").is_none())
         .map(|(f, _)| f.clone())
         .collect::<BTreeSet<_>>()
         .into_iter()
@@ -324,14 +407,16 @@ pub fn analyze(inp: Inputs) -> CodeReport {
     let mut findings: Vec<Finding> = raw
         .into_iter()
         .map(|(file, f)| {
-            let rule = &all_rules[f.rule];
-            let severity = effective_sev(rule, &file, &f.extra);
+            let rule = profile.rule(f.rule);
+            let severity = effective_sev(rule, profile.base_severity(rule), &file, &f.extra);
             Finding {
                 rule: rule.def.id,
                 kind: rule.def.kind,
                 severity,
                 title: rules::title(rule.def),
                 group: rules::group_label(rule.def.group),
+                is_new: None,
+                tags: Box::leak(rule.tags.clone().into_boxed_slice()),
                 file,
                 line: f.line,
                 snippet: f.snippet,
@@ -351,24 +436,25 @@ pub fn analyze(inp: Inputs) -> CodeReport {
     for s in rules::SEV_ORDER {
         counts.by_severity.insert(s, 0);
     }
-    let mut found = vec![0u64; all_rules.len()];
-    let mut found_files: Vec<BTreeSet<&str>> = vec![BTreeSet::new(); all_rules.len()];
+    let index_of: std::collections::HashMap<&'static str, usize> = profile.rules().map(|r| (r.def.id, r.index)).collect();
+    let mut found = vec![0u64; total];
+    let mut found_files: Vec<BTreeSet<&str>> = vec![BTreeSet::new(); total];
     for f in &findings {
         *counts.by_type.entry(f.kind).or_insert(0) += 1;
         *counts.by_severity.entry(f.severity).or_insert(0) += 1;
-        let idx = rules::by_id(f.rule).index;
+        let idx = index_of[f.rule];
         found[idx] += 1;
         found_files[idx].insert(f.file.as_str());
     }
 
     // remediation effort: line rules count once per affected file
     let mut debt = 0u64;
-    for r in all_rules.iter().filter(|r| r.def.kind == "smell") {
-        let n = if r.re.is_some() { hit_files[r.index] } else { found[r.index] };
+    for r in profile.rules().filter(|r| r.def.kind == "smell") {
+        let n = if r.patterns.is_empty() { found[r.index] } else { hit_files[r.index].max(u64::from(found[r.index] > 0)) };
         debt += u64::from(r.def.min) * n;
     }
     // 30 s per line, as in Sonar: the cost of writing the code
-    let ratio = debt as f64 / (m.code_lines as f64 * 0.5).max(1.0);
+    let ratio = debt as f64 / (debt_lines as f64 * 0.5).max(1.0);
     let worst = |kind: &str, skip_info: bool| -> Option<&'static str> {
         findings
             .iter()
@@ -384,13 +470,13 @@ pub fn analyze(inp: Inputs) -> CodeReport {
     };
     let worst_suspicion = worst("suspeita", true);
 
-    let rule_stats: Vec<RuleStat> = all_rules
-        .iter()
-        .filter(|r| hits[r.index] > 0 || found[r.index] > 0)
+    let rule_stats: Vec<RuleStat> = profile
+        .rules()
+        .filter(|r| profile.enabled(r.index) && (hits[r.index] > 0 || found[r.index] > 0))
         .map(|r| RuleStat {
             id: r.def.id,
             kind: r.def.kind,
-            severity: r.def.sev,
+            severity: profile.base_severity(r),
             count: hits[r.index].max(found[r.index]),
             files: hit_files[r.index].max(found_files[r.index].len() as u64),
         })
@@ -413,6 +499,18 @@ pub fn analyze(inp: Inputs) -> CodeReport {
     m.duplication = if dup_base > 0 { round1(dup_lines as f64 / dup_base as f64 * 100.0).min(100.0) } else { 0.0 };
     m.debt_minutes = debt;
     m.debt_ratio = round1(ratio * 100.0);
+    let defects = findings.iter().filter(|f| f.kind == "bug" || f.kind == "vuln").count() as f64;
+    m.defect_density = if debt_lines > 0 { (defects / (debt_lines as f64 / 1000.0) * 100.0).round() / 100.0 } else { 0.0 };
+    m.suppressed = by_comment + by_config;
+    let builtin = rules::compiled();
+    let customization = (profile.customized || m.suppressed > 0 || !profile.expired.is_empty()).then(|| Customization {
+        disabled: builtin.iter().filter(|r| !r.opt_in && !profile.enabled(r.index)).map(|r| r.def.id).collect(),
+        enabled: builtin.iter().filter(|r| r.opt_in && profile.enabled(r.index)).map(|r| r.def.id).collect(),
+        custom: profile.custom.iter().map(|r| r.def.id).collect(),
+        suppressed_by_comment: by_comment,
+        suppressed_by_config: by_config,
+        expired: profile.expired.clone(),
+    });
 
     let note = if m.files == 0 && m.binaries > 0 {
         Some(t!("note.only_binaries").to_string())
@@ -433,12 +531,20 @@ pub fn analyze(inp: Inputs) -> CodeReport {
         verdict,
         worst_suspicion,
         note,
+        suppressed,
+        customization,
     }
 }
 
 /// Analyzes a set of in-memory files (used by the tests).
 #[cfg(test)]
 pub fn analyze_texts(files: &[(&str, &str)]) -> CodeReport {
+    analyze_with(files, &Profile::default())
+}
+
+/// The same, with what a project changed in the analysis.
+#[cfg(test)]
+pub fn analyze_with(files: &[(&str, &str)], profile: &Profile) -> CodeReport {
     let map: std::collections::HashMap<String, String> = files.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
     let load = |f: &str| map.get(f).cloned();
     analyze(Inputs {
@@ -448,5 +554,6 @@ pub fn analyze_texts(files: &[(&str, &str)]) -> CodeReport {
         all_paths: files.iter().map(|(k, _)| k.to_string()).collect(),
         files_seen: files.len() as u64,
         skipped: 0,
+        profile,
     })
 }

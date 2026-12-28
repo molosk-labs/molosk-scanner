@@ -26,8 +26,13 @@ fn catalog_is_complete_and_compiles() {
     assert_eq!(rules::RULES.len(), 84);
     let unique: HashSet<&str> = rules::RULES.iter().map(|r| r.id).collect();
     assert_eq!(unique.len(), 84, "duplicate ids in the catalog");
-    // every expression compiles
-    assert_eq!(rules::compiled().len(), 84);
+    // the platform catalog first, then the rules that only the scanner has
+    let own = crate::rules_extra::rules();
+    assert_eq!(rules::compiled().len(), 84 + own.len());
+    assert_eq!(rules::count(), 84 + own.len());
+    for (i, r) in rules::compiled().iter().enumerate() {
+        assert_eq!(r.index, i);
+    }
     for r in rules::RULES {
         assert!(rules::TYPE_ORDER.contains(&r.kind), "{}: type {}", r.id, r.kind);
         assert!(rules::SEV_ORDER.contains(&r.sev), "{}: severity {}", r.id, r.sev);
@@ -37,7 +42,7 @@ fn catalog_is_complete_and_compiles() {
     let count = |k: &str| rules::RULES.iter().filter(|r| r.kind == k).count();
     assert_eq!((count("suspeita"), count("vuln"), count("hotspot"), count("bug"), count("smell")), (43, 7, 11, 10, 13));
     let cat = rules::catalog_json();
-    assert_eq!(cat["rules"].as_array().map(Vec::len), Some(84));
+    assert_eq!(cat["rules"].as_array().map(Vec::len), Some(84 + own.len()));
     assert_eq!(cat["types"]["suspeita"]["label"], "Comportamento suspeito");
     assert_eq!(cat["severities"]["blocker"]["rank"], 5);
 }
@@ -52,14 +57,16 @@ fn lookaround_prefilter_is_a_superset() {
     // every rule with lookaround gets a prefilter that compiles
     let mut fancy = 0;
     for r in rules::compiled() {
-        for m in [&r.re, &r.not].into_iter().flatten() {
-            if let rules::Matcher::Fancy { pre, .. } = m {
-                fancy += 1;
-                assert!(pre.is_some(), "{}: prefilter did not compile", r.def.id);
+        for p in &r.patterns {
+            for m in [Some(p.matcher()), p.not_matcher()].into_iter().flatten() {
+                if let rules::Matcher::Fancy { pre, .. } = m {
+                    fancy += 1;
+                    assert!(pre.is_some(), "{}: prefilter did not compile", r.def.id);
+                }
             }
         }
     }
-    assert!((10..=30).contains(&fancy), "{fancy} expressions with lookaround");
+    assert!(fancy >= 10, "{fancy} expressions with lookaround");
 }
 
 #[test]
@@ -366,6 +373,7 @@ fn binaries_are_reported() {
         all_paths: HashSet::new(),
         files_seen: 1,
         skipped: 0,
+        profile: &crate::profile::Profile::default(),
     });
     assert_eq!(r.findings.len(), 1);
     assert_eq!((r.findings[0].rule, r.findings[0].severity, r.findings[0].snippet.as_str()), ("S068", "major", "20 KB"));
@@ -909,3 +917,5 @@ fn readme_points_to_the_banner_folder_with_a_relative_path() {
     assert!(check_link("https://app.molosk.com/painel").is_ok());
     assert!(check_link("javascript:alert(1)").is_err() && check_link("https://a b").is_err());
 }
+
+mod profile;

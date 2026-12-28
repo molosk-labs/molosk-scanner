@@ -23,6 +23,8 @@ pub struct Options {
     pub no_deps: bool,
     pub no_code: bool,
     pub osv_url: String,
+    /// What the project changes in the analysis (rules, severities, ignores, thresholds, its own rules).
+    pub profile: crate::profile::Profile,
 }
 
 fn display_path(p: &Path) -> String {
@@ -81,6 +83,8 @@ fn empty_code() -> CodeReport {
         verdict: t!("code.not_analyzed").into(),
         worst_suspicion: None,
         note: None,
+        suppressed: Vec::new(),
+        customization: None,
     }
 }
 
@@ -121,6 +125,7 @@ pub fn run(opts: &Options) -> Result<(Report, Vec<String>), String> {
             all_paths: tree.all_paths,
             files_seen: tree.files_seen,
             skipped: tree.skipped,
+            profile: &opts.profile,
         });
         crate::analyze::timing::report();
         let n = unreadable.into_inner();

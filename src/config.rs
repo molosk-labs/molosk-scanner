@@ -19,6 +19,21 @@ pub struct ProjectConfig {
     pub exclude: Vec<String>,
     pub private: Vec<String>,
     pub gate: Gate,
+    /// Rules turned off and on, and their severities.
+    pub rules: RulesConfig,
+    /// Findings left out of the report: `[[ignore]]`.
+    pub ignore: Vec<IgnoreEntry>,
+    /// Limits of the measurements (function size, complexity, nesting...).
+    pub thresholds: ThresholdsConfig,
+    /// The project's own rules: `[[rule]]`.
+    pub rule: Vec<CustomRule>,
+    /// Suppression comments in the code.
+    pub suppress: SuppressConfig,
+    pub languages: LanguagesConfig,
+    /// Test coverage reports to read.
+    pub coverage: CoverageConfig,
+    /// Licenses the project accepts and refuses in its dependencies.
+    pub licenses: LicensesConfig,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -26,6 +41,142 @@ pub struct ProjectConfig {
 pub struct Gate {
     pub fail_on: Option<String>,
     pub fail_on_rating: Option<String>,
+    /// Lowest accepted line coverage, in percent. Needs a coverage report.
+    pub min_coverage: Option<f64>,
+    /// Highest accepted share of duplicated lines, in percent.
+    pub max_duplication: Option<f64>,
+    /// Highest accepted technical debt ratio, in percent.
+    pub max_debt_ratio: Option<f64>,
+    /// Highest accepted number of findings per type: `{ bug = 0, hotspot = 10 }`.
+    pub max_findings: std::collections::BTreeMap<String, u64>,
+    /// The gate looks only at what is new compared with the baseline (`--baseline`).
+    pub new_code_only: Option<bool>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct RulesConfig {
+    /// `recommended` (default), `strict` (also the opt-in rules) or `security`.
+    pub profile: Option<String>,
+    /// Selectors of the rules to turn off: ids (`C003`), `I*`, `type:smell`, `group:tests`, `tag:cwe-89`.
+    pub disable: Vec<String>,
+    /// Selectors of the rules to turn on. Applied after `disable`.
+    pub enable: Vec<String>,
+    /// Selector to severity: `{ C003 = "info", "type:hotspot" = "major" }`.
+    pub severity: std::collections::BTreeMap<String, String>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct IgnoreEntry {
+    /// Rule selectors. Empty: every rule.
+    pub rules: Vec<String>,
+    /// Paths in the style of `.gitignore`. Empty: every file.
+    pub paths: Vec<String>,
+    /// Regular expression tested on the line of the finding.
+    pub pattern: Option<String>,
+    /// Why it is ignored. Shown with the suppressed findings.
+    pub reason: Option<String>,
+    /// `YYYY-MM-DD`: after this day the entry stops applying.
+    pub expires: Option<String>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct ThresholdsConfig {
+    pub function_lines: Option<u32>,
+    pub function_complexity: Option<u32>,
+    pub cognitive_complexity: Option<u32>,
+    pub parameters: Option<u32>,
+    pub nesting: Option<u32>,
+    pub class_methods: Option<u32>,
+    pub class_lines: Option<u32>,
+    pub imports: Option<u32>,
+    pub file_complexity: Option<u32>,
+    pub file_nesting: Option<u32>,
+    pub file_lines: Option<u32>,
+    pub line_length: Option<u32>,
+    pub long_lines: Option<u32>,
+    pub duplicated_lines: Option<u32>,
+}
+
+/// A rule written by the project.
+#[derive(Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct CustomRule {
+    pub id: String,
+    pub title: String,
+    /// Why it matters. Defaults to the title.
+    pub description: Option<String>,
+    /// How to fix it.
+    pub fix: Option<String>,
+    /// `smell` (default), `bug`, `vuln`, `hotspot` or `suspicious`.
+    #[serde(rename = "type")]
+    pub kind: Option<String>,
+    /// `blocker`, `critical`, `major` (default), `minor` or `info`.
+    pub severity: Option<String>,
+    /// Language codes or names. Empty: every analyzed file.
+    pub languages: Vec<String>,
+    /// Only these paths (style of `.gitignore`).
+    pub paths: Vec<String>,
+    /// Never these paths.
+    pub exclude: Vec<String>,
+    /// Regular expression that marks the finding.
+    pub pattern: String,
+    /// The line is left alone when it also matches this.
+    pub not: Option<String>,
+    /// The rule only applies to files that contain this.
+    pub file_has: Option<String>,
+    /// The rule does not apply to files that contain this.
+    pub file_not: Option<String>,
+    /// The expression runs over the whole file and may cross lines.
+    pub multiline: bool,
+    /// The expression sees the code only: comments and the contents of strings are blanked.
+    pub code_only: bool,
+    /// Comment lines are also checked.
+    pub comments: bool,
+    /// What the expression finds is a secret: it is hidden in every report.
+    pub secret: bool,
+    /// `prod` (default: not in tests), `tests` or `all`.
+    pub scope: Option<String>,
+    /// Findings kept per file (default 20).
+    pub max: Option<u32>,
+    /// Minutes to fix one finding, for the technical debt of a `smell` (default 10).
+    pub debt: Option<u32>,
+    /// Free labels, for example `cwe-89`.
+    pub tags: Vec<String>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct SuppressConfig {
+    /// `false` makes the scanner ignore the `molosk-ignore` comments.
+    pub comments: Option<bool>,
+    /// Other markers that silence the line they are on, for example `NOSONAR`.
+    pub markers: Vec<String>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct LanguagesConfig {
+    /// Languages left out of the analysis.
+    pub disable: Vec<String>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct CoverageConfig {
+    /// Coverage reports, relative to the project folder. Empty: the usual places are tried.
+    pub reports: Vec<String>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct LicensesConfig {
+    /// SPDX ids that are refused: a dependency with one of them fails the gate.
+    pub deny: Vec<String>,
+    /// When set, every other license is reported.
+    pub allow: Vec<String>,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]

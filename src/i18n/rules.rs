@@ -5,6 +5,9 @@
 //! binary and indexed by the ids, which do not change with the language.
 //! The group name is indexed by its pt-BR name. Untranslated text falls back to
 //! pt-BR. How to fix each finding is in `fixes.<language>.json`, pt-BR included.
+//!
+//! The rules that only the scanner has (`rules_extra`) keep title, description and how
+//! to fix together, in `extra/<area>.<language>.json`. English is their source.
 
 use std::collections::HashMap;
 use std::sync::OnceLock;
@@ -75,20 +78,88 @@ pub fn fixes(lang: Lang) -> &'static HashMap<String, String> {
     CELLS[lang as usize].get_or_init(|| serde_json::from_str(text).expect("invalid fix texts"))
 }
 
+/// Texts of a rule that only the scanner has.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ExtraText {
+    pub title: String,
+    pub why: String,
+    pub fix: String,
+}
+
+/// Texts of the scanner's own rules in one language: `extra/<area>.<language>.json`.
+#[derive(Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ExtraTexts {
+    pub groups: HashMap<String, String>,
+    pub rules: HashMap<String, ExtraText>,
+}
+
+macro_rules! extra_files {
+    ($lang:literal) => {
+        [
+            include_str!(concat!("extra/security.", $lang, ".json")),
+            include_str!(concat!("extra/quality.", $lang, ".json")),
+            include_str!(concat!("extra/structure.", $lang, ".json")),
+            include_str!(concat!("extra/iac.", $lang, ".json")),
+        ]
+    };
+}
+
+/// Texts of the scanner's own rules, every area merged. English is the source.
+pub fn extra(lang: Lang) -> &'static ExtraTexts {
+    static CELLS: [OnceLock<ExtraTexts>; ALL.len()] = [const { OnceLock::new() }; ALL.len()];
+    CELLS[lang as usize].get_or_init(|| {
+        let files = match lang {
+            Lang::En => extra_files!("en"),
+            Lang::PtBr => extra_files!("pt-BR"),
+            Lang::Es => extra_files!("es"),
+            Lang::De => extra_files!("de"),
+            Lang::Fr => extra_files!("fr"),
+            Lang::ZhCn => extra_files!("zh-CN"),
+        };
+        let mut all = ExtraTexts::default();
+        for text in files {
+            let part: ExtraTexts = serde_json::from_str(text).expect("invalid texts of the scanner rules");
+            all.groups.extend(part.groups);
+            all.rules.extend(part.rules);
+        }
+        all
+    })
+}
+
+fn extra_rule(lang: Lang, id: &str) -> Option<&'static ExtraText> {
+    extra(lang).rules.get(id).or_else(|| extra(Lang::En).rules.get(id))
+}
+
 pub fn fix_in(lang: Lang, d: &RuleDef) -> &'static str {
-    fixes(lang).get(d.id).map_or("", String::as_str)
+    match extra_rule(lang, d.id) {
+        Some(x) => x.fix.as_str(),
+        None => fixes(lang).get(d.id).map_or("", String::as_str),
+    }
 }
 
 pub fn title_in(lang: Lang, d: &RuleDef) -> &'static str {
-    translation(lang).and_then(|t| t.rules.get(d.id)).map_or(d.title, |r| r.title.as_str())
+    match extra_rule(lang, d.id) {
+        Some(x) => x.title.as_str(),
+        None => translation(lang).and_then(|t| t.rules.get(d.id)).map_or(d.title, |r| r.title.as_str()),
+    }
 }
 
 pub fn why_in(lang: Lang, d: &RuleDef) -> &'static str {
-    translation(lang).and_then(|t| t.rules.get(d.id)).map_or(d.why, |r| r.why.as_str())
+    match extra_rule(lang, d.id) {
+        Some(x) => x.why.as_str(),
+        None => translation(lang).and_then(|t| t.rules.get(d.id)).map_or(d.why, |r| r.why.as_str()),
+    }
 }
 
+/// Name of a group. The groups of the platform catalog are indexed by their pt-BR name;
+/// the ones the scanner adds, by a key of `extra/*.json`.
 pub fn group_in(lang: Lang, group: &'static str) -> &'static str {
-    translation(lang).and_then(|t| t.groups.get(group)).map_or(group, String::as_str)
+    if let Some(name) = translation(lang).and_then(|t| t.groups.get(group)) {
+        return name.as_str();
+    }
+    extra(lang).groups.get(group).or_else(|| extra(Lang::En).groups.get(group)).map_or(group, String::as_str)
 }
 
 pub fn sev_label_in(lang: Lang, sev: &str) -> &'static str {
@@ -203,6 +274,39 @@ mod tests {
                 let fix = fix_in(lang, r);
                 assert!(fix.ends_with(['.', '。']), "{code}: how to fix {}: {fix:?}", r.id);
                 assert!(lang == Lang::En || fix != fix_in(Lang::En, r), "{code}: how to fix {} was left in English", r.id);
+            }
+        }
+    }
+
+    #[test]
+    fn the_scanner_rules_have_texts_in_every_language() {
+        let own = crate::rules_extra::rules();
+        let ids: BTreeSet<&str> = own.iter().map(|r| r.id).collect();
+        assert_eq!(ids.len(), own.len(), "repeated rule id");
+        for r in own {
+            assert!(!RULES.iter().any(|p| p.id == r.id), "{} is already in the platform catalog", r.id);
+        }
+        // the groups the scanner adds: every one that is not a pt-BR name of the platform catalog
+        let platform: BTreeSet<&str> = RULES.iter().map(|r| r.group).collect();
+        let groups: BTreeSet<&str> = own.iter().map(|r| r.group).filter(|g| !platform.contains(g)).chain(["Custom"]).collect();
+        for lang in ALL {
+            let code = lang.code();
+            let t = extra(lang);
+            let got: BTreeSet<&str> = t.rules.keys().map(String::as_str).collect();
+            assert_eq!(got, ids, "{code}: texts differ from the rules of the scanner");
+            let got: BTreeSet<&str> = t.groups.keys().map(String::as_str).collect();
+            assert_eq!(got, groups, "{code}: groups");
+            assert!(!t.groups.values().any(|g| g.trim().is_empty()), "{code}: empty group name");
+            for r in own {
+                let x = &t.rules[r.id];
+                assert!(!x.title.trim().is_empty() && !x.title.ends_with(['.', '。']), "{code}: title of {}", r.id);
+                assert!(x.why.ends_with(['.', '。']), "{code}: description of {} has no final period", r.id);
+                assert!(x.fix.ends_with(['.', '。']), "{code}: how to fix {} has no final period", r.id);
+                if lang != Lang::En {
+                    let en = &extra(Lang::En).rules[r.id];
+                    assert_ne!(x.why, en.why, "{code}: description of {} was left in English", r.id);
+                    assert_ne!(x.fix, en.fix, "{code}: how to fix {} was left in English", r.id);
+                }
             }
         }
     }

@@ -11,16 +11,22 @@ mod banner;
 mod config;
 mod engine;
 mod excerpt;
+mod flow;
 mod http;
 mod i18n;
+mod iac;
+mod lang;
 mod manifest;
 mod osv;
+mod profile;
 mod prompt;
 mod readme;
 mod report;
 mod rules;
 mod rules_data;
+mod rules_extra;
 mod scan;
+mod structure;
 #[cfg(test)]
 mod tests;
 mod upload;
@@ -214,6 +220,18 @@ struct ScanArgs {
     /// Pattern of files left out of the scan, .gitignore style (repeatable)
     #[arg(long, value_name = "GLOB")]
     exclude: Vec<String>,
+    /// Rule profile: recommended (default), strict (also the opt-in rules) or security (only security rules)
+    #[arg(long, value_name = "PROFILE")]
+    profile: Option<String>,
+    /// Turn a rule off: an id (C003), ids with * (I*), type:smell, group:tests or tag:owasp-a03 (repeatable, comma-separated)
+    #[arg(long, value_name = "RULES", value_delimiter = ',')]
+    disable: Vec<String>,
+    /// Turn a rule on, with the same selectors as --disable (repeatable, comma-separated)
+    #[arg(long, value_name = "RULES", value_delimiter = ',')]
+    enable: Vec<String>,
+    /// Report every finding: the molosk-ignore comments and the [[ignore]] entries of molosk.toml are not applied
+    #[arg(long)]
+    no_suppress: bool,
     /// Do not read dependency files
     #[arg(long)]
     no_deps: bool,
@@ -658,9 +676,17 @@ fn cmd_scan(args: ScanArgs, mut lang: i18n::Sources) -> ExitCode {
         }
     }
 
+    // what the project changes in the analysis: rules, severities, ignores, thresholds, its own rules
+    let overrides = profile::Overrides { profile: args.profile.clone(), disable: args.disable.clone(), enable: args.enable.clone(), show_all: args.no_suppress };
+    let profile = match profile::Profile::build(&project_cfg, &overrides) {
+        Ok(p) => p,
+        Err(e) => return fail(exit::USAGE, &t!("config.invalid", path = args.path.join(config::PROJECT_FILE).display(), err = e)),
+    };
+
     let mut excludes = project_cfg.exclude.clone();
     excludes.extend(args.exclude.iter().cloned());
     let opts = scan::Options {
+        profile,
         root: args.path.clone(),
         project: args.project.clone().or(project_cfg.project.clone()),
         excludes,

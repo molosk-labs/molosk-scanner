@@ -1,7 +1,9 @@
 //! Molosk rule catalog and the compiled version used by the analyzer.
 //!
-//! The definitions (ids, titles, descriptions, types and severities) live in
-//! `rules_data.rs`, generated from the official Molosk catalog.
+//! The definitions (ids, titles, descriptions, types and severities) of the platform's
+//! rules live in `rules_data.rs`, generated from the official Molosk catalog. The rules
+//! that only the scanner has, and the extra expressions that take the platform's rules to
+//! more languages, live in `rules_extra.rs`.
 
 use std::sync::OnceLock;
 
@@ -134,6 +136,10 @@ const FANCY_WB: &str = r"(?:(?<=[0-9A-Za-z_])(?![0-9A-Za-z_])|(?<![0-9A-Za-z_])(
 
 impl Matcher {
     pub fn new(pattern: &str) -> Matcher {
+        Matcher::try_new(pattern).unwrap_or_else(|e| panic!("invalid expression in the rule catalog: {e}\n{pattern}"))
+    }
+
+    pub fn try_new(pattern: &str) -> Result<Matcher, String> {
         let fancy = ["(?=", "(?!", "(?<=", "(?<!", r"\1"].iter().any(|m| pattern.contains(m));
         if fancy {
             let plain = pattern;
@@ -143,16 +149,27 @@ impl Matcher {
                 .delegate_size_limit(64 * 1024 * 1024)
                 .delegate_dfa_size_limit(16 * 1024 * 1024)
                 .build()
-                .unwrap_or_else(|e| panic!("invalid expression in the rule catalog: {e}\n{pattern}"));
+                .map_err(|e| e.to_string())?;
             let pre = regex::RegexBuilder::new(&strip_lookarounds(plain)).size_limit(64 * 1024 * 1024).dfa_size_limit(16 * 1024 * 1024).build().ok();
-            Matcher::Fancy { pre, re }
+            Ok(Matcher::Fancy { pre, re })
         } else {
             let re = regex::RegexBuilder::new(pattern)
                 .size_limit(64 * 1024 * 1024)
                 .dfa_size_limit(16 * 1024 * 1024)
                 .build()
-                .unwrap_or_else(|e| panic!("invalid expression in the rule catalog: {e}\n{pattern}"));
-            Matcher::Plain(re)
+                .map_err(|e| e.to_string())?;
+            Ok(Matcher::Plain(re))
+        }
+    }
+
+    /// First match at or after `from`: (start, end) in bytes.
+    pub fn find_at(&self, text: &str, from: usize) -> Option<(usize, usize)> {
+        if from > text.len() {
+            return None;
+        }
+        match self {
+            Matcher::Plain(re) => re.find_at(text, from).map(|m| (m.start(), m.end())),
+            Matcher::Fancy { re, .. } => re.find_from_pos(text, from).ok().flatten().map(|m| (m.start(), m.end())),
         }
     }
 
@@ -229,43 +246,321 @@ pub fn strip_lookarounds(pattern: &str) -> String {
     out
 }
 
-/// Rule with its expressions already compiled.
-pub struct Rule {
-    pub def: &'static RuleDef,
-    pub index: usize,
-    pub re: Option<Matcher>,
-    pub not: Option<Matcher>,
+/// Which text an expression looks at.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum View {
+    /// The line as written.
+    Raw,
+    /// The line with comments and string contents blanked (`lang::mask`).
+    Code,
 }
 
-impl Rule {
+/// Where a rule applies.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Scope {
+    /// Readable production code: not tests, examples or minified files.
+    Prod,
+    /// Only test files.
+    Tests,
+    /// Everywhere.
+    Any,
+}
+
+/// Request data, as the most used web frameworks expose it. `{{SRC}}` in an expression
+/// stands for it: a rule written as `sink(...{{SRC}}` finds input used right at the sink.
+const SRC: &str = r"(?:\breq(?:uest)?\.(?:query|params|body|headers|cookies|args|form|values|json|data|GET|POST|files|getParameter\(|getHeader\(|getQueryString\(|Query\b|Form\b|Headers\b|Cookies\b|QueryString\b|Params\b|URL\.Query\(\)|FormValue\(|PostFormValue\()|\$_(?:GET|POST|REQUEST|COOKIE|FILES)\b|\bparams\[|\bctx\.(?:query|params|request\.body)|\bc\.(?:Query|Param|PostForm|DefaultQuery|FormValue|QueryParam)\(|\br\.(?:URL\.Query\(\)|FormValue\(|PostFormValue\(|Header\.Get\()|\bRequest\.(?:Query|Form|Headers|Cookies|QueryString|Params)\b|\bRequest\[|\bHttpContext\.Request\.|\bgetParameter\()";
+
+fn expand(pattern: &str) -> std::borrow::Cow<'_, str> {
+    if pattern.contains("{{SRC}}") {
+        std::borrow::Cow::Owned(pattern.replace("{{SRC}}", SRC))
+    } else {
+        std::borrow::Cow::Borrowed(pattern)
+    }
+}
+
+/// One expression of a rule, for a set of languages.
+pub struct Pattern {
+    pub langs: &'static [&'static str],
+    /// Optional restriction by file extension.
+    pub ext: &'static [&'static str],
+    pub source: &'static str,
+    pub not_source: Option<&'static str>,
+    /// The file must contain this somewhere for the expression to apply.
+    pub file_has_source: Option<&'static str>,
+    /// The expression does not apply to a file that contains this.
+    pub file_not_source: Option<&'static str>,
+    pub view: View,
+    /// The expression runs over the whole file, not line by line.
+    pub multi: bool,
+    pub(crate) re: OnceLock<Matcher>,
+    pub(crate) not: OnceLock<Option<Matcher>>,
+    pub(crate) file_has: OnceLock<Option<Matcher>>,
+    pub(crate) file_not: OnceLock<Option<Matcher>>,
+    /// The expression can be tried once over the whole file before going line by line.
+    pub(crate) prefilter: OnceLock<bool>,
+}
+
+impl Pattern {
+    pub fn new(langs: &'static [&'static str], source: &'static str) -> Pattern {
+        Pattern {
+            langs,
+            ext: &[],
+            source,
+            not_source: None,
+            file_has_source: None,
+            file_not_source: None,
+            view: View::Raw,
+            multi: false,
+            re: OnceLock::new(),
+            not: OnceLock::new(),
+            file_has: OnceLock::new(),
+            file_not: OnceLock::new(),
+            prefilter: OnceLock::new(),
+        }
+    }
+
+    /// `false` only when the expression certainly matches no line of `text`. An expression
+    /// without anchors and without lookaround that matches a line also matches the whole
+    /// text, so one pass over the file spares a try on every line.
+    pub fn may_match(&self, text: &str) -> bool {
+        let plain = *self.prefilter.get_or_init(|| {
+            let source = expand(self.source).replace("[^", "[").replace("\\$", "").replace("\\^", "");
+            matches!(self.matcher(), Matcher::Plain(_)) && !source.contains('^') && !source.contains('$') && !source.contains("\\A") && !source.contains("\\z")
+        });
+        !plain || self.matcher().is_match(text)
+    }
+
+    pub fn matcher(&self) -> &Matcher {
+        self.re.get_or_init(|| Matcher::new(&expand(self.source)))
+    }
+
+    pub fn not_matcher(&self) -> Option<&Matcher> {
+        self.not.get_or_init(|| self.not_source.map(|p| Matcher::new(&expand(p)))).as_ref()
+    }
+
+    /// Compiles every expression now and reports the first invalid one. Used for the
+    /// rules written by the user: the built-in ones are checked by the tests.
+    pub fn check(&self) -> Result<(), String> {
+        let _ = self.re.set(Matcher::try_new(&expand(self.source))?);
+        let opt = |p: Option<&'static str>| p.map(|p| Matcher::try_new(&expand(p))).transpose();
+        let _ = self.not.set(opt(self.not_source)?);
+        let _ = self.file_has.set(opt(self.file_has_source)?);
+        let _ = self.file_not.set(opt(self.file_not_source)?);
+        Ok(())
+    }
+
     /// First match on the line, already accounting for the `not` exception.
     /// Returns (start, end) in bytes.
     pub fn find(&self, line: &str) -> Option<(usize, usize)> {
-        let hit = self.re.as_ref()?.find(line)?;
-        if self.not.as_ref().is_some_and(|not| not.is_match(line)) {
+        let hit = self.matcher().find(line)?;
+        if self.not_matcher().is_some_and(|not| not.is_match(line)) {
             return None;
         }
         Some(hit)
     }
+
+    /// Is the file one this expression applies to (`file_has` / `file_not`)?
+    pub fn file_ok(&self, text: &str) -> bool {
+        let has = self.file_has.get_or_init(|| self.file_has_source.map(|p| Matcher::new(&expand(p))));
+        if has.as_ref().is_some_and(|m| !m.is_match(text)) {
+            return false;
+        }
+        let not = self.file_not.get_or_init(|| self.file_not_source.map(|p| Matcher::new(&expand(p))));
+        !not.as_ref().is_some_and(|m| m.is_match(text))
+    }
+}
+
+/// Rule ready to be applied.
+pub struct Rule {
+    pub def: &'static RuleDef,
+    pub index: usize,
+    pub patterns: Vec<Pattern>,
+    pub scope: Scope,
+    /// Off unless the project turns it on (`[rules] enable`, or the `strict` profile).
+    pub opt_in: bool,
+    /// Standards the rule maps to: `cwe-89`, `owasp-a03`, `cert-str31-c`...
+    pub tags: Vec<&'static str>,
+    /// What the expression finds is a secret: it is hidden in every report.
+    pub secret: bool,
+    /// Written by the user in `molosk.toml`.
+    pub custom: bool,
+    /// How to fix it, for the rules written by the user.
+    pub custom_fix: Option<&'static str>,
+}
+
+impl Rule {
+    /// First match of the rule's main expression on the line, already accounting for
+    /// the `not` exception. Returns (start, end) in bytes.
+    pub fn find(&self, line: &str) -> Option<(usize, usize)> {
+        self.patterns.first()?.find(line)
+    }
+
+    /// Every language the rule looks at.
+    pub fn langs(&self) -> Vec<&'static str> {
+        let mut out: Vec<&'static str> = self.def.langs.to_vec();
+        for p in &self.patterns {
+            for l in p.langs {
+                if !out.contains(l) {
+                    out.push(l);
+                }
+            }
+        }
+        out
+    }
+
+    pub fn has_tag(&self, tag: &str) -> bool {
+        self.tags.iter().any(|t| t.eq_ignore_ascii_case(tag))
+    }
+}
+
+/// CWE ids of the "CWE Top 25 Most Dangerous Software Weaknesses" list (2023).
+const CWE_TOP_25: [u32; 25] = [787, 79, 89, 416, 78, 20, 125, 22, 352, 434, 862, 476, 287, 190, 502, 77, 119, 798, 918, 306, 362, 269, 94, 863, 276];
+
+fn with_derived(tags: &[&'static str]) -> Vec<&'static str> {
+    let mut out = tags.to_vec();
+    let top = tags.iter().filter_map(|t| t.strip_prefix("cwe-")).filter_map(|n| n.parse::<u32>().ok()).any(|n| CWE_TOP_25.contains(&n));
+    if top && !out.contains(&"cwe-top25") {
+        out.push("cwe-top25");
+    }
+    out
+}
+
+fn default_scope(kind: &str, id: &str) -> Scope {
+    // bugs, smells and hotspots: only in readable production code
+    if kind == "suspeita" || id == "V001" {
+        Scope::Any
+    } else {
+        Scope::Prod
+    }
+}
+
+/// The definitions of the built-in rules: the generated catalog and the scanner's own.
+pub fn defs() -> &'static [RuleDef] {
+    static CELL: OnceLock<&'static [RuleDef]> = OnceLock::new();
+    CELL.get_or_init(|| {
+        let own = crate::rules_extra::rules().iter().map(|x| RuleDef {
+            id: x.id,
+            kind: x.kind,
+            sev: x.sev,
+            group: x.group,
+            title: "",
+            why: "",
+            langs: x.langs,
+            ext: &[],
+            re: x.re,
+            not: x.not,
+            cap: x.cap,
+            func: x.func,
+            max: x.max,
+            min: x.min,
+            keep_comments: x.keep_comments,
+            file: x.file,
+            combo: false,
+        });
+        let all: Vec<RuleDef> = own.collect();
+        Box::leak(all.into_boxed_slice())
+    })
 }
 
 pub fn compiled() -> &'static [Rule] {
     static CELL: OnceLock<Vec<Rule>> = OnceLock::new();
     CELL.get_or_init(|| {
-        RULES
-            .iter()
-            .enumerate()
-            .map(|(index, def)| Rule { def, index, re: def.re.map(Matcher::new), not: def.not.map(Matcher::new) })
-            .collect()
+        use crate::rules_extra::{self, TAGS, WIDEN};
+        let own = rules_extra::rules();
+        let variants = |id: &str| -> Vec<Pattern> {
+            rules_extra::variants()
+                .iter()
+                .filter(|v| v.rule == id)
+                .map(|v| Pattern { not_source: v.not, view: v.view, multi: v.multi, file_has_source: v.file_has, file_not_source: v.file_not, ..Pattern::new(v.langs, v.re) })
+                .collect()
+        };
+        let mut out: Vec<Rule> = Vec::with_capacity(RULES.len() + own.len());
+        for def in RULES {
+            // a few rules of the platform also look at configuration and infrastructure files
+            let langs: &'static [&'static str] = match WIDEN.iter().find(|(id, _)| *id == def.id) {
+                Some((_, more)) => Box::leak([def.langs, more].concat().into_boxed_slice()),
+                None => def.langs,
+            };
+            let mut patterns: Vec<Pattern> = def.re.map(|re| Pattern { ext: def.ext, not_source: def.not, ..Pattern::new(langs, re) }).into_iter().collect();
+            patterns.extend(variants(def.id));
+            let tags = TAGS.iter().find(|(id, _)| *id == def.id).map_or(&[][..], |(_, t)| *t);
+            let secret = def.id == "V001" || def.id == "V002";
+            out.push(Rule { def, index: out.len(), patterns, scope: default_scope(def.kind, def.id), opt_in: false, tags: with_derived(tags), secret, custom: false, custom_fix: None });
+        }
+        for (def, x) in defs().iter().zip(own) {
+            let mut patterns: Vec<Pattern> = x
+                .re
+                .map(|re| Pattern { not_source: x.not, view: x.view, multi: x.multi, file_has_source: x.file_has, file_not_source: x.file_not, ..Pattern::new(x.langs, re) })
+                .into_iter()
+                .collect();
+            patterns.extend(variants(x.id));
+            out.push(Rule { def, index: out.len(), patterns, scope: x.scope, opt_in: x.opt_in, tags: with_derived(x.tags), secret: x.secret, custom: false, custom_fix: None });
+        }
+        out
     })
 }
 
-pub fn by_id(id: &str) -> &'static Rule {
-    compiled().iter().find(|r| r.def.id == id).unwrap_or_else(|| panic!("unknown rule: {id}"))
+/// Number of built-in rules.
+pub fn count() -> usize {
+    RULES.len() + crate::rules_extra::rules().len()
 }
 
-/// Public catalog, same as the one returned by `GET /api/code/rules` on the platform.
+pub fn find_id(id: &str) -> Option<&'static Rule> {
+    compiled().iter().find(|r| r.def.id == id)
+}
+
+pub fn by_id(id: &str) -> &'static Rule {
+    find_id(id).unwrap_or_else(|| panic!("unknown rule: {id}"))
+}
+
+/// Does a selector of `molosk.toml` pick this rule? A selector is a rule id (`C003`),
+/// an id with `*` (`I*`), `type:smell`, `group:tests`, `tag:owasp-a03`, or `*`.
+pub fn selects(selector: &str, rule: &Rule) -> bool {
+    let s = selector.trim();
+    if s == "*" {
+        return true;
+    }
+    if let Some(kind) = s.strip_prefix("type:") {
+        let kind = kind.trim();
+        return rule.def.kind.eq_ignore_ascii_case(kind) || (kind.eq_ignore_ascii_case("suspicious") && rule.def.kind == "suspeita");
+    }
+    if let Some(group) = s.strip_prefix("group:") {
+        let group = group.trim();
+        return rule.def.group.eq_ignore_ascii_case(group) || crate::i18n::rules::group_in(crate::i18n::Lang::En, rule.def.group).eq_ignore_ascii_case(group) || group_label(rule.def.group).eq_ignore_ascii_case(group);
+    }
+    if let Some(tag) = s.strip_prefix("tag:") {
+        return rule.has_tag(tag.trim());
+    }
+    match s.split_once('*') {
+        Some((head, tail)) if !tail.contains('*') => {
+            let id = rule.def.id;
+            id.len() >= head.len() + tail.len() && id[..head.len()].eq_ignore_ascii_case(head) && id[id.len() - tail.len()..].eq_ignore_ascii_case(tail)
+        }
+        Some(_) => false,
+        None => rule.def.id.eq_ignore_ascii_case(s),
+    }
+}
+
+fn scope_name(r: &Rule) -> &'static str {
+    let d = r.def;
+    if d.combo {
+        "combo"
+    } else if d.file {
+        "file"
+    } else if r.patterns.is_empty() && d.func.is_some() {
+        "structure"
+    } else {
+        "line"
+    }
+}
+
+/// Public catalog: the one returned by `GET /api/code/rules` on the platform, plus the
+/// rules, languages and standards that only the scanner knows.
 pub fn catalog_json() -> serde_json::Value {
+    catalog_of(compiled())
+}
+
+pub fn catalog_of<'a>(list: impl IntoIterator<Item = &'a Rule>) -> serde_json::Value {
     use serde_json::{json, Map, Value};
     // ids, types, severities and scopes are fixed; labels, titles and descriptions follow the language
     let mut types = Map::new();
@@ -280,9 +575,30 @@ pub fn catalog_json() -> serde_json::Value {
     for r in RATINGS {
         ratings.insert(r.id.into(), json!({ "label": rating_label(r.id), "about": rating_about(r.id) }));
     }
-    let rules: Vec<Value> = RULES
-        .iter()
-        .map(|r| json!({ "id": r.id, "type": r.kind, "sev": r.sev, "group": group_label(r.group), "title": title(r), "why": why(r), "fix": fix(r), "langs": r.langs, "scope": if r.combo { "combo" } else if r.file { "file" } else { "line" } }))
+    let rules: Vec<Value> = list
+        .into_iter()
+        .map(|r| {
+            let d = r.def;
+            let mut v = json!({ "id": d.id, "type": d.kind, "sev": d.sev, "group": group_label(d.group), "title": title(d), "why": why(d), "fix": rule_fix(r), "langs": r.langs(), "scope": scope_name(r) });
+            if !r.tags.is_empty() {
+                v["tags"] = json!(r.tags);
+            }
+            if r.opt_in {
+                v["optIn"] = json!(true);
+            }
+            if r.scope == Scope::Tests {
+                v["tests"] = json!(true);
+            }
+            if r.custom {
+                v["custom"] = json!(true);
+            }
+            v
+        })
         .collect();
     json!({ "types": types, "severities": sevs, "ratings": ratings, "rules": rules })
+}
+
+/// How to fix a finding of this rule, in the output language.
+pub fn rule_fix(r: &Rule) -> &'static str {
+    r.custom_fix.unwrap_or_else(|| fix(r.def))
 }
