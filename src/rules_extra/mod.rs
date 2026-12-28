@@ -169,6 +169,12 @@ pub fn variants() -> &'static [Variant] {
     CELL.get_or_init(|| [variants::VARIANTS, security::VARIANTS, quality::VARIANTS, structure::VARIANTS, iac::VARIANTS].concat())
 }
 
+/// Languages where the expression of a platform rule is not tried: the rule lists every
+/// first language, so it reaches the ones added later, and there it would be wrong.
+pub fn not_in(id: &str) -> &'static [&'static str] {
+    variants::NOT_IN.iter().find(|(rule, _)| *rule == id).map_or(&[], |(_, langs)| *langs)
+}
+
 /// Area of a rule, which is also the name of the file with its texts.
 pub fn area_of(id: &str) -> Option<&'static str> {
     [("security", security::RULES), ("quality", quality::RULES), ("structure", structure::RULES), ("iac", iac::RULES)].iter().find(|(_, list)| list.iter().any(|r| r.id == id)).map(|(name, _)| *name)

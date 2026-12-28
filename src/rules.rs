@@ -45,6 +45,8 @@ pub struct RuleDef {
     pub title: &'static str,
     pub why: &'static str,
     pub langs: &'static [&'static str],
+    /// Languages the expression is not tried on, even when `langs` covers them.
+    pub except: &'static [&'static str],
     /// Optional restriction by file extension.
     pub ext: &'static [&'static str],
     /// Expression tested line by line.
@@ -304,6 +306,7 @@ impl Pattern {
     pub fn new(langs: &'static [&'static str], source: &'static str) -> Pattern {
         Pattern {
             langs,
+            except: &[],
             ext: &[],
             source,
             not_source: None,
@@ -481,7 +484,7 @@ pub fn compiled() -> &'static [Rule] {
                 Some((_, more)) => Box::leak([def.langs, more].concat().into_boxed_slice()),
                 None => def.langs,
             };
-            let mut patterns: Vec<Pattern> = def.re.map(|re| Pattern { ext: def.ext, not_source: def.not, ..Pattern::new(langs, re) }).into_iter().collect();
+            let mut patterns: Vec<Pattern> = def.re.map(|re| Pattern { ext: def.ext, not_source: def.not, except: rules_extra::not_in(def.id), ..Pattern::new(langs, re) }).into_iter().collect();
             patterns.extend(variants(def.id));
             let tags = TAGS.iter().find(|(id, _)| *id == def.id).map_or(&[][..], |(_, t)| *t);
             let secret = def.id == "V001" || def.id == "V002";

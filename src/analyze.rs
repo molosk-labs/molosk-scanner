@@ -547,7 +547,7 @@ pub fn analyze_file(file: &str, text: &str, install: bool, profile: &Profile) ->
             continue;
         }
         for pat in &rule.patterns {
-            if !lang::covers(pat.langs, lang) || !(pat.ext.is_empty() || pat.ext.contains(&ext.as_str())) {
+            if !lang::covers(pat.langs, lang) || pat.except.contains(&lang.id) || !(pat.ext.is_empty() || pat.ext.contains(&ext.as_str())) {
                 continue;
             }
             let hay = match (pat.view, &masked) {
