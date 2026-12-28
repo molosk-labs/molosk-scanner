@@ -347,15 +347,6 @@ fn posix_join_dir(file: &str, rel: &str) -> String {
     parts.join("/")
 }
 
-fn is_comment_start(t: &str) -> bool {
-    t.starts_with("//")
-        || (t.starts_with('#') && !t.starts_with("#!"))
-        || t.starts_with('*')
-        || t.starts_with("<!--")
-        || t.starts_with(">>>")
-        || (t.starts_with("...") && t[3..].chars().next().is_some_and(char::is_whitespace))
-}
-
 /// A finding produced by a check written in code (`structure.rs`, `flow.rs`, `iac.rs`).
 #[derive(Debug, Clone)]
 pub struct Hit {
@@ -574,7 +565,7 @@ pub fn analyze_file(file: &str, text: &str, install: bool, profile: &Profile) ->
     let mut max_depth: i64 = 0;
     let mut decisions_n: u64 = 0;
     let mut long_lines = 0u32;
-    let mut comment = false;
+    let banner = if minified { lang::leading_comment_lines(text) } else { 0 };
     let th = &profile.thresholds;
     let unit = if lang.blocks == lang::Blocks::Indent && !lang.legacy { indent_unit(&lines) } else { 4 };
     // the first languages count braces even where the language has no blocks of its own, as they always did
@@ -620,22 +611,13 @@ pub fn analyze_file(file: &str, text: &str, install: bool, profile: &Profile) ->
             continue;
         }
         let t = raw.trim_start();
-        // comments: most rules do not look at them
-        let is_comment = if lang.legacy {
-            let mut is_comment = comment || (is_comment_start(t) && !(lang.id == "cs" && t.starts_with('#')) && !(lang.id == "rs" && t.starts_with("#[")));
-            if lang.id != "py" && lang.id != "sh" {
-                if !comment && t.starts_with("/*") {
-                    is_comment = true;
-                }
-                if t.contains("/*") && !t.contains("*/") {
-                    comment = true;
-                } else if comment && t.contains("*/") {
-                    comment = false;
-                }
-            }
-            is_comment
-        } else {
-            masked.as_ref().is_some_and(|m| m.comment_only[i])
+        // Comments: most rules do not look at them. A line is one only when the reading of the language
+        // finds nothing but comment text on it. How the line starts does not tell: `/*` inside a string
+        // opens no comment, and `*p = 1`, `#secret = 1` or the `*)` of a shell `case` are code. A minified
+        // file has no such reading: only the comments that open it are told apart.
+        let is_comment = match masked.as_ref() {
+            Some(m) => m.comment_only[i],
+            None => i < banner,
         };
         if !minified && raw.len() > th.line_length as usize && !is_comment {
             long_lines += 1;
@@ -650,10 +632,8 @@ pub fn analyze_file(file: &str, text: &str, install: bool, profile: &Profile) ->
                 max_depth = max_depth.max(level as i64);
             }
         }
-        // Nesting by braces is read on the code alone, and on every line: the braces of a text, of a
-        // comment or of a template kept in a string (`@if (x) { ... }`, `{{ value }}`) open no block,
-        // and a line taken for a comment (a `/*` inside a string starts one, read line by line) still
-        // closes the blocks it closes.
+        // Nesting by braces is read on the code alone: the braces of a text, of a comment or of a
+        // template kept in a string (`@if (x) { ... }`, `{{ value }}`) open no block.
         if counts_braces {
             let code = view_of(i, View::Code);
             if code.len() < 2000 {

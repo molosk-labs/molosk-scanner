@@ -455,24 +455,31 @@ struct Yaml<'a> {
 }
 
 /// The line without its `#` comment. A `#` inside quotes is text.
-fn strip_comment(line: &str) -> &str {
+///
+/// `quote` is the quote still open when the line starts, and the one left open when it ends. In
+/// the script of a block scalar (`script`) a string goes on past the end of its line: a line of it
+/// that starts with `#` is text of the string, and what follows the closing quote is a command.
+/// There any quote opens a string, and a backslash takes the quote after it as text.
+fn strip_comment<'a>(line: &'a str, quote: &mut u8, script: bool) -> &'a str {
     let b = line.as_bytes();
-    let mut quote = 0u8;
     let mut i = 0;
     while i < b.len() {
         let c = b[i];
-        if quote != 0 {
-            if c == b'\\' && quote == b'"' {
+        if *quote != 0 {
+            if c == b'\\' && *quote == b'"' {
                 i += 2;
                 continue;
             }
-            if c == quote {
-                quote = 0;
+            if c == *quote {
+                *quote = 0;
             }
         } else if c == b'#' && (i == 0 || b[i - 1] == b' ' || b[i - 1] == b'\t') {
             return &line[..i];
-        } else if (c == b'"' || c == b'\'') && (i == 0 || matches!(b[i - 1], b' ' | b'\t' | b':' | b'-' | b'[' | b'{' | b',' | b'=' | b'(')) {
-            quote = c;
+        } else if c == b'\\' && script {
+            i += 2;
+            continue;
+        } else if (c == b'"' || c == b'\'') && (script || i == 0 || matches!(b[i - 1], b' ' | b'\t' | b':' | b'-' | b'[' | b'{' | b',' | b'=' | b'(')) {
+            *quote = c;
         }
         i += 1;
     }
@@ -515,8 +522,15 @@ impl<'a> Yaml<'a> {
         let mut ls: Vec<L<'a>> = Vec::with_capacity(lines.len());
         // column of the key whose block scalar is being read
         let mut scalar_of: Option<usize> = None;
+        let mut quote = 0u8;
         for raw in lines {
-            let text = strip_comment(raw).trim_end();
+            // a quote stays open from one line to the next only inside the text of a block scalar
+            let lead = raw.len() - raw.trim_start().len();
+            let script = scalar_of.is_some_and(|col| lead > col || raw.trim().is_empty());
+            if !script {
+                quote = 0;
+            }
+            let text = strip_comment(raw, &mut quote, script).trim_end();
             let t = text.trim_start();
             let indent = text.len() - t.len();
             if let Some(col) = scalar_of {
