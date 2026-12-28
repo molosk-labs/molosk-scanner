@@ -182,6 +182,8 @@ pub struct Data {
     pub baseline: Option<(u64, u64, u64)>,
     /// Line coverage in percent, when a coverage report was read.
     pub coverage: Option<f64>,
+    /// Branch coverage in percent, when the report counts branches.
+    pub branch_coverage: Option<f64>,
 }
 
 pub const RATING_IDS: [&str; 4] = ["suspicion", "security", "reliability", "maintainability"];
@@ -232,7 +234,9 @@ impl Data {
         if base.is_object() {
             d.baseline = Some((n(&base["newFindings"]), n(&base["known"]), n(&base["fixed"])));
         }
-        d.coverage = report["coverage"]["lineRate"].as_f64().filter(|r| (0.0..=100.0).contains(r));
+        let rate = |key: &str| report["coverage"][key].as_f64().filter(|r| (0.0..=100.0).contains(r));
+        d.coverage = rate("lineRate");
+        d.branch_coverage = rate("branchRate");
         Ok(d)
     }
 
@@ -888,7 +892,11 @@ pub fn summary_markdown(d: &Data) -> String {
         let _ = writeln!(out, "**{}:** {}\n", t!("banner.libs.title"), t!("banner.libs.skipped"));
     }
     if let Some(rate) = d.coverage {
-        let _ = writeln!(out, "**{}:** {}\n", t!("banner.md.coverage_label"), t!("banner.md.coverage", lines = i18n::decimal(rate)));
+        let text = match d.branch_coverage {
+            Some(branches) => t!("banner.md.coverage_branches", lines = i18n::decimal(rate), branches = i18n::decimal(branches)),
+            None => t!("banner.md.coverage", lines = i18n::decimal(rate)),
+        };
+        let _ = writeln!(out, "**{}:** {text}\n", t!("banner.md.coverage_label"));
     }
     if let Some((new, known, fixed)) = d.baseline {
         let _ = writeln!(out, "**{}:** {}\n", t!("banner.md.baseline_label"), t!("banner.md.baseline", new = i18n::thousands(new), known = i18n::thousands(known), fixed = i18n::thousands(fixed)));

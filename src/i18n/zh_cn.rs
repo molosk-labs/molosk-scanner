@@ -615,6 +615,7 @@ pub static MESSAGES: &[(&str, &str)] = &[
     ("banner.md.foot", "由 Molosk Scanner 在本次运行中生成。源代码未发送到任何地方。"),
     ("banner.md.coverage_label", "测试覆盖率"),
     ("banner.md.coverage", "行 {lines}%"),
+    ("banner.md.coverage_branches", "行 {lines}%，分支 {branches}%"),
     ("banner.md.baseline_label", "与基线比较"),
     ("banner.md.baseline", "新增 {new} 个，已知 {known} 个，已消失 {fixed} 个"),
     ("banner.md.gate_failed", "质量门禁：未通过"),

@@ -910,6 +910,10 @@ fn banners_are_self_contained_svg_in_every_model_and_theme() {
     assert!(md.contains("Portão de qualidade: reprovado") && md.contains("- 2 achado(s) novo(s) com severidade major ou pior"), "{md}");
     // a reason is plain text: no link and no markup of its own
     assert!(!md.contains("[link](http://x)") && !md.contains("<b>html</b>"), "{md}");
+    // with branches counted, both rates are shown
+    full["coverage"] = serde_json::json!({ "lineRate": 80.0, "branchRate": 62.5 });
+    let md = crate::banner::summary_markdown(&Data::from_report(&full, true).unwrap());
+    assert!(md.contains("**Cobertura de testes:** 80,0% das linhas, 62,5% dos ramos"), "{md}");
 }
 
 #[test]

@@ -616,6 +616,7 @@ pub static MESSAGES: &[(&str, &str)] = &[
     ("banner.md.foot", "Gerado pelo Molosk Scanner nesta execução. O código-fonte não foi enviado a lugar nenhum."),
     ("banner.md.coverage_label", "Cobertura de testes"),
     ("banner.md.coverage", "{lines}% das linhas"),
+    ("banner.md.coverage_branches", "{lines}% das linhas, {branches}% dos ramos"),
     ("banner.md.baseline_label", "Comparado com a base"),
     ("banner.md.baseline", "{new} novo(s), {known} já conhecido(s), {fixed} que não aparece(m) mais"),
     ("banner.md.gate_failed", "Portão de qualidade: reprovado"),
