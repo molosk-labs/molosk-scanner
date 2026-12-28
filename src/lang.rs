@@ -324,7 +324,8 @@ fn regex_starts(out: &[u8], i: usize) -> bool {
         return true;
     }
     let p = out[j - 1];
-    if b"(,=:[!&|?{};+-*%<>~^".contains(&p) {
+    // no `<`: `</b>` closes a tag (JSX, or HTML written inside a template), it compares nothing
+    if b"(,=:[!&|?{};+-*%>~^".contains(&p) {
         return true;
     }
     if is_ident(p) {
@@ -335,6 +336,77 @@ fn regex_starts(out: &[u8], i: usize) -> bool {
         return matches!(&out[k..j], b"return" | b"typeof" | b"case" | b"in" | b"of" | b"delete" | b"void" | b"throw" | b"new" | b"do" | b"else");
     }
     false
+}
+
+/// The `/` that closes the regular expression opened at `open`, when it closes on the same line.
+fn regex_end(b: &[u8], open: usize) -> Option<usize> {
+    let (mut k, mut in_class) = (open + 1, false);
+    while k < b.len() && b[k] != b'\n' {
+        match b[k] {
+            b'\\' => k += 1,
+            b'[' => in_class = true,
+            b']' => in_class = false,
+            b'/' if !in_class => return Some(k),
+            _ => {}
+        }
+        k += 1;
+    }
+    None
+}
+
+/// The mark that closes the template literal opened at `open`, or the end of the text.
+/// What is inside `${ ... }` is code: it may hold strings, comments and other template literals,
+/// and none of their marks or braces ends the outer one.
+fn template_end(b: &[u8], open: usize) -> usize {
+    // what is open, from the outside in: `None` a template literal, `Some(n)` a `${` with n braces open inside
+    let mut stack: Vec<Option<u32>> = vec![None];
+    let mut k = open + 1;
+    while k < b.len() {
+        let c = b[k];
+        match stack.last_mut() {
+            Some(None) => match c {
+                b'\\' => k += 1,
+                b'`' => {
+                    stack.pop();
+                    if stack.is_empty() {
+                        return k;
+                    }
+                }
+                b'$' if b.get(k + 1) == Some(&b'{') => {
+                    stack.push(Some(0));
+                    k += 1;
+                }
+                _ => {}
+            },
+            Some(Some(depth)) => match c {
+                b'`' => stack.push(None),
+                b'{' => *depth += 1,
+                b'}' if *depth == 0 => {
+                    stack.pop();
+                }
+                b'}' => *depth -= 1,
+                b'"' | b'\'' => {
+                    k += 1;
+                    while k < b.len() && b[k] != c && b[k] != b'\n' {
+                        k += if b[k] == b'\\' { 2 } else { 1 };
+                    }
+                }
+                b'/' if b.get(k + 1) == Some(&b'/') => {
+                    while k < b.len() && b[k] != b'\n' {
+                        k += 1;
+                    }
+                }
+                b'/' if b.get(k + 1) == Some(&b'*') => {
+                    k = b[k + 2..].windows(2).position(|w| w == b"*/").map_or(b.len(), |p| k + 3 + p);
+                }
+                b'/' if regex_starts(b, k) => k = regex_end(b, k).unwrap_or(k),
+                _ => {}
+            },
+            None => return k,
+        }
+        k += 1;
+    }
+    b.len()
 }
 
 pub fn mask(text: &str, lang: &Lang) -> Masked {
@@ -368,11 +440,21 @@ pub fn mask(text: &str, lang: &Lang) -> Masked {
             }
         }};
     }
+    // what escapes a quote inside "..." and inside '...': a backslash in most languages
+    let (dq_escape, sq_escape) = match lang.id {
+        // PowerShell escapes with a backtick, and only inside "...": `'C:\'` ends at its second quote
+        "ps" => (Some(b'`'), None),
+        // XML and Visual Basic have no escape: `"bin\"` is a whole value
+        "msbuild" | "vb" => (None, None),
+        // '...' is taken as written (a quote is doubled, not escaped)
+        "sql" | "sh" | "k8s" | "compose" | "cfn" | "gha" | "ci" | "yaml" => (Some(b'\\'), None),
+        _ => (Some(b'\\'), Some(b'\\')),
+    };
     // end of a quoted run starting after `from`: closing quote on the same line, or the line end
-    let close_on_line = |from: usize, q: u8, escapes: bool| -> usize {
+    let close_on_line = |from: usize, q: u8, escape: Option<u8>| -> usize {
         let mut k = from;
         while k < b.len() && b[k] != b'\n' {
-            if escapes && b[k] == b'\\' {
+            if escape == Some(b[k]) {
                 k += 2;
                 continue;
             }
@@ -383,6 +465,9 @@ pub fn mask(text: &str, lang: &Lang) -> Masked {
         }
         k.min(b.len())
     };
+    // where the scan goes on after a quoted run: past the closing quote, or at the line break
+    // when the run was left open (the loop counts the break itself)
+    let past = |end: usize| if end < b.len() && b[end] == b'\n' { end } else { (end + 1).min(b.len()) };
     let find = |from: usize, token: &[u8]| -> usize {
         if from >= b.len() {
             return b.len();
@@ -446,6 +531,19 @@ pub fn mask(text: &str, lang: &Lang) -> Masked {
         }
         at_bol = false;
         let l = line.min(lines - 1);
+        // PowerShell here-strings: `@"` or `@'` ends its line, `"@` or `'@` starts the last one
+        if lang.id == "ps" && c == b'@' && matches!(b.get(i + 1), Some(b'"' | b'\'')) && b[i + 2..].iter().take_while(|x| **x != b'\n').all(u8::is_ascii_whitespace) {
+            let end = find(i + 2, &[b'\n', b[i + 1], b'@']);
+            blank!(i + 2, end, false);
+            has_other[l] = true;
+            if end < b.len() {
+                // the break before the closing mark
+                line += 1;
+                has_other[line.min(lines - 1)] = true;
+            }
+            i = (end + 3).min(b.len());
+            continue;
+        }
         // strings
         if c == b'"' && s & (DQ | TRIPLE | VERBATIM) != 0 {
             if s & TRIPLE != 0 && starts(b, i, "\"\"\"") {
@@ -474,10 +572,10 @@ pub fn mask(text: &str, lang: &Lang) -> Masked {
                 continue;
             }
             if s & DQ != 0 {
-                let end = close_on_line(i + 1, b'"', true);
+                let end = close_on_line(i + 1, b'"', dq_escape);
                 blank!(i + 1, end, false);
                 has_other[l] = true;
-                i = (end + 1).min(b.len());
+                i = past(end);
                 continue;
             }
         }
@@ -490,16 +588,16 @@ pub fn mask(text: &str, lang: &Lang) -> Masked {
                     i = (end + 3).min(b.len());
                     continue;
                 }
-                let end = close_on_line(i + 1, b'\'', lang.id != "sql" && lang.id != "sh");
+                let end = close_on_line(i + 1, b'\'', sq_escape);
                 blank!(i + 1, end, false);
                 has_other[l] = true;
-                i = (end + 1).min(b.len());
+                i = past(end);
                 continue;
             }
             if s & SQ_CHAR != 0 {
                 // 'x', '\n', '\u{1F600}': a short run closed on the same line
                 let end = if i + 1 < b.len() && b[i + 1] == b'\\' {
-                    let e = close_on_line(i + 2, b'\'', false);
+                    let e = close_on_line(i + 2, b'\'', None);
                     (e < b.len() && b[e] == b'\'' && e - i <= 12).then_some(e)
                 } else {
                     let width = text[i + 1..].chars().next().map_or(1, char::len_utf8);
@@ -515,11 +613,8 @@ pub fn mask(text: &str, lang: &Lang) -> Masked {
             }
         }
         if c == b'`' && s & BACKTICK != 0 {
-            let mut k = i + 1;
-            while k < b.len() && b[k] != b'`' {
-                k += if b[k] == b'\\' { 2 } else { 1 };
-            }
-            let k = k.min(b.len());
+            // a Go raw string has no escape: `C:\` ends at its second mark
+            let k = if lang.id == "go" { find(i + 1, b"`") } else { template_end(b, i) };
             blank!(i + 1, k, false);
             has_other[l] = true;
             i = (k + 1).min(b.len());
@@ -542,21 +637,7 @@ pub fn mask(text: &str, lang: &Lang) -> Masked {
             }
         }
         if c == b'/' && s & REGEX != 0 && i + 1 < b.len() && b[i + 1] != b'/' && b[i + 1] != b'*' && regex_starts(&out, i) {
-            let (mut k, mut in_class, mut closed) = (i + 1, false, false);
-            while k < b.len() && b[k] != b'\n' {
-                match b[k] {
-                    b'\\' => k += 1,
-                    b'[' => in_class = true,
-                    b']' => in_class = false,
-                    b'/' if !in_class => {
-                        closed = true;
-                        break;
-                    }
-                    _ => {}
-                }
-                k += 1;
-            }
-            if closed {
+            if let Some(k) = regex_end(b, i) {
                 blank!(i + 1, k, false);
                 has_other[l] = true;
                 i = k + 1;
@@ -650,6 +731,43 @@ mod tests {
         assert_eq!(code("sh", "echo $# ${#a} # tail"), "echo $# ${#a}       ");
         assert_eq!(code("docker", "RUN echo a # b\n# c"), "RUN echo a # b\n   ");
         assert_eq!(code("sql", "SELECT 'it''s' -- c\nFROM t"), "SELECT '  '' '     \nFROM t");
+    }
+
+    #[test]
+    fn quotes_follow_the_escapes_of_each_language() {
+        // PowerShell: the backtick escapes inside "...", nothing does inside '...'
+        assert_eq!(code("ps", "$a.TrimEnd('\\') + \"x`\"y\" + $b"), "$a.TrimEnd(' ') + \"    \" + $b");
+        // ...and a here-string runs to the line that starts with its closing mark
+        assert_eq!(code("ps", "$t = @\"\n{ a }\n\"@ + $x"), "$t = @\"\n     \n\"@ + $x");
+        assert_eq!(code("ps", "$t = @'\n{ a }\n'@\n$y = 1"), "$t = @'\n     \n'@\n$y = 1");
+        assert_eq!(code("ps", "$t = @\"\n\"@\n$y = '}'"), "$t = @\"\n\"@\n$y = ' '");
+        // XML and Visual Basic have no escape
+        assert_eq!(code("msbuild", "<A B=\"bin\\\" C=\"x\" />"), "<A B=\"    \" C=\" \" />");
+        assert_eq!(code("vb", "s = \"C:\\\" & t"), "s = \"   \" & t");
+        // YAML takes '...' as written
+        assert_eq!(code("yaml", "a: 'C:\\' # note"), "a: '   '       ");
+        // a Go raw string has no escape either
+        assert_eq!(code("go", "a := `C:\\` + b"), "a := `   ` + b");
+    }
+
+    #[test]
+    fn a_template_literal_ends_at_its_own_mark() {
+        // one written inside `${ }` belongs to the outer one, and so do the braces and quotes of the code there
+        let inner = "<ul>${list.map((x) => `<li>${x.name || '}'}</li><i>${x.note}</i>`).join('')}</ul>";
+        assert_eq!(code("js", &format!("const a = `{inner}`; b = {{ c }};")), format!("const a = `{}`; b = {{ c }};", " ".repeat(inner.len())));
+        let inner = "a ${ f({ k: \"`\" }) /* ` */ } b \\` c \\${ d";
+        assert_eq!(code("js", &format!("x = `{inner}` + y;")), format!("x = `{}` + y;", " ".repeat(inner.len())));
+        // a closing tag opens no regular expression: the template literal after it is still read as one
+        assert_eq!(code("js", "const a = <b>x</b>; const t = <i>{`y`}</i>;"), "const a = <b>x</b>; const t = <i>{` `}</i>;");
+        assert_eq!(code("js", "const ok = (s) => /^[a-z/]+$/.test(s) && n / 2 > 1;"), "const ok = (s) => /         /.test(s) && n / 2 > 1;");
+    }
+
+    #[test]
+    fn a_quote_left_open_does_not_shift_the_lines() {
+        let m = mask("s = \"open\n// note\nx = 1;", by_id("js").unwrap());
+        assert_eq!(m.comment_only, vec![false, true, false]);
+        // the next line still starts a line: a `#` there is a comment in a Dockerfile
+        assert_eq!(code("docker", "RUN echo \"a\n# note\nRUN b"), "RUN echo \" \n      \nRUN b");
     }
 
     #[test]
