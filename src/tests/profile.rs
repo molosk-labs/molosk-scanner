@@ -334,3 +334,27 @@ fn a_dockerignore_answers_for_copy_dot() {
     assert!(!found(&[("api/Dockerfile", docker), (".dockerignore", ".env\n")]));
     assert!(!found(&[("docker/api.Dockerfile", docker), ("docker/api.Dockerfile.dockerignore", ".env\n")]));
 }
+
+#[test]
+fn a_class_that_does_two_jobs() {
+    let on = "[rules]\nenable = [\"C106\"]\n";
+    // three methods work on the orders, three on the mail: nothing ties the two halves
+    let split = "public class Backoffice {\n    private readonly List<Order> _orders = new();\n    private readonly SmtpClient _smtp;\n    private string _sender;\n\n    public void Add(Order o) { _orders.Add(o); }\n    public int Count() { return _orders.Count; }\n    public void Clear() { _orders.Clear(); }\n\n    public void Connect() { _smtp.Connect(_sender); }\n    public void Send(string to) { _smtp.Send(_sender, to); }\n    public void Close() { _smtp.Close(); }\n}\n";
+    let r = scan(on, &[("src/Backoffice.cs", split)]);
+    let f = r.findings.iter().find(|f| f.rule == "C106").unwrap_or_else(|| panic!("{:?}", rules(&r)));
+    assert_eq!((f.line, f.detail.as_deref()), (1, Some("Backoffice: 2 groups of methods that share no field (3 + 3 methods)")));
+    // off unless the project asks for it
+    assert!(!rules(&scan("", &[("src/Backoffice.cs", split)])).contains(&"C106"));
+    // one method that uses both halves ties the class together
+    let tied = split.replace("public void Close() { _smtp.Close(); }", "public void Close() { _smtp.Close(); _orders.Clear(); }");
+    assert!(!rules(&scan(on, &[("src/Backoffice.cs", &tied)])).contains(&"C106"));
+    // and so does a call from one half to the other
+    let called = split.replace("public void Clear() { _orders.Clear(); }", "public void Clear() { _orders.Clear(); Close(); }");
+    assert!(!rules(&scan(on, &[("src/Backoffice.cs", &called)])).contains(&"C106"));
+
+    // Python: the fields are what the methods reach through self
+    let py = "class Backoffice:\n    def add(self, o):\n        self.orders.append(o)\n\n    def count(self):\n        return len(self.orders)\n\n    def clear(self):\n        self.orders.clear()\n\n    def connect(self):\n        self.smtp.connect(self.sender)\n\n    def send(self, to):\n        self.smtp.send(self.sender, to)\n\n    def close(self):\n        self.smtp.close()\n";
+    assert!(rules(&scan(on, &[("app/backoffice.py", py)])).contains(&"C106"));
+    let py_tied = py.replace("        self.smtp.close()\n", "        self.smtp.close()\n        self.clear()\n");
+    assert!(!rules(&scan(on, &[("app/backoffice.py", &py_tied)])).contains(&"C106"));
+}

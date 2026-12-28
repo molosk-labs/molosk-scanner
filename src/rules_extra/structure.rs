@@ -20,6 +20,7 @@ pub const RULES: &[ExtraDef] = &[
     ExtraDef { id: "C025", sev: "minor", group: "Design", langs: CODE, func: SHAPE, file: true, min: 5, max: 1, tags: &["sonar-s1200"], ..DEF },
     // found by the engine, across the files of the project (`architecture.rs`)
     ExtraDef { id: "C100", sev: "minor", group: "Design", langs: &["js", "py", "java", "kt", "scala", "groovy", "c", "cpp", "objc", "dart", "php", "rb"], func: Some("project"), min: 10, max: 25, tags: &["cwe-1047"], ..DEF },
+    ExtraDef { id: "C106", sev: "minor", group: "Design", langs: &["cs", "java", "kt", "js", "py", "php", "rb", "swift", "dart", "scala", "cpp", "rs", "groovy"], func: SHAPE, opt_in: true, min: 15, max: 3, tags: &["cwe-1054"], ..DEF },
     ExtraDef { id: "C107", sev: "major", group: "Design", langs: CODE, func: Some("project"), min: 15, max: 50, ..DEF },
     ExtraDef { id: "C026", sev: "minor", group: "Dead code", langs: CODE, func: SHAPE, min: 2, tags: &["sonar-s1186"], ..DEF },
     ExtraDef { id: "C047", sev: "minor", group: "Duplicação", langs: CODE, func: SHAPE, min: 5, tags: &["sonar-s4144"], ..DEF },

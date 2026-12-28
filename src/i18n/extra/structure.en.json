@@ -74,6 +74,11 @@
       "title": "Dependency the project forbids",
       "why": "The project says in molosk.toml that this part of the code must not depend on that one. An import across that line ties together layers that were meant to change apart.",
       "fix": "Depend on an abstraction that belongs to the importing layer and let the other side implement it, or move the code to the layer where it belongs."
+    },
+    "C106": {
+      "title": "Class with groups of methods that share nothing",
+      "why": "The methods of this class fall into groups that use different fields and never call each other. The class is doing more than one job, and each of them is harder to find, to test and to change.",
+      "fix": "Split the class along those groups, each one with the fields it uses."
     }
   }
 }

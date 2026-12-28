@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use crate::analyze::Hit;
 use crate::i18n::t;
 
-use super::{Import, Kind, Tree};
+use super::{Func, Import, Kind, Tree};
 
 /// What makes a function harder to test: each one is one more path through it.
 fn decisions(lang: &str, code: &str) -> usize {
@@ -165,6 +165,117 @@ fn is_test_function(lang: &str, name: &str, header: &str, raw_before: &str) -> b
     }
 }
 
+/// Methods a class needs before its cohesion is looked at, and methods a group needs to count.
+const COHESION_METHODS: usize = 6;
+const COHESION_GROUP: usize = 3;
+
+/// The name a line of a class body declares as a field: `private readonly IFoo _foo;`,
+/// `private val name: String`, `public count = 0`, `protected $items = [];`.
+fn field_name(line: &str) -> Option<&str> {
+    let t = line.trim();
+    let m = rx!(r"^(?:(?:private|protected|public|internal|readonly|static|final|volatile|var|val|let|lateinit|late|mutable|const|pub(?:\([^)]*\))?)\s+)+").find(t)?;
+    let rest = &t[m.end()..];
+    let decl = rest.split(['=', ';', '{']).next().unwrap_or("").trim_end();
+    if decl.contains('(') || decl.is_empty() {
+        return None; // a method
+    }
+    // `name: Type` or `Type name`
+    let named = match decl.find(':') {
+        Some(i) if !decl[i..].starts_with("::") => decl[..i].trim_end(),
+        _ => decl,
+    };
+    let name = rx!(r"\$?([A-Za-z_]\w*)$").captures(named)?.get(1)?.as_str();
+    (!matches!(name, "class" | "struct" | "interface" | "enum" | "fn" | "fun" | "func" | "def" | "function")).then_some(name)
+}
+
+/// The groups of methods of a class that share no field and never call each other (LCOM4),
+/// as the number of methods of each group, biggest first. `None` when the class holds together,
+/// is too small to say, or keeps no state that can be seen.
+fn method_groups(tree: &Tree, class: usize) -> Option<Vec<usize>> {
+    let lang = tree.ctx.lang.id;
+    if !matches!(lang, "cs" | "java" | "kt" | "js" | "py" | "php" | "rb" | "swift" | "dart" | "scala" | "cpp" | "rs" | "groovy") {
+        return None;
+    }
+    let class_name = tree.blocks[class].name.as_str();
+    let methods: Vec<&Func> = tree
+        .funcs
+        .iter()
+        .filter(|f| f.class == Some(class) && tree.blocks[f.block].parent.is_some_and(|p| tree.func_of(p).is_none()))
+        .filter(|f| !(lang == "cs" && matches!(f.name.as_str(), "get" | "set" | "init" | "add" | "remove")))
+        .filter(|f| !f.name.is_empty() && f.name != class_name && !matches!(f.name.as_str(), "constructor" | "init" | "__init__" | "new" | "initialize" | "__construct" | "dispose" | "Dispose" | "toString" | "ToString" | "equals" | "Equals" | "hashCode" | "GetHashCode" | "__repr__" | "__str__" | "__eq__" | "__hash__"))
+        .filter(|f| !rx!(r"\bstatic\b").is_match(&tree.blocks[f.block].header))
+        .collect();
+    if methods.len() < COHESION_METHODS {
+        return None;
+    }
+    // fields declared in the body of the class, outside its methods
+    let inner: Vec<(usize, usize)> = tree.descendants(class).into_iter().map(|b| &tree.blocks[b]).filter(|b| matches!(b.kind, Kind::Func | Kind::Lambda)).map(|b| (b.head, b.close)).collect();
+    let fields: Vec<&str> = tree.body_code(class).filter(|(i, _)| !inner.iter().any(|(a, z)| i >= a && i <= z)).filter_map(|(_, l)| field_name(l)).collect();
+    let implicit = matches!(lang, "cs" | "java" | "kt" | "dart" | "scala" | "cpp" | "swift" | "groovy");
+    let word = |text: &str, name: &str| {
+        text.match_indices(name).any(|(at, _)| {
+            let b = text.as_bytes();
+            let ident = |c: u8| c.is_ascii_alphanumeric() || c == b'_' || c == b'$';
+            (at == 0 || !(ident(b[at - 1]) || b[at - 1] == b'.')) && b.get(at + name.len()).is_none_or(|c| !ident(*c))
+        })
+    };
+    // what each method touches: fields (as `f:name`) and other methods (as their index)
+    let n = methods.len();
+    let mut parent: Vec<usize> = (0..n).collect();
+    fn root(parent: &mut [usize], mut i: usize) -> usize {
+        while parent[i] != i {
+            parent[i] = parent[parent[i]];
+            i = parent[i];
+        }
+        i
+    }
+    let mut owner: HashMap<String, usize> = HashMap::new();
+    let mut touches = vec![false; n];
+    for (mi, f) in methods.iter().enumerate() {
+        let text = tree.body_text(f.block);
+        let mut members: Vec<String> = rx!(r"(?:\bthis\.|\bself\.|\$this->|@)([A-Za-z_]\w*)").captures_iter(&text).map(|c| c[1].to_string()).collect();
+        if implicit {
+            members.extend(fields.iter().filter(|name| word(&text, name)).map(|name| name.to_string()));
+        }
+        for (oi, other) in methods.iter().enumerate() {
+            let called = members.iter().any(|m| *m == other.name) || (implicit && word(&text, &other.name) && text.contains(&format!("{}(", other.name)));
+            if oi != mi && called {
+                let (a, b) = (root(&mut parent, mi), root(&mut parent, oi));
+                parent[a] = b;
+                touches[mi] = true;
+                touches[oi] = true;
+            }
+        }
+        for member in members {
+            if methods.iter().any(|m| m.name == member) {
+                continue;
+            }
+            touches[mi] = true;
+            match owner.get(&member) {
+                Some(&first) => {
+                    let (a, b) = (root(&mut parent, mi), root(&mut parent, first));
+                    parent[a] = b;
+                }
+                None => {
+                    owner.insert(member, mi);
+                }
+            }
+        }
+    }
+    if owner.len() < 2 {
+        return None; // one field, or none that can be seen
+    }
+    let mut sizes: HashMap<usize, usize> = HashMap::new();
+    for i in 0..n {
+        if touches[i] {
+            *sizes.entry(root(&mut parent, i)).or_insert(0) += 1;
+        }
+    }
+    let mut groups: Vec<usize> = sizes.into_values().filter(|size| *size >= COHESION_GROUP).collect();
+    groups.sort_unstable_by(|a, b| b.cmp(a));
+    (groups.len() >= 2).then_some(groups)
+}
+
 pub fn check(tree: &Tree, imports: &[Import], hits: &mut Vec<Hit>) {
     let ctx = tree.ctx;
     let lang = ctx.lang.id;
@@ -265,6 +376,9 @@ pub fn check(tree: &Tree, imports: &[Import], hits: &mut Vec<Hit>) {
             hits.push(Hit::with("C024", b.head, col(b.head), t!("detail.class_methods", name = b.name, n = methods, max = th.class_methods)));
         } else if lines > th.class_lines as usize {
             hits.push(Hit::with("C024", b.head, col(b.head), t!("detail.class_lines", name = b.name, n = lines, max = th.class_lines)));
+        }
+        if let Some(groups) = method_groups(tree, i) {
+            hits.push(Hit::with("C106", b.head, col(b.head), t!("detail.cohesion", name = b.name, n = groups.len(), sizes = groups.iter().map(usize::to_string).collect::<Vec<_>>().join(" + "))));
         }
         if bad_class_name(lang, &b.name) && !rx!(r"\b(?:impl|extension|object|namespace|module)\b").is_match(&b.header) {
             hits.push(Hit::with("C051", b.head, col(b.head), b.name.clone()));

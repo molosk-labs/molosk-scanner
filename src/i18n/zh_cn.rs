@@ -364,6 +364,7 @@ pub static MESSAGES: &[(&str, &str)] = &[
     ("detail.fn_params", "{name}：{n} 个参数（上限：{max}）"),
     ("detail.class_methods", "{name}：{n} 个方法（上限：{max}）"),
     ("detail.class_lines", "{name}：{n} 行代码（上限：{max}）"),
+    ("detail.cohesion", "{name}：{n} 组方法之间不共享任何字段（{sizes} 个方法）"),
     ("detail.imports", "{n} 个导入（上限：{max}）"),
     ("detail.same_as", "与 {name}（第 {line} 行）的函数体相同"),
     ("detail.cycle", "循环导入：{path}"),

@@ -364,6 +364,7 @@ pub static MESSAGES: &[(&str, &str)] = &[
     ("detail.fn_params", "{name}: {n} Parameter (Grenze: {max})"),
     ("detail.class_methods", "{name}: {n} Methoden (Grenze: {max})"),
     ("detail.class_lines", "{name}: {n} Codezeilen (Grenze: {max})"),
+    ("detail.cohesion", "{name}: {n} Gruppen von Methoden ohne gemeinsames Feld ({sizes} Methoden)"),
     ("detail.imports", "{n} Importe (Grenze: {max})"),
     ("detail.same_as", "gleicher Rumpf wie {name} (Zeile {line})"),
     ("detail.cycle", "Importzyklus: {path}"),
