@@ -445,6 +445,12 @@ fn first_group(s: &str) -> Option<&str> {
 /// What is left of a header when the attributes, annotations and labels in front of it are taken away.
 fn bare(lang: &str, header: &str) -> String {
     let mut h = header.trim();
+    // the opening tag of a PHP file is not part of the first declaration
+    if lang == "php" {
+        if let Some(m) = rx!(r"^<\?(?:php\b|=)?\s*").find(h) {
+            h = &h[m.end()..];
+        }
+    }
     loop {
         let before = h;
         // C# attributes, C++ attributes
@@ -766,8 +772,12 @@ pub(super) fn params(lang: &str, header: &str, name: &str) -> Vec<String> {
             let pick = if lang == "swift" { before_type.split_whitespace().last() } else { before_type.split_whitespace().next() };
             pick.map(|n| n.trim_end_matches('?').to_string())
         } else {
-            // `Type name`, `final Type name`, `Type* name`, `Type name[]`, `this.name`
-            let p = piece.trim_end_matches(']').trim_end_matches('[').trim();
+            // `Type name`, `final Type name`, `Type* name`, `Type name[]`, `Type name[SIZE]`, `this.name`
+            let mut p = piece.trim();
+            while p.ends_with(']') {
+                let Some(open) = p.rfind('[') else { break };
+                p = p[..open].trim_end();
+            }
             rx!(r"([A-Za-z_$][\w$]*)$").captures(p).map(|c| c[1].to_string())
         };
         if let Some(n) = name.filter(|n| !n.is_empty() && n.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '$')) {
@@ -783,10 +793,36 @@ fn indent_of(line: &str) -> usize {
     line.chars().take_while(|c| c.is_whitespace()).map(|c| if c == '\t' { 8 } else { 1 }).sum()
 }
 
+/// For each line: does it start inside a string of several lines (`"""..."""`)?
+fn inside_strings(code: &[&str]) -> Vec<bool> {
+    let mut out = Vec::with_capacity(code.len());
+    let mut open: Option<&str> = None;
+    for line in code {
+        out.push(open.is_some());
+        let mut rest = *line;
+        loop {
+            let found = match open {
+                Some(q) => rest.find(q).map(|k| (k, None)),
+                None => match (rest.find("\"\"\""), rest.find("'''")) {
+                    (Some(a), Some(b)) if b < a => Some((b, Some("'''"))),
+                    (Some(a), _) => Some((a, Some("\"\"\""))),
+                    (None, Some(b)) => Some((b, Some("'''"))),
+                    (None, None) => None,
+                },
+            };
+            let Some((k, next)) = found else { break };
+            rest = &rest[k + 3..];
+            open = next;
+        }
+    }
+    out
+}
+
 fn indented(ctx: &Ctx) -> Vec<Block> {
     let lang = ctx.lang.id;
     let code = ctx.code;
     let mut blocks: Vec<Block> = Vec::new();
+    let inside = inside_strings(code);
     // (block, indentation of its header)
     let mut stack: Vec<(usize, usize)> = Vec::new();
     let mut last_code = 0usize;
@@ -794,6 +830,12 @@ fn indented(ctx: &Ctx) -> Vec<Block> {
     while i < code.len() {
         let line = code[i];
         if line.trim().is_empty() {
+            i += 1;
+            continue;
+        }
+        // the end of a string of several lines: where it is written says nothing about the blocks
+        if inside[i] {
+            last_code = i;
             i += 1;
             continue;
         }
@@ -811,11 +853,13 @@ fn indented(ctx: &Ctx) -> Vec<Block> {
         // the header may go on while a parenthesis is open
         let mut end = i;
         let mut balance = balance_of(line) + line.matches('{').count() as i32 - line.matches('}').count() as i32;
-        while balance > 0 && end + 1 < code.len() && end - i < 60 {
+        // ... and in Python while the line ends with `\`
+        while (balance > 0 || (lang == "py" && code[end].trim_end().ends_with('\\'))) && end + 1 < code.len() && end - i < 60 {
             end += 1;
             balance += balance_of(code[end]) + code[end].matches('{').count() as i32 - code[end].matches('}').count() as i32;
         }
-        let text = squeeze(&code[i..=end].join(" "));
+        let joined = code[i..=end].join(" ");
+        let text = squeeze(&if lang == "py" { joined.replace('\\', " ") } else { joined });
         if let Some((kind, name, cond, inline)) = indent_header(lang, &text) {
             // `if x: return y` has its body on the same line
             let open_col = if inline { code[end].rfind(':').map_or(code[end].len(), |c| c + 1) } else { code[end].len() };
