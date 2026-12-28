@@ -406,6 +406,59 @@ pub fn check(tree: &Tree, imports: &[Import], hits: &mut Vec<Hit>) {
         }
     }
 
+    // ----- C117: `FirstOrDefault(condition)` on a list or an array, which have `Find` -----
+    if lang == "cs" {
+        // names declared as a `List<T>` or an array in a piece of code
+        let declared = |code: &str, out: &mut Vec<String>| {
+            for c in rx!(r"\b(?:List|ImmutableList)<(?:[^<>;=()]|<(?:[^<>;=()]|<[^<>;=()]*>)*>)*>\s+(\w+)\s*(?:[=;,){]|$)").captures_iter(code) {
+                out.push(c[1].to_string());
+            }
+            for c in rx!(r"[\w>]\[\]\s+(\w+)\s*(?:[=;,)]|$)").captures_iter(code) {
+                out.push(c[1].to_string());
+            }
+            for c in rx!(r"\bvar\s+(\w+)\s*=\s*(?:new\s+List<|new\s+[\w.<>]*\[|[^;]*\.To(?:List|Array)(?:Async)?\s*\([^()]*\)\s*;)").captures_iter(code) {
+                out.push(c[1].to_string());
+            }
+        };
+        let mut fields: HashMap<usize, Vec<String>> = HashMap::new();
+        for f in &tree.funcs {
+            let mut names = Vec::new();
+            declared(&tree.blocks[f.block].header, &mut names);
+            for l in f.body..=f.end {
+                declared(tree.code(l), &mut names);
+            }
+            let of_class: &[String] = match f.class {
+                Some(c) => fields.entry(c).or_insert_with(|| {
+                    let mut own = Vec::new();
+                    for (_, code) in tree.own_code(c) {
+                        declared(code, &mut own);
+                    }
+                    own
+                }),
+                None => &[],
+            };
+            for l in f.body..=f.end {
+                let code = tree.code(l);
+                // a function inside this one is read on its own turn
+                if !code.contains(".FirstOrDefault") || tree.block_at(l).and_then(|b| tree.func_of(b)) != Some(f.block) {
+                    continue;
+                }
+                for c in rx!(r"\b(\w+)\.FirstOrDefault\s*\(\s*(?:\w+|\(\s*\w+\s*\))\s*=>").captures_iter(code) {
+                    let m = c.get(1).unwrap();
+                    let before = &code[..m.start()];
+                    // `other.Items.FirstOrDefault(...)`: the list of another object, of a type this file does not show
+                    let own = !before.ends_with('.') || before.ends_with("this.");
+                    let name = m.as_str();
+                    let local = names.iter().any(|n| n == name);
+                    if own && (local || of_class.iter().any(|n| n == name)) {
+                        hits.push(Hit::new("C117", l, m.start()));
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
     // ----- statements: a value that is thrown away -----
     if matches!(lang, "c" | "cpp" | "objc" | "java" | "groovy" | "cs" | "js" | "py" | "go" | "php") {
         // the end of the line of code before: a statement that goes on is not a statement of its own

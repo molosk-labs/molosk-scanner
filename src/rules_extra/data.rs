@@ -31,7 +31,7 @@ pub const RULES: &[ExtraDef] = &[
         ..DEF
     },
     // ----- numbers -----
-    ExtraDef { id: "B036", kind: "bug", sev: "major", group: "Arithmetic", langs: &["java", "c", "cpp", "objc", "scala", "groovy"], func: VALUES, tags: &["cwe-190", "cert-int32-c", "cert-num00-j", "sonar-s2184", "coverity-overflow_before_widen"], ..DEF },
+    ExtraDef { id: "B036", kind: "bug", sev: "major", group: "Arithmetic", langs: &["java", "c", "cpp", "objc", "scala", "groovy"], func: VALUES, tags: &["cwe-190", "cert-int32-c", "cert-num00-j", "sonar-s2184", "coverity-overflow_before_widen", "coverity-integer_overflow"], ..DEF },
     ExtraDef { id: "B080", kind: "bug", sev: "minor", group: "Arithmetic", langs: FUNCTIONS, func: VALUES, tags: &["cwe-570", "cwe-571", "sonar-s3981", "coverity-no_effect"], ..DEF },
     ExtraDef { id: "B081", kind: "bug", sev: "minor", group: "Arithmetic", langs: FUNCTIONS, func: VALUES, tags: &["cwe-1077", "sonar-s1244"], ..DEF },
     ExtraDef { id: "B082", kind: "bug", sev: "major", group: "Comparações", langs: &["java"], func: VALUES, tags: &["cwe-595", "cert-exp03-j", "sonar-s4973"], ..DEF },

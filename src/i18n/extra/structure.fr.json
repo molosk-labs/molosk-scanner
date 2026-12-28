@@ -65,6 +65,11 @@
       "why": "Deux tests avec le même corps vérifient deux fois la même chose ; en général, l'un des deux a été copié et jamais modifié pour tester l'autre cas.",
       "fix": "Modifiez la copie pour qu'elle couvre le cas auquel elle était destinée, utilisez un test paramétré, ou supprimez-la."
     },
+    "C117": {
+      "title": "`FirstOrDefault` sur une liste ou un tableau, là où `Find` fait la même chose",
+      "why": "`FirstOrDefault` avec une condition fonctionne pour n'importe quelle séquence : il parcourt les éléments avec un énumérateur. Une `List<T>` et un tableau ont leur propre recherche, `Find` et `Array.Find`, qui lit les éléments directement et est plus rapide dans la plupart des versions de .NET. Dans du code exécuté souvent, la différence se voit.",
+      "fix": "Sur une liste, utilisez `Find`. Sur un tableau, utilisez `Array.Find`."
+    },
     "C100": {
       "title": "Fichiers qui s'importent les uns les autres en cercle",
       "why": "Quand des fichiers dépendent les uns des autres en cercle, aucun ne peut être compris, testé ou réutilisé sans les autres, et l'ordre dans lequel ils se chargent se met à compter : une valeur peut être encore indéfinie lors de sa première utilisation.",

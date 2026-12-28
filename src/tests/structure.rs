@@ -144,3 +144,38 @@ fn a_result_that_is_thrown_away() {
     // Ruby, Kotlin and Rust give back the last expression of a block: nothing is said there
     assert!(!ids("app/a.rb", "def f(name)\n  name.strip\nend\n").contains(&"B029"));
 }
+
+#[test]
+fn find_on_a_list_or_an_array() {
+    // a parameter
+    check(
+        "C117",
+        "src/A.cs",
+        "public class A {\n  public User One(List<User> users, int id) {\n    return users.FirstOrDefault(u => u.Id == id);\n  }\n}\n",
+        // without a condition there is nothing to search; a sequence of unknown kind has no `Find`
+        "public class A {\n  public User One(List<User> users, IEnumerable<User> more, int id) {\n    var first = users.FirstOrDefault();\n    return users.Find(u => u.Id == id) ?? more.FirstOrDefault(u => u.Id == id) ?? first;\n  }\n}\n",
+    );
+    // a local list, a list read from the database, an array
+    check(
+        "C117",
+        "src/B.cs",
+        "public class B {\n  public async Task<Row> One(Db db, int id) {\n    var rows = await db.Rows.ToListAsync();\n    return rows.FirstOrDefault(r => r.Id == id);\n  }\n}\n",
+        // the query itself is translated by the database: it stays as it is
+        "public class B {\n  public async Task<Row> One(Db db, int id) {\n    return await db.Rows.FirstOrDefaultAsync(r => r.Id == id);\n  }\n  public Row Two(IQueryable<Row> rows, int id) {\n    return rows.FirstOrDefault(r => r.Id == id);\n  }\n}\n",
+    );
+    check(
+        "C117",
+        "src/C.cs",
+        "public class C {\n  public string Flag(string[] args) {\n    return args.FirstOrDefault(a => a.StartsWith(\"--\"));\n  }\n}\n",
+        "public class C {\n  public string Flag(string[] args) {\n    return Array.Find(args, a => a.StartsWith(\"--\"));\n  }\n}\n",
+    );
+    // a field of the class, with and without `this`; the list of another object is not known
+    check(
+        "C117",
+        "src/D.cs",
+        "public class D {\n  private readonly List<Item> _items = new();\n  public Item One(int id) {\n    return this._items.FirstOrDefault(i => i.Id == id);\n  }\n}\n",
+        "public class D {\n  private readonly List<Item> _items = new();\n  public Item One(Other other, int id) {\n    return other._items.FirstOrDefault(i => i.Id == id) ?? _items.Find(i => i.Id == id);\n  }\n}\n",
+    );
+    let r = analyze_texts(&[("src/A.cs", "public class A {\n  public User One(List<User> users, int id) {\n    return users.FirstOrDefault(u => u.Id == id);\n  }\n}\n")]);
+    assert_eq!(r.findings.iter().find(|f| f.rule == "C117").map(|f| f.line), Some(3));
+}

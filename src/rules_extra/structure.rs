@@ -29,6 +29,7 @@ pub const RULES: &[ExtraDef] = &[
     ExtraDef { id: "C051", sev: "minor", group: "Estilo", langs: &["cs", "java", "kt", "js", "py", "swift", "dart", "php", "scala", "rb"], func: SHAPE, min: 2, tags: &["sonar-s101"], ..DEF },
     ExtraDef { id: "C110", sev: "major", group: "Tests", langs: CODE, func: SHAPE, scope: Scope::Tests, min: 5, tags: &["sonar-s2699"], ..DEF },
     ExtraDef { id: "C115", sev: "minor", group: "Tests", langs: CODE, func: SHAPE, scope: Scope::Tests, min: 5, tags: &["sonar-s4144"], ..DEF },
+    ExtraDef { id: "C117", sev: "minor", group: "Performance", langs: &["cs"], func: SHAPE, min: 5, max: 3, tags: &["sonar-s6602"], ..DEF },
 ];
 
 pub const VARIANTS: &[Variant] = &[];

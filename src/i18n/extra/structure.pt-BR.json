@@ -65,6 +65,11 @@
       "why": "Dois testes com o mesmo corpo verificam a mesma coisa duas vezes; normalmente um deles foi copiado e nunca alterado para testar o outro caso.",
       "fix": "Altere a cópia para cobrir o caso a que ela se destinava, use um teste parametrizado ou remova-a."
     },
+    "C117": {
+      "title": "`FirstOrDefault` em uma lista ou array onde `Find` faz o mesmo",
+      "why": "`FirstOrDefault` com uma condição serve para qualquer sequência: percorre os elementos por um enumerador. Uma `List<T>` e um array têm a própria busca, `Find` e `Array.Find`, que lê os elementos diretamente e é mais rápida na maioria das versões do .NET. Em código que roda muitas vezes, a diferença aparece.",
+      "fix": "Em uma lista, use `Find`. Em um array, use `Array.Find`."
+    },
     "C100": {
       "title": "Arquivos que importam uns aos outros em círculo",
       "why": "Quando arquivos dependem uns dos outros em círculo, nenhum deles pode ser entendido, testado ou reutilizado sem os outros, e a ordem em que são carregados passa a importar: um valor pode ainda estar indefinido quando é usado pela primeira vez.",

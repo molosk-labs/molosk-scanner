@@ -65,6 +65,11 @@
       "why": "Two tests with the same body check the same thing twice; usually one of them was copied and never changed to test the other case.",
       "fix": "Change the copy to cover the case it was meant for, use a parameterized test, or remove it."
     },
+    "C117": {
+      "title": "`FirstOrDefault` on a list or an array where `Find` does the same",
+      "why": "`FirstOrDefault` with a condition works on any sequence: it goes through the elements with an enumerator. A `List<T>` and an array have a search of their own, `Find` and `Array.Find`, that reads the elements directly and is faster on most versions of .NET. In code that runs often, the difference shows.",
+      "fix": "On a list, use `Find`. On an array, use `Array.Find`."
+    },
     "C100": {
       "title": "Files that import each other in a circle",
       "why": "When files depend on each other in a circle, none of them can be understood, tested or reused without the others, and the order in which they load starts to matter: a value may still be undefined when it is first used.",

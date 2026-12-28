@@ -529,8 +529,12 @@ impl Rule {
 /// CWE ids of the "CWE Top 25 Most Dangerous Software Weaknesses" list (2023).
 const CWE_TOP_25: [u32; 25] = [787, 79, 89, 416, 78, 20, 125, 22, 352, 434, 862, 476, 287, 190, 502, 77, 119, 798, 918, 306, 362, 269, 94, 863, 276];
 
-fn with_derived(tags: &[&'static str]) -> Vec<&'static str> {
+fn with_derived(tags: &[&'static str], patterns: &[Pattern]) -> Vec<&'static str> {
     let mut out = tags.to_vec();
+    // the rules that follow request data to where it is used (`flow.rs`)
+    if patterns.iter().any(|p| p.source.contains("{{SRC}}")) && !out.contains(&"coverity-tainted_data") {
+        out.push("coverity-tainted_data");
+    }
     let top = tags.iter().filter_map(|t| t.strip_prefix("cwe-")).filter_map(|n| n.parse::<u32>().ok()).any(|n| CWE_TOP_25.contains(&n));
     if top && !out.contains(&"cwe-top25") {
         out.push("cwe-top25");
@@ -598,7 +602,8 @@ pub fn compiled() -> &'static [Rule] {
             patterns.extend(variants(def.id));
             let tags = TAGS.iter().find(|(id, _)| *id == def.id).map_or(&[][..], |(_, t)| *t);
             let secret = def.id == "V001" || def.id == "V002";
-            out.push(Rule { def, index: out.len(), patterns, scope: default_scope(def.kind, def.id), opt_in: false, tags: with_derived(tags), secret, custom: false, custom_fix: None });
+            let tags = with_derived(tags, &patterns);
+            out.push(Rule { def, index: out.len(), patterns, scope: default_scope(def.kind, def.id), opt_in: false, tags, secret, custom: false, custom_fix: None });
         }
         for (def, x) in defs().iter().zip(own) {
             let mut patterns: Vec<Pattern> = x
@@ -607,7 +612,8 @@ pub fn compiled() -> &'static [Rule] {
                 .into_iter()
                 .collect();
             patterns.extend(variants(x.id));
-            out.push(Rule { def, index: out.len(), patterns, scope: x.scope, opt_in: x.opt_in, tags: with_derived(x.tags), secret: x.secret, custom: false, custom_fix: None });
+            let tags = with_derived(x.tags, &patterns);
+            out.push(Rule { def, index: out.len(), patterns, scope: x.scope, opt_in: x.opt_in, tags, secret: x.secret, custom: false, custom_fix: None });
         }
         out
     })
