@@ -9,6 +9,7 @@
 mod analyze;
 mod banner;
 mod config;
+mod coverage;
 mod engine;
 mod excerpt;
 mod flow;
@@ -25,6 +26,7 @@ mod report;
 mod rules;
 mod rules_data;
 mod rules_extra;
+mod sbom;
 mod scan;
 mod structure;
 #[cfg(test)]
