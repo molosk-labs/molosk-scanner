@@ -1,4 +1,149 @@
 {
-  "groups": {},
-  "rules": {}
+  "groups": {
+    "Resources": "Resources",
+    "Concurrency": "Concurrency",
+    "Performance": "Performance"
+  },
+  "rules": {
+    "B050": {
+      "title": "Resource opened and never released",
+      "why": "The function opens a file, a connection, a socket or a block of memory, keeps it in a local variable and ends without closing or freeing it. Each call leaks one more, until the process runs out of handles, connections or memory.",
+      "fix": "Release it on every way out of the function: `using` in C#, try-with-resources in Java, `use { }` in Kotlin, `with` in Python, `defer x.Close()` in Go, and in C a single exit that calls `fclose`, `close` or `free`."
+    },
+    "B051": {
+      "title": "Resource released only when nothing fails",
+      "why": "The resource is closed by a plain statement after the work is done. If any call in between throws, or the function returns early, the close is skipped and the resource leaks.",
+      "fix": "Let the language release it on every path: `using` in C#, try-with-resources in Java, `use { }` in Kotlin, `with` in Python, `defer x.Close()` right after the open in Go."
+    },
+    "B054": {
+      "title": "Resource used after it was closed",
+      "why": "The code reads from or writes to a stream, a connection or a file handle after closing or disposing it. That fails at run time with an error such as ObjectDisposedException, or in C touches a handle that may already belong to another file.",
+      "fix": "Do all the reads and writes before the close, or keep them inside the `using`, `with` or try-with-resources block that owns the resource."
+    },
+    "B052": {
+      "title": "Memory used after it was freed",
+      "why": "The pointer is passed to `free` or `delete` and then read, written or handed to another function. The block may already belong to someone else, so the program crashes or silently corrupts data, and an attacker can often turn that into code execution.",
+      "fix": "Use the memory before freeing it, set the pointer to NULL right after the `free`, and in C++ let `std::unique_ptr` or a container own the memory."
+    },
+    "B053": {
+      "title": "Memory freed twice, or freed without having been allocated",
+      "why": "Freeing the same block twice, or freeing the address of a local variable or of an array on the stack, corrupts the allocator. The crash usually comes much later and far from the cause.",
+      "fix": "Free each block exactly once and set the pointer to NULL after it; never pass to `free` or `delete` something that did not come from `malloc` or `new`."
+    },
+    "B055": {
+      "title": "Address of a local variable returned",
+      "why": "The variable lives on the stack and stops existing when the function returns. The caller receives a pointer to memory that the next call overwrites.",
+      "fix": "Return the value itself, fill a buffer that the caller passes in, or allocate the memory with `malloc` or `new` and say in the documentation who frees it."
+    },
+    "B056": {
+      "title": "Stack allocation that can be too large",
+      "why": "A local array of 64 KB or more, or one whose size comes from a parameter (a variable-length array, `alloca`, `stackalloc`), can use more stack than the thread has. A stack overflow cannot be handled: the process dies.",
+      "fix": "Allocate large or variable-size buffers on the heap (`malloc`, `std::vector`, `ArrayPool`), or check the size against a small limit before using the stack."
+    },
+    "B094": {
+      "title": "Result of `realloc` stored over the only pointer to the block",
+      "why": "When `realloc` fails it returns NULL and leaves the old block allocated. Storing the result in the same pointer loses the only reference to that block, which leaks, and the next use dereferences NULL.",
+      "fix": "Store the result in a temporary pointer, test it for NULL, and only then assign it to the original pointer."
+    },
+    "B095": {
+      "title": "Memory allocated one way and released another",
+      "why": "Memory from `new[]` must be released with `delete[]`, memory from `new` with `delete`, and memory from `malloc` with `free`. Mixing them is undefined behavior: destructors are skipped or the allocator is corrupted.",
+      "fix": "Release the memory with the operation that matches its allocation, or use `std::vector` and `std::unique_ptr`, which always get it right."
+    },
+    "B060": {
+      "title": "Lock not released on every path",
+      "why": "The lock is taken by a call and released by another call further down. A `return` or an exception between the two leaves it held forever, and every other thread that needs it stops.",
+      "fix": "Release it in a `finally` block, with `defer mu.Unlock()` in Go or with a guard object (`std::lock_guard`, `lock` statement, `with lock:`), so that it is released however the function ends."
+    },
+    "B061": {
+      "title": "Two locks taken in opposite orders",
+      "why": "One place takes lock A and then lock B; another takes B and then A. Two threads running these at the same time each hold the lock the other one needs, and both wait forever.",
+      "fix": "Decide one order for the locks and follow it everywhere, or take both at once with `std::scoped_lock` or `std::lock`."
+    },
+    "B063": {
+      "title": "Field written both with and without the lock",
+      "why": "One method changes the field while holding a lock, so the field is shared between threads; another method changes it with no lock at all. The second write can happen in the middle of the first and the value is lost or left inconsistent.",
+      "fix": "Take the same lock around every write (and every read that depends on it), or make the field atomic."
+    },
+    "B064": {
+      "title": "Guarded field used without its lock",
+      "why": "The declaration says which lock protects the field (`@GuardedBy`, `GUARDED_BY` or a `guarded by` comment), and this code reads or writes it without holding that lock. It can see a half-updated value or overwrite a change made by another thread.",
+      "fix": "Take the lock named in the declaration around this use, or move the code to a method that already holds it."
+    },
+    "B069": {
+      "title": "Value read, changed and written back with nothing against a second writer",
+      "why": "The code reads a shared value, computes a new one from it and stores it. Two requests or two threads doing that at the same time both start from the same value, and one of the updates is lost.",
+      "fix": "For data in a database, use an atomic update (`SET n = n + 1`, `$inc`), a version column with optimistic concurrency, or a transaction that locks the row; for a counter in memory, use `Interlocked`, an atomic type or a lock."
+    },
+    "B090": {
+      "title": "Lock taken again while it is already held",
+      "why": "This kind of lock cannot be taken twice by the same thread. The second attempt waits for a release that only the waiting thread itself could do, so it blocks forever.",
+      "fix": "Release the lock before taking it again, move the inner part to a function that expects the lock to be held, or use a reentrant lock if the nesting is really needed."
+    },
+    "B091": {
+      "title": "Lock on a local object that no other thread can reach",
+      "why": "The object is created inside the function and never leaves it, so every call locks an object of its own. No two threads can ever wait on the same one, and the block is not exclusive at all.",
+      "fix": "Lock on an object that the threads share: a private field created once for that purpose, such as `private readonly object _sync = new();`, `private final Object lock = new Object();` or `self._lock = threading.Lock()` set in `__init__`."
+    },
+    "B092": {
+      "title": "Wait on a condition outside a loop",
+      "why": "A thread waiting on a condition can wake up without anyone having signalled it, and the condition can change again before the thread runs. Without a loop that tests the condition again, the code goes on with the condition false.",
+      "fix": "Call the wait inside `while (!condition)`, or use the form that takes the condition (`cv.wait(lock, predicate)`, `wait_for`)."
+    },
+    "B093": {
+      "title": "Sleep while holding a lock",
+      "why": "The thread sleeps with the lock held, so every other thread that needs the lock waits for the whole sleep as well. Under load that turns into long stalls.",
+      "fix": "Release the lock before sleeping, or wait on a condition variable (`wait`, `Monitor.Wait`, `cond.Wait`), which releases the lock while it waits."
+    },
+    "C097": {
+      "title": "Lock taken again inside a block that already holds it",
+      "why": "The inner block locks the same object as the block around it. The lock is reentrant, so nothing breaks, but the inner block adds nothing and suggests that the author was not sure what is protected.",
+      "fix": "Remove the inner lock, or lock a different object if the inner block is meant to protect something else."
+    },
+    "B067": {
+      "title": "Blocking call inside an async function",
+      "why": "The call stops the thread until it finishes, and in async code that thread is the one that serves many other tasks. The result is a slow or frozen application and, with `.Result` and `.Wait()` in C#, a classic deadlock.",
+      "fix": "Use the async form and await it: `await task` instead of `.Result` or `.Wait()`, `await Task.Delay` or `await asyncio.sleep` instead of a sleep, an async HTTP client and async file functions, `delay` instead of `Thread.sleep` in a Kotlin coroutine."
+    },
+    "B068": {
+      "title": "Async call whose result is dropped",
+      "why": "The async function is called as a statement, without `await`. It runs on its own: the code that follows does not wait for it, and if it fails nobody sees the error. An `async void` method has the same problem for every caller.",
+      "fix": "Await the call. If it is meant to run in the background, keep the task and handle its errors; declare the method `async Task` instead of `async void`."
+    },
+    "C083": {
+      "title": "Async function that never awaits",
+      "why": "The function is declared async but waits for nothing, so it runs from start to end like an ordinary function while paying for the machinery of an async one. Often the `await` was simply forgotten on a call inside it.",
+      "fix": "Add the missing `await`, or remove `async` and return the value directly (`Task.FromResult`, `Task.CompletedTask` in C#)."
+    },
+    "C099": {
+      "title": "Await inside a loop over independent items",
+      "why": "Each turn of the loop waits for the previous one to finish, although the items do not depend on each other. The total time is the sum of all the waits instead of the longest one.",
+      "fix": "Start the operations and wait for all of them together: `Task.WhenAll`, `Promise.all`, `asyncio.gather`, `join_all`. Limit how many run at once when the list can be long."
+    },
+    "C090": {
+      "title": "String built by concatenation inside a loop",
+      "why": "Strings cannot be changed, so each `+=` copies everything built so far into a new string. For n pieces that is n copies of a string that keeps growing: the time grows with the square of the size.",
+      "fix": "Use a builder made for that: `StringBuilder` in C#, Java and Kotlin, `strings.Builder` in Go, or collect the pieces and join them once."
+    },
+    "C091": {
+      "title": "Query or remote call inside a loop",
+      "why": "The loop goes to the database or to another service once per item. A list of a thousand items becomes a thousand round trips, each one paying for the network and for the other side.",
+      "fix": "Fetch everything in one call before the loop (a query with `IN`, an include or join, a batch endpoint) and look the items up in memory; for writes, use the bulk operation of the driver."
+    },
+    "C092": {
+      "title": "Expensive object built again on every turn of a loop",
+      "why": "A compiled regular expression, an HTTP client, a serializer or a random generator is created with the same constant arguments on every turn. Building it costs far more than using it, and a new HTTP client per turn can also run out of sockets.",
+      "fix": "Create it once, before the loop or as a static field, and reuse it."
+    },
+    "C093": {
+      "title": "Slow list operation inside a loop",
+      "why": "Looking for a value in a list, or removing or inserting at its start, goes through the whole list each time. Inside a loop the cost is the size of one collection times the size of the other.",
+      "fix": "Use a set or a dictionary for lookups (`HashSet`, `Set`, `set()`), a queue for removals at the front (`Queue`, `ArrayDeque`, `collections.deque`), and iterate over the entries of a map instead of its keys."
+    },
+    "C098": {
+      "title": "Loop that sleeps until a value changes",
+      "why": "The loop does nothing but sleep and test a value that another thread is expected to change. It wakes up for nothing most of the time, reacts late when the change comes, and is wrong if the value is not read safely between threads.",
+      "fix": "Wait for a signal instead of polling: a `TaskCompletionSource` or `SemaphoreSlim` in C#, a `CountDownLatch` or `CompletableFuture` in Java, an `Event` or `Condition` in Python, a channel in Go."
+    }
+  }
 }

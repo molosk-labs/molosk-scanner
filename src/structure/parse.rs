@@ -591,9 +591,13 @@ pub(super) fn classify(lang: &str, header: &str) -> (Kind, String, String) {
                 name = f[1].to_string();
             }
         }
-        // `enum` and friends also start a few expressions that are not a type: `new Foo() {` never gets here
-        let kind = if matches!(keyword, "namespace" | "module" | "mod") { Kind::Namespace } else { Kind::Class };
-        return (kind, name, String::new());
+        // `object` is a type in C# (`public object Take()`), and in C `struct node *find(int k)` is a function that returns one
+        let returned = (keyword == "object" && lang == "cs") || (matches!(keyword, "struct" | "enum" | "union") && matches!(lang, "c" | "cpp" | "objc") && h.ends_with(')'));
+        if !returned {
+            // `enum` and friends also start a few expressions that are not a type: `new Foo() {` never gets here
+            let kind = if matches!(keyword, "namespace" | "module" | "mod") { Kind::Namespace } else { Kind::Class };
+            return (kind, name, String::new());
+        }
     }
     if lang == "go" {
         if let Some(c) = rx!(r"^type\s+(\w+)(?:\[[^\]]*\])?\s+(?:struct|interface)$").captures(&h) {
