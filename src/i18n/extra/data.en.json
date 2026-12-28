@@ -1,7 +1,6 @@
 {
   "groups": {
     "Null values": "Null values",
-    "Numbers": "Numbers",
     "Arguments": "Arguments",
     "Dead code": "Dead code"
   },
@@ -9,7 +8,7 @@
     "B020": {
       "title": "Value used where it is known to be null",
       "why": "The code itself says the value is null at this point: inside the branch that tested it for null, in the same condition that found it null, or right after null was assigned to it. Using it there always fails with a null error.",
-      "fix": "Use the value in the branch where it is not null, give it a value first, or fix the condition (&& where || was meant, or the other way around)."
+      "fix": "Use the value in the branch where it is not null, give it a value first, or fix the condition (`&&` where `||` was meant, or the other way around)."
     },
     "B021": {
       "title": "Null check after the value was already used",
@@ -17,8 +16,8 @@
       "fix": "Move the check above the first use, or remove it if the value cannot be null."
     },
     "B022": {
-      "title": "Result of an allocation used without a null check",
-      "why": "malloc, calloc, realloc, strdup and fopen return NULL when they fail. Using the result without testing it crashes the program the first time memory runs out or the file is missing.",
+      "title": "Allocated memory or opened file used without a null check",
+      "why": "`malloc`, `calloc`, `realloc`, `strdup` and `fopen` return `NULL` when they fail. Using the result without testing it crashes the program the first time memory runs out or the file is missing.",
       "fix": "Test the result right after the call and handle the failure before using it."
     },
     "B023": {
@@ -34,12 +33,12 @@
     "B035": {
       "title": "Index past the end of the array",
       "why": "The index is the size of the array, or the loop runs up to the size inclusive: the position that is read or written comes after the last item. Depending on the language this throws, returns garbage or corrupts memory.",
-      "fix": "The last valid index is the size minus one: use < instead of <= in the loop, or subtract one from the size."
+      "fix": "The last valid index is the size minus one: use `<` instead of `<=` in the loop, or subtract one from the size."
     },
     "B036": {
       "title": "Multiplication overflows before it is stored in a wider type",
-      "why": "The numbers are int literals, so the multiplication is done with 32 bits and overflows. Only the wrong result is converted to the 64-bit variable.",
-      "fix": "Make one of the operands 64-bit (an L suffix, or a cast) so that the whole calculation is done with 64 bits."
+      "why": "The numbers are `int` literals, so the multiplication is done with 32 bits and overflows. Only the wrong result is converted to the 64-bit variable.",
+      "fix": "Make one of the operands 64-bit (an `L` suffix, or a cast) so that the whole calculation is done with 64 bits."
     },
     "B038": {
       "title": "Arguments passed in a different order than the parameters",
@@ -53,8 +52,8 @@
     },
     "B080": {
       "title": "Comparison with zero that can only have one result",
-      "why": "A size, a length, an absolute value and an unsigned number are never negative: testing them for less than zero is always false, and for zero or more is always true. The condition does not check what its author intended, and a loop written this way never ends.",
-      "fix": "Compare with the value that was meant (often == 0 or > 0), or use a signed type when the value needs to go below zero."
+      "why": "A size, a length and an unsigned number are never negative, and neither is an absolute value where the language guarantees it: testing them for less than zero is always false, and for zero or more is always true. The condition does not check what its author intended, and a loop written this way never ends.",
+      "fix": "Compare with the value that was meant (often `== 0` or `> 0`), or use a signed type when the value needs to go below zero."
     },
     "B081": {
       "title": "Floating-point value compared for equality",
@@ -62,14 +61,14 @@
       "fix": "Compare the difference with a small tolerance, or use a decimal or integer type when the values must be exact."
     },
     "B082": {
-      "title": "Boxed numbers compared with ==",
-      "why": "With == two Integer, Long or BigDecimal objects are compared by identity, not by value. It works for the small numbers the runtime keeps in a cache and fails for all the others.",
-      "fix": "Use equals() (or Objects.equals when one of them may be null), or compare the primitive values."
+      "title": "Boxed numbers compared with `==`",
+      "why": "With `==` two `Integer`, `Long` or `BigDecimal` objects are compared by identity, not by value. For `Integer` and `Long` it works for the small numbers the runtime keeps in a cache and fails for all the others; for `BigDecimal` it fails unless both are the same object.",
+      "fix": "Use `equals()` (or `Objects.equals` when one of them may be null) for the boxed types and `compareTo` for `BigDecimal`, whose `equals()` also compares the scale, or compare the primitive values."
     },
     "B083": {
       "title": "Variable used after it was deleted",
       "why": "The name or the property was deleted on a previous line of the same block and nothing gave it a value again: reading it fails.",
-      "fix": "Remove the delete, move it after the last use, or assign a new value before using the name again."
+      "fix": "Remove the `delete`, move it after the last use, or assign a new value before using the name again."
     },
     "C041": {
       "title": "Value assigned and never read",
@@ -93,7 +92,7 @@
     },
     "C045": {
       "title": "Unused import",
-      "why": "The imported name is never used in the file. It adds a dependency that is not real, slows down builds and bundles, and misleads about what the file needs.",
+      "why": "The imported name is never used in the file. It adds a dependency that is not real, can make the bundle larger, and misleads about what the file needs.",
       "fix": "Remove the import."
     },
     "C046": {
@@ -103,8 +102,8 @@
     },
     "C048": {
       "title": "Money kept in floating point",
-      "why": "float and double cannot hold most decimal fractions exactly: sums of prices and amounts drift by cents, and the error grows with each operation.",
-      "fix": "Use a decimal type (BigDecimal, decimal, Decimal) or keep the amount as a whole number of cents."
+      "why": "`float` and `double` cannot hold most decimal fractions exactly: sums of prices and amounts drift by cents, and the error grows with each operation.",
+      "fix": "Use a decimal type (`BigDecimal`, `decimal`, `Decimal`) or keep the amount as a whole number of cents."
     },
     "C053": {
       "title": "Magic number",

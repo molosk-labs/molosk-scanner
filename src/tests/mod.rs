@@ -29,7 +29,6 @@ fn catalog_is_complete_and_compiles() {
     // the platform catalog first, then the rules that only the scanner has
     let own = crate::rules_extra::rules();
     assert_eq!(rules::compiled().len(), 84 + own.len());
-    assert_eq!(rules::count(), 84 + own.len());
     for (i, r) in rules::compiled().iter().enumerate() {
         assert_eq!(r.index, i);
     }
@@ -41,7 +40,7 @@ fn catalog_is_complete_and_compiles() {
     }
     let count = |k: &str| rules::RULES.iter().filter(|r| r.kind == k).count();
     assert_eq!((count("suspeita"), count("vuln"), count("hotspot"), count("bug"), count("smell")), (43, 7, 11, 10, 13));
-    let cat = rules::catalog_json();
+    let cat = rules::catalog_of(rules::compiled());
     assert_eq!(cat["rules"].as_array().map(Vec::len), Some(84 + own.len()));
     assert_eq!(cat["types"]["suspeita"]["label"], "Comportamento suspeito");
     assert_eq!(cat["severities"]["blocker"]["rank"], 5);

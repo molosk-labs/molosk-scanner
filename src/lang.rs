@@ -117,11 +117,6 @@ pub static LANGS: &[Lang] = &[
     lang!("conf", "Config", Config, None, &["#", ";"], XML_BLOCK, BOL_COMMENT),
 ];
 
-/// Codes of the general-purpose languages, in the order of the table.
-pub fn code_langs() -> Vec<&'static str> {
-    LANGS.iter().filter(|l| l.class == Class::Code).map(|l| l.id).collect()
-}
-
 /// How many built-in rules look at each language, opt-in ones included.
 pub fn rule_counts() -> Vec<(&'static Lang, usize)> {
     LANGS.iter().map(|l| (l, crate::rules::compiled().iter().filter(|r| r.covers(l)).count())).collect()

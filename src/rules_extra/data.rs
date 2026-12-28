@@ -31,12 +31,12 @@ pub const RULES: &[ExtraDef] = &[
         ..DEF
     },
     // ----- numbers -----
-    ExtraDef { id: "B036", kind: "bug", sev: "major", group: "Numbers", langs: &["java", "c", "cpp", "objc", "scala", "groovy"], func: VALUES, tags: &["cwe-190", "cert-int32-c", "cert-num00-j", "sonar-s2184", "coverity-overflow_before_widen"], ..DEF },
-    ExtraDef { id: "B080", kind: "bug", sev: "minor", group: "Numbers", langs: FUNCTIONS, func: VALUES, tags: &["cwe-570", "cwe-571", "sonar-s3981", "coverity-no_effect"], ..DEF },
-    ExtraDef { id: "B081", kind: "bug", sev: "minor", group: "Numbers", langs: FUNCTIONS, func: VALUES, tags: &["cwe-1077", "sonar-s1244"], ..DEF },
+    ExtraDef { id: "B036", kind: "bug", sev: "major", group: "Arithmetic", langs: &["java", "c", "cpp", "objc", "scala", "groovy"], func: VALUES, tags: &["cwe-190", "cert-int32-c", "cert-num00-j", "sonar-s2184", "coverity-overflow_before_widen"], ..DEF },
+    ExtraDef { id: "B080", kind: "bug", sev: "minor", group: "Arithmetic", langs: FUNCTIONS, func: VALUES, tags: &["cwe-570", "cwe-571", "sonar-s3981", "coverity-no_effect"], ..DEF },
+    ExtraDef { id: "B081", kind: "bug", sev: "minor", group: "Arithmetic", langs: FUNCTIONS, func: VALUES, tags: &["cwe-1077", "sonar-s1244"], ..DEF },
     ExtraDef { id: "B082", kind: "bug", sev: "major", group: "Comparações", langs: &["java"], func: VALUES, tags: &["cwe-595", "cert-exp03-j", "sonar-s4973"], ..DEF },
-    ExtraDef { id: "C048", group: "Numbers", langs: &["java", "cs", "c", "cpp", "objc", "dart", "groovy", "kt", "swift", "rs", "scala", "py", "go"], func: VALUES, opt_in: true, min: 5, tags: &["cert-num04-j", "cert-flp02-c"], ..DEF },
-    ExtraDef { id: "C053", group: "Numbers", langs: FUNCTIONS, func: VALUES, opt_in: true, min: 2, tags: &["sonar-s109"], ..DEF },
+    ExtraDef { id: "C048", group: "Arithmetic", langs: &["java", "cs", "c", "cpp", "objc", "dart", "groovy", "kt", "swift", "rs", "scala", "py", "go"], func: VALUES, opt_in: true, min: 5, tags: &["cert-num04-j", "cert-flp02-c"], ..DEF },
+    ExtraDef { id: "C053", group: "Arithmetic", langs: FUNCTIONS, func: VALUES, opt_in: true, min: 2, tags: &["sonar-s109"], ..DEF },
     // ----- arguments -----
     ExtraDef { id: "B038", kind: "bug", sev: "minor", group: "Arguments", langs: &["js", "py", "cs", "java", "kt", "scala", "groovy", "go", "php", "c", "cpp", "dart", "rs"], func: VALUES, tags: &["cwe-683", "sonar-s2234", "coverity-swapped_arguments"], ..DEF },
     // ----- values that are not used -----

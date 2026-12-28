@@ -14,7 +14,7 @@
   "rules": {
     "B024": {
       "title": "Division or remainder by a literal zero",
-      "why": "Dividing a whole number by zero stops the program with an error, and is undefined behaviour in C and C++. In JavaScript the result is Infinity or NaN, which then spreads through every calculation that uses it.",
+      "why": "Dividing a whole number by zero stops the program with an error, and is undefined behavior in C and C++. In JavaScript the result is Infinity or NaN, which then spreads through every calculation that uses it.",
       "fix": "Use the divisor that was meant, or handle the zero case before dividing."
     },
     "B030": {
@@ -200,7 +200,7 @@
     "C103": {
       "title": "Chain of type checks",
       "why": "Each new type means finding and changing every chain like this one, and a forgotten one fails silently. The decision belongs to the types themselves.",
-      "fix": "Move the behaviour into a method that each type implements, or use pattern matching that the compiler checks for completeness."
+      "fix": "Move the behavior into a method that each type implements, or use pattern matching that the compiler checks for completeness."
     },
     "C104": {
       "title": "Member that is not implemented",

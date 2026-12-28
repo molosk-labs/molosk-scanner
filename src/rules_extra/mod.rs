@@ -116,7 +116,6 @@ pub const C_FAMILY: &[&str] = &["c", "cpp", "objc"];
 pub const JVM: &[&str] = &["java", "kt", "scala", "groovy"];
 /// Configuration and infrastructure files.
 pub const CONFIG: &[&str] = &["conf", "yaml", "k8s", "compose", "cfn", "gha", "ci", "tf", "docker"];
-pub const YAML: &[&str] = &["yaml", "k8s", "compose", "cfn", "gha", "ci"];
 /// Every general-purpose language (the six first ones stand for all of them).
 pub const CODE: &[&str] = &["js", "py", "rs", "cs", "sh", "ps"];
 pub const ALL: &[&str] = &["*"];
@@ -196,6 +195,10 @@ pub fn not_in(id: &str) -> &'static [&'static str] {
 }
 
 /// Area of a rule, which is also the name of the file with its texts.
+#[cfg(test)]
 pub fn area_of(id: &str) -> Option<&'static str> {
-    [("security", security::RULES), ("quality", quality::RULES), ("structure", structure::RULES), ("control", control::RULES), ("data", data::RULES), ("resources", resources::RULES), ("iac", iac::RULES)].iter().find(|(_, list)| list.iter().any(|r| r.id == id)).map(|(name, _)| *name)
+    [("security", security::RULES), ("quality", quality::RULES), ("structure", structure::RULES), ("control", control::RULES), ("data", data::RULES), ("resources", resources::RULES), ("iac", iac::RULES)]
+        .iter()
+        .find(|(_, list)| list.iter().any(|r| r.id == id))
+        .map(|(name, _)| *name)
 }

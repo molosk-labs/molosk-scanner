@@ -613,11 +613,6 @@ pub fn compiled() -> &'static [Rule] {
     })
 }
 
-/// Number of built-in rules.
-pub fn count() -> usize {
-    RULES.len() + crate::rules_extra::rules().len()
-}
-
 pub fn find_id(id: &str) -> Option<&'static Rule> {
     compiled().iter().find(|r| r.def.id == id)
 }
@@ -667,12 +662,8 @@ fn scope_name(r: &Rule) -> &'static str {
     }
 }
 
-/// Public catalog: the one returned by `GET /api/code/rules` on the platform, plus the
-/// rules, languages and standards that only the scanner knows.
-pub fn catalog_json() -> serde_json::Value {
-    catalog_of(compiled())
-}
-
+/// The catalog as JSON: the shape `GET /api/code/rules` returns on the platform, plus the
+/// languages and standards that only the scanner knows.
 pub fn catalog_of<'a>(list: impl IntoIterator<Item = &'a Rule>) -> serde_json::Value {
     use serde_json::{json, Map, Value};
     // ids, types, severities and scopes are fixed; labels, titles and descriptions follow the language

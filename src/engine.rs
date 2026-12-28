@@ -47,9 +47,6 @@ pub struct Finding {
     /// The finding was not in the baseline (`--baseline`). `None` without a baseline.
     #[serde(rename = "new", skip_serializing_if = "Option::is_none")]
     pub is_new: Option<bool>,
-    /// Standards the rule maps to (`cwe-89`, `owasp-a03`...). Local reports only.
-    #[serde(skip)]
-    pub tags: &'static [&'static str],
 }
 
 /// The measures of one function that the same refactoring fixes (see the technical debt).
@@ -504,7 +501,6 @@ pub fn analyze(inp: Inputs) -> CodeReport {
                 title: rules::title(rule.def),
                 group: rules::group_label(rule.def.group),
                 is_new: None,
-                tags: Box::leak(rule.tags.clone().into_boxed_slice()),
                 file,
                 line: f.line,
                 snippet: f.snippet,

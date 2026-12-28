@@ -458,7 +458,6 @@ mod tests {
             install: false,
             test: false,
             is_new: None,
-            tags: &[],
         }
     }
 

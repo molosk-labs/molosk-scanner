@@ -188,7 +188,7 @@ fn a_project_writes_its_own_rules() {
     let own: Vec<_> = r.findings.iter().filter(|f| f.rule == "ACME-001").collect();
     assert_eq!(own.len(), 1, "{:?}", r.findings);
     assert_eq!((own[0].file.as_str(), own[0].line, own[0].severity, own[0].kind, own[0].title), ("src/a.js", 1, "major", "smell", "Use the company logger"));
-    assert_eq!(own[0].tags, ["acme-logging"]);
+    assert!(profile(CUSTOM).rules().any(|rule| rule.def.id == "ACME-001" && rule.tags == ["acme-logging"]));
     assert_eq!(r.customization.as_ref().map(|c| c.custom.clone()), Some(vec!["ACME-001"]));
     assert!(r.rules.iter().any(|s| s.id == "ACME-001" && s.count == 1));
     assert!(r.metrics.debt_minutes >= 10, "a custom smell counts for the technical debt");

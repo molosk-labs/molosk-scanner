@@ -261,7 +261,7 @@ fn method_groups(tree: &Tree, class: usize) -> Option<Vec<usize>> {
             members.extend(fields.iter().filter(|name| word(&text, name)).map(|name| name.to_string()));
         }
         for (oi, other) in methods.iter().enumerate() {
-            let called = members.iter().any(|m| *m == other.name) || (implicit && word(&text, &other.name) && text.contains(&format!("{}(", other.name)));
+            let called = members.contains(&other.name) || (implicit && word(&text, &other.name) && text.contains(&format!("{}(", other.name)));
             if oi != mi && called {
                 let (a, b) = (root(&mut parent, mi), root(&mut parent, oi));
                 parent[a] = b;
@@ -289,10 +289,8 @@ fn method_groups(tree: &Tree, class: usize) -> Option<Vec<usize>> {
         return None; // one field, or none that can be seen
     }
     let mut sizes: HashMap<usize, usize> = HashMap::new();
-    for i in 0..n {
-        if touches[i] {
-            *sizes.entry(root(&mut parent, i)).or_insert(0) += 1;
-        }
+    for i in (0..n).filter(|i| touches[*i]) {
+        *sizes.entry(root(&mut parent, i)).or_insert(0) += 1;
     }
     let mut groups: Vec<usize> = sizes.into_values().filter(|size| *size >= COHESION_GROUP).collect();
     groups.sort_unstable_by(|a, b| b.cmp(a));
