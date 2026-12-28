@@ -9,6 +9,8 @@
 mod analyze;
 mod banner;
 mod config;
+#[allow(dead_code)]
+mod coverage;
 mod engine;
 mod excerpt;
 mod http;
@@ -20,6 +22,8 @@ mod readme;
 mod report;
 mod rules;
 mod rules_data;
+#[allow(dead_code)]
+mod sbom;
 mod scan;
 #[cfg(test)]
 mod tests;
