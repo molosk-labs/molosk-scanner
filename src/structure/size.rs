@@ -230,7 +230,8 @@ pub fn check(tree: &Tree, imports: &[Import], hits: &mut Vec<Hit>) {
         }
         // a test that checks nothing
         if ctx.is_test && !tree.is_empty(f.block) {
-            let before = (at.saturating_sub(3)..at).map(|i| ctx.lines[i]).collect::<Vec<_>>().join(" ");
+            // the attributes and annotations written right above the function
+            let before = (0..at).rev().map(|i| ctx.lines[i].trim()).take_while(|l| l.starts_with('[') || l.starts_with('@') || l.starts_with("#[") || l.starts_with("//") || l.starts_with("/*") || l.starts_with('*')).take(8).collect::<Vec<_>>().join(" ");
             if is_test_function(lang, &f.name, &b.header, &before) {
                 let raw: String = (b.open..=b.close).map(|i| ctx.lines.get(i).copied().unwrap_or("")).collect::<Vec<_>>().join("\n");
                 let expects_throw = rx!(r"(?i)ExpectedException|expected\s*=|should_panic|pytest\.raises|assertRaises|@Test\s*\(\s*expected").is_match(&format!("{before} {}", b.header));

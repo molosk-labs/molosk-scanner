@@ -117,5 +117,7 @@ fn tests_without_assertions() {
     check("C110", "src/test/java/CartTest.java", "class CartTest {\n  @Test\n  void adds() {\n    Cart c = new Cart();\n    c.add(1);\n  }\n}\n", "class CartTest {\n  @Test\n  void adds() {\n    Cart c = new Cart();\n    assertEquals(1, c.add(1));\n  }\n}\n");
     // a test that states the exception it expects, and the same code outside the tests
     assert!(!ids("tests/OrderTests.cs", "public class OrderTests {\n  [Fact]\n  public void Saves() {\n    var act = () => new Order().Save();\n    act.Should().Throw<Exception>();\n  }\n}\n").contains(&"C110"));
+    // a helper written inside a test is not a test
+    assert!(!ids("tests/OrderTests.cs", "public class OrderTests {\n  [Fact]\n  public void Saves() {\n    byte[] Entry(string name)\n    {\n      return Encode(name);\n    }\n    Assert.NotNull(Entry(\"a\"));\n  }\n}\n").contains(&"C110"));
     assert!(!ids("src/Order.cs", "public class Orders {\n  [Fact]\n  public void Saves() {\n    var o = new Order();\n    o.Save();\n  }\n}\n").contains(&"C110"));
 }
