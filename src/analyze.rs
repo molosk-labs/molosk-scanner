@@ -605,7 +605,8 @@ pub fn analyze_file(file: &str, text: &str, install: bool, profile: &Profile) ->
                 rule: rule.index,
                 line: (i + 1) as u32,
                 snippet: snippet_of(line, start, end, rule.secret),
-                code: Some(excerpt::build(&lines, i, start)),
+                // a rule that finds secrets: what it matched is hidden in the excerpt too
+                code: Some(if rule.secret { excerpt::build_hiding(&lines, i, start, end) } else { excerpt::build(&lines, i, start) }),
                 extra: Extra { detail, ..base_extra.clone() },
             });
         }
