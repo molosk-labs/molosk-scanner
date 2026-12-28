@@ -5,7 +5,7 @@
   "rules": {
     "B025": {
       "title": "Loop that never ends",
-      "why": "Nothing inside the loop changes what its condition reads, or its counter moves away from the limit instead of toward it. Once the loop starts it never stops by itself: the program hangs, or runs until memory or the counter gives out.",
+      "why": "Nothing inside the loop changes what its condition reads, or its counter moves away from the limit instead of toward it. Once the loop starts it never stops by itself: the program hangs, or runs until memory runs out or the counter overflows.",
       "fix": "Change the variable of the condition inside the loop, make the step go toward the limit, or leave the loop with a `break` or a `return`."
     },
     "B026": {
@@ -55,7 +55,7 @@
     },
     "C028": {
       "title": "Branches with the same code",
-      "why": "The branches do exactly the same, so the condition changes nothing or two cases could be one. It is often a copy that was meant to be edited.",
+      "why": "The branches do exactly the same, so the condition changes nothing or two branches could be one. It is often a copy that was meant to be edited.",
       "fix": "If the branches should differ, fix the one that was copied. Otherwise remove the condition or merge the branches."
     },
     "C040": {
@@ -70,7 +70,7 @@
     },
     "C068": {
       "title": "Branch or loop without braces",
-      "why": "A body without braces holds one statement only. Adding a second line later, or reading the indentation as a block, changes what the code does without any syntax error.",
+      "why": "A body without braces holds one statement only. A second line added later with the same indentation looks like part of the body but is not: the code does something else, and no syntax error says so.",
       "fix": "Put braces around the body, even when it is a single statement."
     },
     "C084": {

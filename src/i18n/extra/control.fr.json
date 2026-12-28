@@ -1,4 +1,97 @@
 {
-  "groups": {},
-  "rules": {}
+  "groups": {
+    "Control flow": "Flux de contrôle"
+  },
+  "rules": {
+    "B025": {
+      "title": "Boucle qui ne se termine jamais",
+      "why": "Rien dans la boucle ne modifie ce que lit sa condition, ou son compteur s'éloigne de la limite au lieu de s'en rapprocher. Une fois la boucle commencée, elle ne s'arrête jamais d'elle-même : le programme se bloque, ou tourne jusqu'à ce que la mémoire soit épuisée ou que le compteur déborde.",
+      "fix": "Modifiez la variable de la condition dans la boucle, faites aller le pas vers la limite, ou quittez la boucle avec un `break` ou un `return`."
+    },
+    "B026": {
+      "title": "Fonction qui s'appelle elle-même sans fin",
+      "why": "La fonction s'appelle elle-même sur tous les chemins, ou une propriété se lit ou s'écrit elle-même au lieu de la valeur qu'elle conserve. Les appels s'empilent jusqu'à ce que la pile déborde et que le programme s'arrête.",
+      "fix": "Ajoutez la condition qui met fin à la récursion, appelez la fonction de la classe de base quand c'était l'intention, ou utilisez le champ qui se trouve derrière la propriété."
+    },
+    "B027": {
+      "title": "Code qui ne peut jamais s'exécuter",
+      "why": "L'instruction vient juste après un `return`, `throw`, `break`, `continue` ou `exit` qui quitte toujours le bloc, l'exécution ne l'atteint donc jamais. Soit c'est du code mort, soit la ligne qui la précède n'était pas censée se trouver là.",
+      "fix": "Supprimez l'instruction, ou déplacez-la avant la ligne qui quitte le bloc."
+    },
+    "B028": {
+      "title": "Condition qui n'a qu'une seule réponse possible",
+      "why": "La condition, ou une partie de celle-ci, se contredit elle-même ou répète ce que la branche qui l'entoure vient de vérifier. Cette partie est toujours vraie ou toujours fausse : le code qui en dépend ne s'exécute donc jamais, ou la vérification ne protège rien.",
+      "fix": "Corrigez la condition (la cause habituelle est un mauvais opérateur ou une mauvaise variable), ou supprimez la vérification et le code qui ne peut pas s'exécuter."
+    },
+    "B031": {
+      "title": "Même condition deux fois dans une chaîne `if` / `else if`",
+      "why": "Une branche ultérieure répète la condition d'une branche précédente. La première l'emporte toujours, le code de la seconde ne s'exécute donc jamais. C'est en général une copie qui n'a pas été modifiée.",
+      "fix": "Remplacez la condition répétée par celle qui était prévue, ou supprimez la branche."
+    },
+    "B032": {
+      "title": "Même valeur dans deux cas d'un `switch`",
+      "why": "Deux cas testent la même valeur. Seul le premier s'exécute : le code du second n'est jamais atteint, et dans ce langage rien ne le signale.",
+      "fix": "Donnez au cas répété la valeur qui était prévue, ou supprimez-le."
+    },
+    "B033": {
+      "title": "Cas qui se poursuit dans le suivant",
+      "why": "Le cas contient des instructions et rien qui le termine, l'exécution continue donc dans le cas suivant. Quand ce n'est pas voulu, le mauvais code s'exécute pour cette valeur.",
+      "fix": "Terminez le cas par `break` ou `return`. Si le passage au cas suivant est voulu, dites-le avec un commentaire tel que `// falls through`."
+    },
+    "B042": {
+      "title": "L'indentation suggère un bloc qui n'existe pas",
+      "why": "L'instruction est indentée comme le corps du `if` ou de la boucle au-dessus d'elle, mais sans accolades seule la première instruction lui appartient. Celle-ci s'exécute à chaque fois, quelle que soit la condition. C'est ainsi que le bug `goto fail` s'est produit.",
+      "fix": "Mettez des accolades autour des instructions qui appartiennent à la condition, ou ramenez celle-ci à l'indentation du code avec lequel elle s'exécute."
+    },
+    "B043": {
+      "title": "`else` aligné sur le mauvais `if`",
+      "why": "Sans accolades, un `else` appartient au `if` le plus proche. Celui-ci est indenté comme un `if` externe, mais le compilateur le rattache à celui de l'intérieur : il s'exécute donc dans une situation différente de celle que montre la mise en page.",
+      "fix": "Ajoutez des accolades au `if` externe, pour que le `else` appartienne au `if` sur lequel il est aligné."
+    },
+    "C027": {
+      "title": "Bloc vide",
+      "why": "Une branche ou une boucle qui ne contient rien et n'a pas de commentaire est soit du code inachevé, soit un reste : le lecteur ne peut pas savoir si ne rien faire est voulu.",
+      "fix": "Écrivez le code manquant, supprimez le bloc, ou laissez un commentaire qui dit pourquoi il est vide."
+    },
+    "C028": {
+      "title": "Branches avec le même code",
+      "why": "Les branches font exactement la même chose : la condition ne change donc rien, ou deux branches pourraient n'en faire qu'une. C'est souvent une copie qui devait être modifiée.",
+      "fix": "Si les branches doivent différer, corrigez celle qui a été copiée. Sinon, supprimez la condition ou fusionnez les branches."
+    },
+    "C040": {
+      "title": "`switch` sans cas `default`",
+      "why": "Quand arrive une valeur qu'aucun cas ne traite, le `switch` ne fait rien et ne dit rien. Les valeurs ajoutées plus tard sont ignorées sans rien dire.",
+      "fix": "Ajoutez un cas `default` qui traite la valeur inattendue, ou qui échoue bruyamment quand cela ne devrait jamais arriver."
+    },
+    "C066": {
+      "title": "`if` imbriqué qui peut être fusionné avec celui qui l'entoure",
+      "why": "Un `if` dont le seul contenu est un autre `if` ajoute un niveau d'imbrication sans ajouter de décision : les deux conditions doivent être vraies pour atteindre le code.",
+      "fix": "Réunissez les deux conditions avec un ET logique dans un seul `if`."
+    },
+    "C068": {
+      "title": "Branche ou boucle sans accolades",
+      "why": "Un corps sans accolades ne contient qu'une seule instruction. Une seconde ligne ajoutée plus tard avec la même indentation semble faire partie du corps, mais ce n'est pas le cas : le code fait autre chose, et aucune erreur de syntaxe ne le signale.",
+      "fix": "Mettez des accolades autour du corps, même quand il se réduit à une seule instruction."
+    },
+    "C084": {
+      "title": "Condition qui est une constante",
+      "why": "Une condition écrite sous la forme `true`, `false` ou d'une comparaison entre deux nombres ne change jamais : un côté de la branche s'exécute toujours et l'autre est du code mort, en général un reste d'un test ou de la désactivation de quelque chose.",
+      "fix": "Supprimez la condition et ne gardez que le code qui s'exécute, ou utilisez un paramètre de configuration nommé si le choix est censé être configurable."
+    },
+    "C085": {
+      "title": "`switch` avec un seul cas",
+      "why": "Un `switch` sert à choisir entre plusieurs valeurs. Avec un seul cas, c'est un `if` écrit de façon plus longue et moins claire.",
+      "fix": "Remplacez le `switch` par un `if`."
+    },
+    "C086": {
+      "title": "Saut qui ne change rien",
+      "why": "Un `continue` à la fin du corps d'une boucle, ou un `return` à la fin d'une fonction qui ne renvoie rien, fait ce qui se passerait de toute façon. Il ajoute du bruit et laisse penser que le code faisait autrefois autre chose.",
+      "fix": "Supprimez l'instruction."
+    },
+    "C087": {
+      "title": "Boucle qui ne fait jamais un second tour",
+      "why": "Le corps se termine toujours par `break`, `return` ou `throw`, la boucle s'arrête donc pendant son premier tour. Elle se comporte comme un `if`. Quand une vraie boucle était voulue, le saut est au mauvais endroit.",
+      "fix": "Remplacez la boucle par un `if`, ou rendez le saut conditionnel pour que la boucle puisse continuer."
+    }
+  }
 }

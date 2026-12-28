@@ -1,4 +1,97 @@
 {
-  "groups": {},
-  "rules": {}
+  "groups": {
+    "Control flow": "Fluxo de controle"
+  },
+  "rules": {
+    "B025": {
+      "title": "Laço que nunca termina",
+      "why": "Nada dentro do laço altera o que a condição dele lê, ou o contador se afasta do limite em vez de se aproximar dele. Depois que o laço começa, ele nunca para sozinho: o programa trava, ou roda até a memória acabar ou o contador estourar.",
+      "fix": "Altere a variável da condição dentro do laço, faça o passo ir em direção ao limite, ou saia do laço com um `break` ou um `return`."
+    },
+    "B026": {
+      "title": "Função que chama a si mesma sem fim",
+      "why": "A função chama a si mesma em todos os caminhos, ou uma propriedade lê ou escreve a si mesma em vez do valor que ela guarda. As chamadas se acumulam até a pilha estourar e o programa parar.",
+      "fix": "Acrescente a condição que encerra a recursão, chame a função da classe base quando essa era a intenção, ou use o campo que fica por trás da propriedade."
+    },
+    "B027": {
+      "title": "Código que nunca pode ser executado",
+      "why": "A instrução vem logo depois de um `return`, `throw`, `break`, `continue` ou `exit` que sempre sai do bloco, então a execução nunca chega até ela. Ou ela é código morto, ou a linha anterior não deveria estar ali.",
+      "fix": "Remova a instrução, ou mova-a para antes da linha que sai do bloco."
+    },
+    "B028": {
+      "title": "Condição com uma única resposta possível",
+      "why": "A condição, ou uma parte dela, contradiz a si mesma ou repete o que o ramo em volta dela acabou de verificar. Essa parte é sempre verdadeira ou sempre falsa, então o código que depende dela nunca é executado ou a verificação não protege nada.",
+      "fix": "Corrija a condição (a causa mais comum é um operador ou uma variável errados), ou remova a verificação e o código que não pode ser executado."
+    },
+    "B031": {
+      "title": "Mesma condição duas vezes em uma cadeia `if` / `else if`",
+      "why": "Um ramo posterior repete a condição de um anterior. O primeiro sempre vence, então o código do segundo nunca é executado. Normalmente é uma cópia que não foi editada.",
+      "fix": "Troque a condição repetida pela que era pretendida, ou remova o ramo."
+    },
+    "B032": {
+      "title": "Mesmo valor em dois casos de um `switch`",
+      "why": "Dois casos testam o mesmo valor. Só o primeiro é executado: o código do segundo nunca é alcançado, e nesta linguagem nada avisa sobre isso.",
+      "fix": "Altere o caso repetido para o valor que era pretendido, ou remova-o."
+    },
+    "B033": {
+      "title": "Caso que continua no caso seguinte",
+      "why": "O caso tem instruções e nada que o encerre, então a execução continua no caso seguinte. Quando isso não é intencional, o código errado é executado para este valor.",
+      "fix": "Encerre o caso com `break` ou `return`. Se continuar no caso seguinte for intencional, diga isso com um comentário como `// falls through`."
+    },
+    "B042": {
+      "title": "Indentação sugere um bloco que não existe",
+      "why": "A instrução está indentada como o corpo do `if` ou do laço acima dela, mas sem chaves só a primeira instrução pertence a ele. Esta é executada todas as vezes, seja qual for a condição. Foi assim que o bug `goto fail` aconteceu.",
+      "fix": "Coloque chaves em volta das instruções que pertencem à condição, ou traga esta de volta para a indentação do código com o qual ela é executada."
+    },
+    "B043": {
+      "title": "`else` alinhado com o `if` errado",
+      "why": "Sem chaves, um `else` pertence ao `if` mais próximo. Este está indentado como um `if` externo, mas o compilador o associa ao interno, então ele é executado em uma situação diferente da que a disposição do código mostra.",
+      "fix": "Adicione chaves ao `if` externo, para que o `else` pertença ao `if` com o qual está alinhado."
+    },
+    "C027": {
+      "title": "Bloco vazio",
+      "why": "Um ramo ou laço sem nada dentro e sem comentário é código inacabado ou uma sobra: o leitor não tem como saber se não fazer nada é intencional.",
+      "fix": "Escreva o código que falta, remova o bloco ou deixe um comentário dizendo por que ele está vazio."
+    },
+    "C028": {
+      "title": "Ramos com o mesmo código",
+      "why": "Os ramos fazem exatamente a mesma coisa, então a condição não muda nada ou dois ramos poderiam ser um só. Muitas vezes é uma cópia que deveria ter sido editada.",
+      "fix": "Se os ramos deveriam ser diferentes, corrija o que foi copiado. Caso contrário, remova a condição ou junte os ramos."
+    },
+    "C040": {
+      "title": "`switch` sem caso `default`",
+      "why": "Quando chega um valor que nenhum caso trata, o `switch` não faz nada e não diz nada. Valores acrescentados depois são ignorados em silêncio.",
+      "fix": "Adicione um caso `default` que trate o valor inesperado, ou que falhe de forma bem visível quando isso nunca deveria acontecer."
+    },
+    "C066": {
+      "title": "`if` aninhado que pode ser unido ao que está em volta dele",
+      "why": "Um `if` cujo único conteúdo é outro `if` acrescenta um nível de aninhamento sem acrescentar uma decisão: as duas condições precisam ser verdadeiras para se chegar ao código.",
+      "fix": "Una as duas condições com um E lógico em um único `if`."
+    },
+    "C068": {
+      "title": "Ramo ou laço sem chaves",
+      "why": "Um corpo sem chaves contém uma única instrução. Uma segunda linha acrescentada depois com a mesma indentação parece fazer parte do corpo, mas não faz: o código faz outra coisa, e nenhum erro de sintaxe avisa disso.",
+      "fix": "Coloque chaves em volta do corpo, mesmo quando ele é uma única instrução."
+    },
+    "C084": {
+      "title": "Condição que é uma constante",
+      "why": "Uma condição escrita como `true`, `false` ou uma comparação entre dois números nunca muda: um lado do ramo sempre é executado e o outro é código morto, normalmente o que sobrou de um teste ou de algo que foi desligado.",
+      "fix": "Remova a condição e mantenha só o código que é executado, ou use uma opção de configuração com nome se a escolha deve ser configurável."
+    },
+    "C085": {
+      "title": "`switch` com um único caso",
+      "why": "Um `switch` serve para escolher entre vários valores. Com um caso só, ele é um `if` escrito de um jeito mais longo e menos claro.",
+      "fix": "Troque o `switch` por um `if`."
+    },
+    "C086": {
+      "title": "Salto que não muda nada",
+      "why": "Um `continue` no fim do corpo de um laço, ou um `return` no fim de uma função que não retorna nada, faz o que aconteceria de qualquer jeito. Ele acrescenta ruído e sugere que o código já fez outra coisa.",
+      "fix": "Remova a instrução."
+    },
+    "C087": {
+      "title": "Laço que nunca dá uma segunda volta",
+      "why": "O corpo sempre termina com `break`, `return` ou `throw`, então o laço para durante a primeira volta. Ele se comporta como um `if`. Quando a intenção era um laço de verdade, o salto está no lugar errado.",
+      "fix": "Troque o laço por um `if`, ou torne o salto condicional para que o laço possa continuar."
+    }
+  }
 }
