@@ -1004,6 +1004,7 @@ fn readme_points_to_the_banner_folder_with_a_relative_path() {
 
 mod control;
 mod data;
+mod flow;
 mod iac;
 mod profile;
 mod quality;

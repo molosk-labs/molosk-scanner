@@ -49,7 +49,7 @@ const NOT_DATA: &str = r"\[FromServices\]|\bDepends\(|@(?:Autowired|Inject|Conte
 /// A type that cannot carry an attack: a number, a date, an identifier with a fixed shape.
 const FIXED_SHAPE: &str = r"(?:^|[\s:(\]])(?:int|long|short|byte|double|float|decimal|bool|boolean|Guid|UUID|Integer|Long|Double|Float|Boolean|Short|BigDecimal|BigInteger|DateTime|DateOnly|DateTimeOffset|LocalDate|LocalDateTime|Instant|number|uint|ulong|u?int(?:8|16|32|64)|float(?:32|64)|datetime|date|Decimal)\b";
 /// Names a framework gives to what is not request data.
-const NOT_DATA_NAMES: [&str; 22] = ["self", "cls", "this", "request", "req", "res", "response", "resp", "db", "session", "ctx", "context", "next", "ct", "cancellationToken", "logger", "user", "current_user", "w", "r", "c", "env"];
+const NOT_DATA_NAMES: [&str; 21] = ["self", "cls", "this", "request", "req", "res", "response", "resp", "db", "session", "ctx", "context", "ct", "cancellationToken", "logger", "user", "current_user", "w", "r", "c", "env"];
 
 /// The value was converted, escaped or compared: what is assigned is no longer request data.
 const CLEANED: &str = r"(?i)\b(?:parse(?:int|float|bool)|number|int|float|bool|boolean|intval|floatval|boolval|atoi|uuid|guid)\s*\(|\b(?:int32|int64|int|long|guid|integer|double|uuid|convert|strconv|decimal|datetime)\.(?:try)?(?:parse\w*|valueof|fromstring|to(?:int|u?int\d+|double|decimal|boolean|datetime)|atoi)\s*\(|\.to_[if]\b|escape|sanitiz|purify|encodeuri|quote|basename|getfilename|filepath\.base|secure_filename|htmlspecialchars|htmlentities|strip_tags|filter_var|filter_input|bleach|validat|whitelist|allowlist|\.(?:length|size|count|len)\b|\blen\(|[=!]==?|\bis\s+(?:not\s+)?none\b|\binstanceof\b";
@@ -559,7 +559,8 @@ fn walk(tree: &Tree, sinks: &[Sink], lines: &[usize], mut vars: Vec<Var>, mut ca
                 return None;
             }
             let parts = kept(&code[..range.end], range.start);
-            if parts.iter().any(|p| src.is_match(&code[p.clone()])) {
+            let left: String = parts.iter().map(|p| &code[p.clone()]).collect();
+            if src.is_match(&left) {
                 return Some((i, How::Source));
             }
             let inside = |r: &Range<usize>| parts.iter().any(|p| r.start >= p.start && r.end <= p.end);
