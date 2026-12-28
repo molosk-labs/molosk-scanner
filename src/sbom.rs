@@ -260,6 +260,22 @@ fn property(name: &str, value: &str) -> Value {
     json!({ "name": name, "value": value })
 }
 
+/// Does the text read as a SPDX license expression (`MIT`, `(MIT OR Apache-2.0)`)? What the lock
+/// file states is not checked against the list of SPDX ids: only its shape is.
+fn spdx_expression(license: &str) -> bool {
+    let mut words = 0;
+    let mut operator_expected = false;
+    for token in license.replace(['(', ')'], " ").split_whitespace() {
+        let operator = ["AND", "OR", "WITH"].contains(&token);
+        if operator != operator_expected || (!operator && !token.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '+'))) {
+            return false;
+        }
+        operator_expected = !operator;
+        words += 1;
+    }
+    words > 0 && operator_expected && license.matches('(').count() == license.matches(')').count()
+}
+
 fn component(d: &DepEntry, bom_ref: &str) -> Value {
     let mut c = Map::new();
     c.insert("type".into(), "library".into());
@@ -272,6 +288,11 @@ fn component(d: &DepEntry, bom_ref: &str) -> Value {
         c.insert("purl".into(), purl.into());
     }
     c.insert("scope".into(), if d.scope == "dev" { "optional" } else { "required" }.into());
+    if let Some(license) = d.license.as_deref().map(str::trim).filter(|l| !l.is_empty()) {
+        // an expression when it reads as one; otherwise the words of the lock file, as a name
+        let entry = if spdx_expression(license) { json!({ "expression": license }) } else { json!({ "license": { "name": license } }) };
+        c.insert("licenses".into(), json!([entry]));
+    }
     let mut properties = vec![
         property("molosk:direct", if d.direct { "true" } else { "false" }),
         property("molosk:manifest", &d.manifest),
@@ -436,6 +457,9 @@ pub fn spdx(report: &Report) -> Value {
         let id = format!("SPDXRef-Package-{}", i + 1);
         let mut package = spdx_package(&id, &d.name, known(&d.version), "LIBRARY");
         package.insert("sourceInfo".into(), source_info(d).into());
+        if let Some(license) = d.license.as_deref().map(str::trim).filter(|l| spdx_expression(l)) {
+            package.insert("licenseDeclared".into(), license.into());
+        }
         if let Some(purl) = dep_purl(d) {
             package.insert("externalRefs".into(), json!([{ "referenceCategory": "PACKAGE-MANAGER", "referenceType": "purl", "referenceLocator": purl }]));
         }
@@ -479,6 +503,8 @@ mod tests {
             local: false,
             private: false,
             checked: true,
+            license: None,
+            malicious: false,
             vulns: vec![],
         }
     }
@@ -525,6 +551,12 @@ mod tests {
             dependencies: vec![lodash, private, local, transitive],
             vulnerabilities: VulnSummary { checked: true, total: 1, deps_affected: 1, queried: 2, ..Default::default() },
             gate: GateResult::default(),
+            suppressed: Vec::new(),
+            customization: None,
+            coverage: None,
+            licenses: None,
+            baseline: None,
+            rule_info: Vec::new(),
         }
     }
 
@@ -823,5 +855,24 @@ mod tests {
         let bom = cyclonedx(&report);
         assert_eq!(bom["metadata"]["component"]["name"], "project");
         assert_eq!((&bom["components"], &bom["dependencies"]), (&json!([]), &json!([{ "ref": "molosk:project", "dependsOn": [] }])));
+    }
+
+    #[test]
+    fn the_license_of_the_lock_file_goes_into_both_documents() {
+        for (text, expression) in [("MIT", true), ("(MIT OR Apache-2.0)", true), ("GPL-2.0-only WITH Classpath-exception-2.0", true), ("SEE LICENSE IN LICENSE.txt", false), ("MIT OR", false), ("Apache 2.0", false), ("(MIT", false), ("", false)] {
+            assert_eq!(spdx_expression(text), expression, "{text}");
+        }
+        let mut report = sample();
+        report.dependencies[0].license = Some("MIT".into());
+        report.dependencies[1].license = Some("Custom license, see LICENSE".into());
+        let cdx = cyclonedx(&report);
+        let licenses: Vec<&Value> = cdx["components"].as_array().unwrap().iter().filter_map(|c| c.get("licenses")).collect();
+        assert_eq!(licenses.len(), 2);
+        assert!(licenses.contains(&&json!([{ "expression": "MIT" }])));
+        assert!(licenses.contains(&&json!([{ "license": { "name": "Custom license, see LICENSE" } }])));
+        let doc = spdx(&report);
+        let declared: Vec<&str> = doc["packages"].as_array().unwrap().iter().filter_map(|p| p["licenseDeclared"].as_str()).collect();
+        assert_eq!(declared.iter().filter(|l| **l == "MIT").count(), 1);
+        assert_eq!(declared.iter().filter(|l| **l == "NOASSERTION").count(), declared.len() - 1);
     }
 }

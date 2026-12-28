@@ -25,6 +25,8 @@ pub(super) struct Locked {
     pub name: String,
     pub version: String,
     pub dev: bool,
+    /// License stated by the lock file (Composer).
+    pub license: Option<String>,
 }
 
 /// What a lock file resolved.
@@ -39,7 +41,7 @@ pub(super) struct LockData {
 
 impl LockData {
     fn push(&mut self, name: &str, version: &str, dev: bool) {
-        self.packages.push(Locked { name: name.to_string(), version: version.to_string(), dev });
+        self.packages.push(Locked { name: name.to_string(), version: version.to_string(), dev, license: None });
     }
 }
 
@@ -347,6 +349,11 @@ pub(super) fn composer_lock(text: &str) -> LockData {
             let version = version.strip_prefix(['v', 'V']).unwrap_or(version);
             if name.contains('/') && starts_with_digit(version) {
                 data.push(name, version, dev);
+                // `"license": ["MIT"]`: more than one means the user may choose
+                let list: Vec<&str> = p.get("license").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).map(str::trim).filter(|l| !l.is_empty()).take(6).collect();
+                if let (false, Some(last)) = (list.is_empty(), data.packages.last_mut()) {
+                    last.license = Some(list.join(" OR ").chars().take(120).collect());
+                }
             }
         }
     }

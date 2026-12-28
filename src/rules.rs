@@ -411,6 +411,14 @@ impl Rule {
         out
     }
 
+    /// Does the rule look at files of this language?
+    pub fn covers(&self, lang: &crate::lang::Lang) -> bool {
+        if self.patterns.is_empty() {
+            return crate::lang::covers(self.def.langs, lang);
+        }
+        self.patterns.iter().any(|p| crate::lang::covers(p.langs, lang) && !p.except.contains(&lang.id))
+    }
+
     pub fn has_tag(&self, tag: &str) -> bool {
         self.tags.iter().any(|t| t.eq_ignore_ascii_case(tag))
     }

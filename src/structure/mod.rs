@@ -11,7 +11,7 @@ use crate::lang::Blocks;
 macro_rules! rx {
     ($pattern:expr) => {{
         static CELL: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
-        CELL.get_or_init(|| regex::Regex::new($pattern).expect("valid expression"))
+        CELL.get_or_init(|| $crate::structure::compile($pattern))
     }};
 }
 
@@ -24,6 +24,12 @@ mod size;
 pub use parse::Func;
 #[allow(unused_imports)]
 pub(crate) use parse::{Block, Kind, Tree};
+
+/// Compiles an expression of `rx!`. They are written in this crate: one that does not compile
+/// is a mistake in the code, caught by the tests.
+pub(crate) fn compile(pattern: &str) -> regex::Regex {
+    regex::Regex::new(pattern).expect("valid expression")
+}
 
 /// Something a file imports, as written in the code.
 #[derive(Debug, Clone, Default)]

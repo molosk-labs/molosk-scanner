@@ -41,6 +41,8 @@ pub struct ProjectConfig {
 pub struct Gate {
     pub fail_on: Option<String>,
     pub fail_on_rating: Option<String>,
+    /// Worst accepted severity of a known vulnerability in a dependency: critical, high, moderate or low.
+    pub fail_on_vulnerability: Option<String>,
     /// Lowest accepted line coverage, in percent. Needs a coverage report.
     pub min_coverage: Option<f64>,
     /// Highest accepted share of duplicated lines, in percent.

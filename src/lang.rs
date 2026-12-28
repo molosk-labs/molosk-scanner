@@ -122,6 +122,27 @@ pub fn code_langs() -> Vec<&'static str> {
     LANGS.iter().filter(|l| l.class == Class::Code).map(|l| l.id).collect()
 }
 
+/// How many built-in rules look at each language, opt-in ones included.
+pub fn rule_counts() -> Vec<(&'static Lang, usize)> {
+    LANGS.iter().map(|l| (l, crate::rules::compiled().iter().filter(|r| r.covers(l)).count())).collect()
+}
+
+/// The languages and file types the scanner reads (`molosk rules --languages --format json`).
+pub fn catalog_json() -> serde_json::Value {
+    let list: Vec<serde_json::Value> = rule_counts()
+        .into_iter()
+        .map(|(l, rules)| {
+            let class = match l.class {
+                Class::Code => "code",
+                Class::Markup => "markup",
+                Class::Config => "config",
+            };
+            serde_json::json!({ "id": l.id, "name": l.name, "class": class, "rules": rules })
+        })
+        .collect();
+    serde_json::json!({ "languages": list })
+}
+
 pub fn by_id(id: &str) -> Option<&'static Lang> {
     LANGS.iter().find(|l| l.id == id)
 }

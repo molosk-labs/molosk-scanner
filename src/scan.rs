@@ -224,6 +224,8 @@ pub fn run(opts: &Options) -> Result<(Report, Vec<String>), String> {
             locked: d.locked,
             local: d.local,
             checked: false,
+            license: d.license,
+            malicious: false,
             vulns: Vec::new(),
         })
         .collect();
@@ -266,10 +268,13 @@ pub fn run(opts: &Options) -> Result<(Report, Vec<String>), String> {
             }
         }
     }
-    for d in &deps {
+    for d in &mut deps {
         if d.vulns.is_empty() {
             continue;
         }
+        // OSV lists the packages reported as malicious under ids that start with `MAL-`
+        d.malicious = d.vulns.iter().any(|v| v.id.starts_with("MAL-"));
+        vs.malicious += usize::from(d.malicious);
         vs.deps_affected += 1;
         vs.total += d.vulns.len();
         for v in &d.vulns {
@@ -279,6 +284,9 @@ pub fn run(opts: &Options) -> Result<(Report, Vec<String>), String> {
     if vs.truncated {
         warnings.push(t!("warn.truncated").into());
     }
+
+    // the rules of the findings, with the ones the project wrote: what the reports explain
+    let rule_info = crate::report::rule_info(&code.findings, &opts.profile.rules().collect::<Vec<_>>());
 
     let report = Report {
         code_shared: false,
@@ -303,6 +311,12 @@ pub fn run(opts: &Options) -> Result<(Report, Vec<String>), String> {
         dependencies: deps,
         vulnerabilities: vs,
         gate: GateResult::default(),
+        suppressed: code.suppressed,
+        customization: code.customization,
+        coverage: None,
+        licenses: None,
+        baseline: None,
+        rule_info,
     };
     Ok((report, warnings))
 }

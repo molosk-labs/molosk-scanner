@@ -235,6 +235,157 @@ fn clean_project_gets_all_a() {
     assert_eq!(r["project"]["name"], "clean");
 }
 
+/// A small project with a coverage report, a lock file that states licenses and its own limits.
+fn governed_project(name: &str) -> PathBuf {
+    let dir = tmp(name);
+    std::fs::create_dir_all(dir.join("src")).unwrap();
+    std::fs::create_dir_all(dir.join("coverage")).unwrap();
+    std::fs::write(dir.join("src/app.js"), "const a = 1;\nif (a === NaN) { console.log('x'); }\n").unwrap();
+    std::fs::write(dir.join("coverage/lcov.info"), "TN:\nSF:src/app.js\nDA:1,1\nDA:2,0\nDA:3,1\nLF:3\nLH:2\nend_of_record\n").unwrap();
+    std::fs::write(dir.join("package.json"), r#"{ "name": "demo", "version": "1.0.0", "dependencies": { "left-pad": "1.3.0", "gpl-thing": "2.0.0" } }"#).unwrap();
+    std::fs::write(
+        dir.join("package-lock.json"),
+        r#"{ "name": "demo", "lockfileVersion": 3, "packages": { "": { "name": "demo" },
+            "node_modules/left-pad": { "version": "1.3.0", "license": "WTFPL" },
+            "node_modules/gpl-thing": { "version": "2.0.0", "license": "GPL-3.0-only" },
+            "node_modules/dual": { "version": "0.1.0", "license": "(MIT OR GPL-3.0-only)" } } }"#,
+    )
+    .unwrap();
+    dir
+}
+
+#[test]
+fn coverage_licenses_and_the_limits_of_the_project() {
+    let cfg = tmp("governanca-cfg");
+    let dir = governed_project("governanca");
+    // nothing asked: the coverage report in the usual place is read, the licenses are listed, nothing fails
+    let (code, out, err) = run(molosk(&cfg).args(["scan", "--offline", "--format", "json"]).arg(&dir));
+    assert_eq!(code, 0, "{err}");
+    let r: Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(r["coverage"]["lineRate"], 66.7);
+    assert_eq!(r["coverage"]["sources"], json!(["coverage/lcov.info"]));
+    assert_eq!(r["coverage"]["leastCovered"][0]["file"], "src/app.js");
+    assert_eq!(r["licenses"]["known"], 3);
+    assert_eq!(r["licenses"]["byLicense"]["WTFPL"], 1);
+    assert_eq!(r["licenses"]["denied"], json!([]));
+    let dual = r["dependencies"].as_array().unwrap().iter().find(|d| d["name"] == "dual").unwrap();
+    assert_eq!(dual["license"], "(MIT OR GPL-3.0-only)");
+    // the coverage report is not source code
+    assert_eq!(r["metrics"]["languages"].as_object().unwrap().keys().filter(|k| k.contains("lcov")).count(), 0);
+    let (_, out, _) = run(molosk(&cfg).args(["scan", "--offline", "--no-coverage", "--format", "json"]).arg(&dir));
+    assert!(serde_json::from_str::<Value>(&out).unwrap().get("coverage").is_none());
+
+    // the limits of the project
+    std::fs::write(
+        dir.join("molosk.toml"),
+        "[gate]\nmin_coverage = 80\nmax_findings = { bug = 0 }\nfail_on_vulnerability = \"high\"\n[licenses]\ndeny = [\"GPL-3.0*\"]\nallow = [\"MIT\", \"ISC\"]\n",
+    )
+    .unwrap();
+    let (code, out, err) = run(molosk(&cfg).args(["scan", "--offline"]).arg(&dir));
+    assert_eq!(code, 1, "{err}");
+    for needle in [
+        "Cobertura de testes: 66,7% das linhas (2 de 3) · coverage/lcov.info",
+        "a cobertura de linhas é 66,7% (mínimo: 80,0%)",
+        "1 achado(s) do tipo bug (limite: 0)",
+        "gpl-thing 2.0.0: a licença GPL-3.0-only é recusada pelo projeto",
+        "left-pad 1.3.0: a licença WTFPL não está entre as aceitas pelo projeto",
+        "1 dependência(s) com licença recusada pelo projeto",
+    ] {
+        assert!(out.contains(needle), "{needle}\n{out}");
+    }
+    // `dual` may be used under MIT: it is neither refused nor outside the accepted ones
+    assert!(!out.contains("dual 0.1.0"), "{out}");
+    let (code, out, _) = run(molosk(&cfg).args(["scan", "--offline", "--format", "html"]).arg(&dir));
+    assert_eq!(code, 1);
+    assert!(out.contains("Cobertura de testes: 66,7%") && out.contains("GPL-3.0-only é recusada"), "html");
+
+    // a report named on the command line; one that is not a coverage report is a usage error
+    let (code, _, err) = run(molosk(&cfg).args(["scan", "--offline", "--coverage"]).arg(dir.join("package.json")).arg(&dir));
+    assert_eq!(code, 2);
+    assert!(err.contains("não é um relatório de cobertura"), "{err}");
+    std::fs::write(dir.join("molosk.toml"), "[coverage]\nreports = [\"../outside.info\"]\n").unwrap();
+    let (code, _, err) = run(molosk(&cfg).args(["scan", "--offline"]).arg(&dir));
+    assert_eq!(code, 2);
+    assert!(err.contains("precisam estar dentro do projeto"), "{err}");
+    for (toml, needle) in [
+        ("[gate]\nmin_coverage = 140\n", "porcentagem inválida"),
+        ("[gate]\nmax_findings = { warnings = 1 }\n", "tipo de achado desconhecido"),
+        ("[gate]\nfail_on_vulnerability = \"awful\"\n", "gravidade de vulnerabilidade inválida"),
+    ] {
+        std::fs::write(dir.join("molosk.toml"), toml).unwrap();
+        let (code, _, err) = run(molosk(&cfg).args(["scan", "--offline"]).arg(&dir));
+        assert_eq!(code, 2, "{toml}");
+        assert!(err.contains(needle), "{toml}: {err}");
+    }
+}
+
+#[test]
+fn baseline_and_sbom() {
+    let cfg = tmp("baseline-cfg");
+    let dir = governed_project("baseline");
+    let base = dir.join("base.json");
+    let (code, _, err) = run(molosk(&cfg).args(["scan", "--offline", "--format", "json", "-o"]).arg(&base).arg(&dir));
+    assert_eq!(code, 0, "{err}");
+
+    // nothing changed: everything is already known, and a gate on new code passes
+    let (code, out, err) = run(molosk(&cfg).args(["scan", "--offline", "--fail-on", "minor", "--new-code-only", "--baseline"]).arg(&base).arg(&dir));
+    assert_eq!(code, 0, "{err}\n{out}");
+    assert!(out.contains("0 novo(s), 1 já conhecido(s), 0 que não aparece(m) mais"), "{out}");
+    // the same gate over everything fails
+    let (code, _, _) = run(molosk(&cfg).args(["scan", "--offline", "--fail-on", "minor", "--baseline"]).arg(&base).arg(&dir));
+    assert_eq!(code, 1);
+
+    // a line above moves the old finding down; a new one comes in
+    std::fs::write(dir.join("src/app.js"), "// moved\nconst a = 1;\nif (a === NaN) { console.log('x'); }\nif (a !== NaN) { console.log('y'); }\n").unwrap();
+    let (code, out, err) = run(molosk(&cfg).args(["scan", "--offline", "--format", "json", "--fail-on", "minor", "--new-code-only", "--baseline"]).arg(&base).arg(&dir));
+    assert_eq!(code, 1, "{err}");
+    let r: Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(r["baseline"]["newFindings"], 1);
+    assert_eq!(r["baseline"]["known"], 1);
+    let new: Vec<(u64, bool)> = r["findings"].as_array().unwrap().iter().map(|f| (f["line"].as_u64().unwrap(), f["new"].as_bool().unwrap())).collect();
+    assert_eq!(new, [(3, false), (4, true)]);
+    assert!(r["gate"]["reasons"][0].as_str().unwrap().contains("1 achado(s) novo(s)"), "{}", r["gate"]);
+    let (_, out, _) = run(molosk(&cfg).args(["scan", "--offline", "--format", "sarif", "--baseline"]).arg(&base).arg(&dir));
+    let sarif: Value = serde_json::from_str(&out).unwrap();
+    let states: Vec<&str> = sarif["runs"][0]["results"].as_array().unwrap().iter().filter_map(|x| x["baselineState"].as_str()).collect();
+    assert_eq!(states, ["unchanged", "new"]);
+    // the standards of the rule go as tags
+    let tags = sarif["runs"][0]["tool"]["driver"]["rules"][0]["properties"]["tags"].as_array().unwrap();
+    assert!(!tags.is_empty());
+
+    // a baseline that is not a report, or is not there
+    let (code, _, err) = run(molosk(&cfg).args(["scan", "--offline", "--baseline"]).arg(dir.join("package.json")).arg(&dir));
+    assert_eq!(code, 2);
+    assert!(err.contains("não é um relatório gravado por"), "{err}");
+    let (code, _, _) = run(molosk(&cfg).args(["scan", "--offline", "--baseline"]).arg(dir.join("missing.json")).arg(&dir));
+    assert_eq!(code, 2);
+
+    // SBOM: CycloneDX by default, SPDX by name or by option
+    let cdx = dir.join("out").join("bom.json");
+    std::fs::create_dir_all(dir.join("out")).unwrap();
+    let (code, _, err) = run(molosk(&cfg).args(["scan", "--offline", "--sbom"]).arg(&cdx).arg(&dir));
+    assert_eq!(code, 0, "{err}");
+    assert!(err.contains("SBOM gravado em") && err.contains("CycloneDX 1.5, 3 componentes"), "{err}");
+    let bom: Value = serde_json::from_str(&std::fs::read_to_string(&cdx).unwrap()).unwrap();
+    assert_eq!(bom["bomFormat"], "CycloneDX");
+    let components = bom["components"].as_array().unwrap();
+    assert_eq!(components.len(), 3);
+    assert!(components.iter().any(|c| c["purl"] == "pkg:npm/left-pad@1.3.0" && c["licenses"] == json!([{ "expression": "WTFPL" }])), "{components:?}");
+    let spdx = dir.join("out").join("bom.spdx.json");
+    let (code, _, err) = run(molosk(&cfg).args(["scan", "--offline", "--sbom"]).arg(&spdx).arg(&dir));
+    assert_eq!(code, 0, "{err}");
+    assert!(std::fs::read_to_string(&spdx).unwrap().contains("\"spdxVersion\": \"SPDX-2.3\""));
+    let (code, _, _) = run(molosk(&cfg).args(["scan", "--offline", "--sbom-format", "spdx", "--sbom"]).arg(&cdx).arg(&dir));
+    assert_eq!(code, 0);
+    assert!(std::fs::read_to_string(&cdx).unwrap().contains("SPDX-2.3"));
+    let (code, _, err) = run(molosk(&cfg).args(["scan", "--offline", "--sbom-format", "xml", "--sbom"]).arg(&cdx).arg(&dir));
+    assert_eq!(code, 2);
+    assert!(err.contains("formato de SBOM inválido"), "{err}");
+    // the SBOM is the dependencies: it cannot be asked for without them
+    let (code, _, _) = run(molosk(&cfg).args(["scan", "--offline", "--no-deps", "--sbom"]).arg(&cdx).arg(&dir));
+    assert_eq!(code, 2);
+}
+
 #[test]
 fn suspicious_project_fails_the_gates() {
     let cfg = tmp("suspeito");
@@ -538,9 +689,45 @@ fn init_rules_and_version() {
     let (code, out, _) = run(molosk(&cfg).args(["rules", "--format", "json"]));
     assert_eq!(code, 0);
     let cat: Value = serde_json::from_str(&out).unwrap();
-    assert_eq!(cat["rules"].as_array().unwrap().len(), 84);
+    // the 84 rules of the platform catalog and the ones only the scanner has
+    let total = cat["rules"].as_array().unwrap().len();
+    assert!(total > 84, "{total}");
     let (_, out, _) = run(molosk(&cfg).arg("rules"));
-    assert!(out.contains("84 regras") && out.contains("S001") && out.contains("C014"));
+    assert!(out.contains(&format!("{total} regras")) && out.contains("S001") && out.contains("C014"));
+
+    // the catalog can be cut by selector, standard and language
+    let ids = |args: &[&str]| -> Vec<String> {
+        let (code, out, err) = run(molosk(&cfg).args(["rules", "--format", "json"]).args(args));
+        assert_eq!(code, 0, "{args:?}: {err}");
+        let cat: Value = serde_json::from_str(&out).unwrap();
+        cat["rules"].as_array().unwrap().iter().map(|r| r["id"].as_str().unwrap().to_string()).collect()
+    };
+    assert_eq!(ids(&["--select", "S001,C014"]), ["S001", "C014"]);
+    let bugs = ids(&["--select", "type:bug"]);
+    assert!(bugs.len() > 5 && bugs.iter().all(|id| id.starts_with('B')), "{bugs:?}");
+    let injection = ids(&["--tag", "cwe-89"]);
+    assert!(injection.contains(&"V003".to_string()) && injection.len() < 12, "{injection:?}");
+    // a standard named whole picks every item of it
+    assert!(ids(&["--tag", "owasp"]).len() > ids(&["--tag", "owasp-a03"]).len());
+    let python = ids(&["--language", "Python"]);
+    assert!(python.contains(&"S001".to_string()) && python.len() < total, "{python:?}");
+    // a rule about Dockerfiles says nothing of Python, and one about tests of C# nothing of Terraform
+    assert!(ids(&["--language", "terraform"]).len() < python.len());
+    assert_eq!(ids(&["--language", "py"]), python);
+    let (code, _, err) = run(molosk(&cfg).args(["rules", "--tag", "no-such-standard"]));
+    assert_eq!(code, 2);
+    assert!(err.contains("nenhuma regra corresponde"), "{err}");
+    let (code, _, err) = run(molosk(&cfg).args(["rules", "--language", "klingon"]));
+    assert_eq!(code, 2);
+    assert!(err.contains("klingon"), "{err}");
+    let (code, out, _) = run(molosk(&cfg).args(["rules", "--languages"]));
+    assert_eq!(code, 0);
+    for name in ["JavaScript", "Python", "Java", "Kotlin", "Go", "PHP", "Ruby", "Swift", "C++", "Dockerfile", "Terraform", "Kubernetes"] {
+        assert!(out.contains(name), "{name}: {out}");
+    }
+    let (_, out, _) = run(molosk(&cfg).args(["rules", "--languages", "--format", "json"]));
+    let langs: Value = serde_json::from_str(&out).unwrap();
+    assert!(langs["languages"].as_array().unwrap().iter().any(|l| l["id"] == "java" && l["rules"].as_u64().unwrap() > 0));
 
     let (code, out, _) = run(molosk(&cfg).arg("version"));
     assert_eq!(code, 0);
@@ -634,11 +821,11 @@ fn language_from_molosk_toml() {
     std::fs::write(proj.join("molosk.toml"), "lang = \"pt-BR\"\n").unwrap();
     let (code, out, _) = run(molosk_no_lang(&cfg).current_dir(&proj).arg("rules"));
     assert_eq!(code, 0);
-    assert!(out.contains("84 regras"), "{}", out.chars().take(200).collect::<String>());
+    assert!(out.contains("Catálogo de regras do Molosk"), "{}", out.chars().take(200).collect::<String>());
     let (_, out, _) = run(molosk_no_lang(&cfg).current_dir(&proj).arg("--help"));
     assert!(out.contains("Uso:") && out.contains("Comandos"), "{out}");
     let (_, out, _) = run(molosk_no_lang(&cfg).current_dir(&proj).args(["--lang", "es", "rules"]));
-    assert!(out.contains("84 reglas"));
+    assert!(out.contains("Catálogo de reglas de Molosk"));
 
     // unknown language in the file: usage error, with the reason
     std::fs::write(proj.join("molosk.toml"), "lang = \"it\"\n").unwrap();
@@ -920,7 +1107,7 @@ fn rules_help_and_messages_in_each_language() {
     let (cd, cf, cz) = (catalog("de"), catalog("fr"), catalog("zh-CN"));
     for (lang, c) in [("en", &ce), ("es", &cs), ("de", &cd), ("fr", &cf), ("zh-CN", &cz)] {
         let (a, b) = (cp["rules"].as_array().unwrap(), c["rules"].as_array().unwrap());
-        assert_eq!(b.len(), 84);
+        assert!(a.len() > 84 && b.len() == a.len(), "{lang}: {} rules, {} in pt-BR", b.len(), a.len());
         for (x, y) in a.iter().zip(b) {
             for same in ["id", "type", "sev", "langs", "scope"] {
                 assert_eq!(x[same], y[same], "{lang}: {same} of {}", x["id"]);

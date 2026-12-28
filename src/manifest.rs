@@ -78,11 +78,13 @@ pub struct Dep {
     /// Declared in the manifest (true) or only resolved by the lock file (false).
     pub direct: bool,
     pub manifest: String,
+    /// License the lock file states for the package (npm, Composer). `None` = not stated.
+    pub license: Option<String>,
 }
 
 impl Dep {
     fn new(eco: &'static str, name: &str, version: Option<String>, declared: &str, dev: bool) -> Dep {
-        Dep { eco, name: name.to_string(), version, declared: declared.to_string(), dev, local: false, locked: false, direct: true, manifest: String::new() }
+        Dep { eco, name: name.to_string(), version, declared: declared.to_string(), dev, local: false, locked: false, direct: true, manifest: String::new(), license: None }
     }
 }
 
@@ -317,6 +319,17 @@ pub fn parse_manifest(file: &str, text: &str, lock: Option<&str>) -> Result<Vec<
     Ok(out)
 }
 
+/// The license of an entry of `package-lock.json`: a SPDX expression, or the old
+/// `{ "type": "MIT" }` and `"licenses": [{ "type": "MIT" }]` forms.
+fn npm_license(entry: &Value) -> Option<String> {
+    let one = |v: &Value| v.as_str().or_else(|| v.get("type").and_then(Value::as_str)).map(str::trim).filter(|s| !s.is_empty()).map(str::to_string);
+    if let Some(l) = entry.get("license").and_then(one) {
+        return Some(short(&l, 120));
+    }
+    let list: Vec<String> = entry.get("licenses").and_then(Value::as_array)?.iter().filter_map(one).collect();
+    (!list.is_empty()).then(|| short(&list.join(" OR "), 120))
+}
+
 fn parse_package_json(text: &str, lock: Option<&str>, out: &mut Vec<Dep>) -> Result<(), String> {
     let j: Value = serde_json::from_str(text).map_err(|e| t!("manifest.bad_json", err = e))?;
     let lock_json: Option<Value> = lock.and_then(|l| serde_json::from_str(l).ok());
@@ -340,6 +353,7 @@ fn parse_package_json(text: &str, lock: Option<&str>, out: &mut Vec<Dep>) -> Res
         // in lock v1, git/file dependencies carry an address in place of the version
         v.chars().next().filter(char::is_ascii_digit).map(|_| v.to_string())
     };
+    let locked_license = |key: &str| lock_pkgs.and_then(|p| p.get(&format!("node_modules/{key}"))).and_then(npm_license);
     // yarn ties `key@range` to a version and pnpm the key alone; failing that, the name decides
     let text_version = |key: &str, name: &str, raw: &str, range: &str| -> Option<String> {
         let t = lock_text.as_ref()?;
@@ -371,6 +385,7 @@ fn parse_package_json(text: &str, lock: Option<&str>, out: &mut Vec<Dep>) -> Res
             let version = locked.clone().or_else(|| semver3_tail().find(&range).map(|m| m.as_str().to_string()));
             let mut d = Dep::new("npm", &name, version.clone(), &raw_s, dev);
             d.locked = locked.is_some();
+            d.license = locked_license(key);
             direct.insert((name, version));
             out.push(d);
         }
@@ -392,6 +407,7 @@ fn parse_package_json(text: &str, lock: Option<&str>, out: &mut Vec<Dep>) -> Res
             let mut d = Dep::new("npm", &name, Some(version.to_string()), version, dev);
             d.locked = true;
             d.direct = false;
+            d.license = npm_license(entry);
             out.push(d);
         }
     }
@@ -587,6 +603,7 @@ fn push_transitive(eco: &'static str, out: &mut Vec<Dep>, lock: &LockData, direc
         let mut d = Dep::new(eco, &p.name, Some(p.version.clone()), &p.version, p.dev);
         d.locked = true;
         d.direct = false;
+        d.license = p.license.clone();
         out.push(d);
     }
 }
@@ -604,6 +621,7 @@ fn apply_lock(eco: &'static str, out: &mut Vec<Dep>, lock: &LockData) {
         if let Some(p) = by_name.get(&name).and_then(|c| pick_locked(c, &d.declared)) {
             d.version = Some(p.version.clone());
             d.locked = true;
+            d.license = p.license.clone();
         }
         if let Some(v) = &d.version {
             direct.insert((name, v.clone()));
@@ -697,6 +715,9 @@ pub fn dedupe(deps: Vec<Dep>) -> Vec<Dep> {
                 let u = &mut out[i];
                 u.dev = u.dev && d.dev;
                 u.locked = u.locked || d.locked;
+                if u.license.is_none() {
+                    u.license = d.license;
+                }
                 if d.direct && !u.direct {
                     u.direct = true;
                     u.manifest = d.manifest;

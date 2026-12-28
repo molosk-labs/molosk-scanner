@@ -13,6 +13,7 @@ mod coverage;
 mod engine;
 mod excerpt;
 mod flow;
+mod governance;
 mod http;
 mod i18n;
 mod iac;
@@ -85,6 +86,18 @@ enum Cmd {
         /// Output format
         #[arg(long, value_enum, default_value = "text")]
         format: RulesFormat,
+        /// Only the rules a selector picks: an id (C003), ids with * (B0*), type:bug, group:tests or tag:cwe-89 (repeatable, comma-separated)
+        #[arg(long, value_name = "RULES", value_delimiter = ',')]
+        select: Vec<String>,
+        /// Only the rules of a standard: owasp, cwe, cwe-89, cert, misra, pci-dss, stig, sonar-s2259, coverity-forward_null... (repeatable, comma-separated)
+        #[arg(long, value_name = "TAG", value_delimiter = ',')]
+        tag: Vec<String>,
+        /// Only the rules that look at this language, by name or code (see --languages)
+        #[arg(long, value_name = "LANGUAGE")]
+        language: Option<String>,
+        /// List the languages and file types the scanner reads
+        #[arg(long, conflicts_with_all = ["select", "tag", "language"])]
+        languages: bool,
     },
     /// Create a commented molosk.toml in the project folder
     Init {
@@ -192,6 +205,27 @@ struct ScanArgs {
     /// Fail (exit code 1) if any rating is this or worse: A, B, C, D, E
     #[arg(long, value_name = "RATING")]
     fail_on_rating: Option<String>,
+    /// Fail (exit code 1) if a dependency has a known vulnerability with this severity or worse: critical, high, moderate, low
+    #[arg(long, value_name = "SEVERITY")]
+    fail_on_vulnerability: Option<String>,
+    /// Earlier report, written with --format json, to compare with: each finding is marked as new or already known
+    #[arg(long, value_name = "FILE")]
+    baseline: Option<PathBuf>,
+    /// With --baseline: the quality gate counts only the new findings
+    #[arg(long, requires = "baseline")]
+    new_code_only: bool,
+    /// Coverage report left by the tests of the project: LCOV, Cobertura, JaCoCo, Clover, OpenCover, Go cover profile or Istanbul JSON (repeatable; default: [coverage] reports of molosk.toml, or the usual places). The scanner runs no test
+    #[arg(long, value_name = "FILE")]
+    coverage: Vec<PathBuf>,
+    /// Do not look for coverage reports
+    #[arg(long, conflicts_with = "coverage")]
+    no_coverage: bool,
+    /// Write the software bill of materials (SBOM) of the dependencies to this file
+    #[arg(long, value_name = "FILE", conflicts_with = "no_deps")]
+    sbom: Option<PathBuf>,
+    /// SBOM format: cyclonedx (CycloneDX 1.5, default) or spdx (SPDX 2.3)
+    #[arg(long, value_name = "FORMAT", requires = "sbom")]
+    sbom_format: Option<String>,
     /// Make no network calls: no vulnerability lookup (which sends dependency names and versions to OSV) and no upload
     #[arg(long, conflicts_with = "upload")]
     offline: bool,
@@ -399,13 +433,7 @@ fn main() -> ExitCode {
     }
     match cli.command {
         Cmd::Scan(args) => cmd_scan(*args, sources),
-        Cmd::Rules { format } => {
-            match format {
-                RulesFormat::Json => println!("{}", serde_json::to_string_pretty(&rules::catalog_json()).unwrap_or_default()),
-                RulesFormat::Text => print!("{}", report::text::render_rules(&Style { color: use_color(false, false) })),
-            }
-            ExitCode::from(exit::OK)
-        }
+        Cmd::Rules { format, select, tag, language, languages } => cmd_rules(format, &select, &tag, language.as_deref(), languages),
         Cmd::Init { path, force } => cmd_init(path, force),
         Cmd::Login { server, token } => {
             // a token typed as an argument stays in the shell history and shows in the process list
@@ -630,6 +658,43 @@ fn cmd_login(server: &str, token: Option<String>, typed: bool) -> ExitCode {
     }
 }
 
+/// `molosk rules`: the catalog, whole or the part a filter picks, or the languages.
+fn cmd_rules(format: RulesFormat, select: &[String], tags: &[String], language: Option<&str>, languages: bool) -> ExitCode {
+    let style = Style { color: use_color(false, false) };
+    if languages {
+        match format {
+            RulesFormat::Json => println!("{}", serde_json::to_string_pretty(&lang::catalog_json()).unwrap_or_default()),
+            RulesFormat::Text => print!("{}", report::text::render_languages(&style)),
+        }
+        return ExitCode::from(exit::OK);
+    }
+    let language = match language.map(|l| profile::lang_code(l).and_then(lang::by_id).ok_or(l)) {
+        Some(Err(l)) => return fail(exit::USAGE, &t!("config.bad_language", value = l)),
+        Some(Ok(l)) => Some(l),
+        None => None,
+    };
+    // a standard may be named whole (`misra`) or down to the item (`misra-c2012-17.7`)
+    let has_tag = |r: &rules::Rule, tag: &str| {
+        let tag = tag.trim().to_ascii_lowercase();
+        r.tags.iter().any(|t| *t == tag || t.strip_prefix(tag.as_str()).is_some_and(|rest| rest.starts_with('-')))
+    };
+    let list: Vec<&rules::Rule> = rules::compiled()
+        .iter()
+        .filter(|r| select.is_empty() || select.iter().any(|s| rules::selects(s, r)))
+        .filter(|r| tags.is_empty() || tags.iter().any(|t| has_tag(r, t)))
+        .filter(|r| language.is_none_or(|l| r.covers(l)))
+        .collect();
+    if list.is_empty() {
+        let asked: Vec<&str> = select.iter().chain(tags.iter()).map(String::as_str).chain(language.map(|l| l.name)).collect();
+        return fail(exit::USAGE, &t!("rules.no_match", selector = asked.join(", ")));
+    }
+    match format {
+        RulesFormat::Json => println!("{}", serde_json::to_string_pretty(&rules::catalog_of(list)).unwrap_or_default()),
+        RulesFormat::Text => print!("{}", report::text::render_rules(&style, &list)),
+    }
+    ExitCode::from(exit::OK)
+}
+
 fn cmd_scan(args: ScanArgs, mut lang: i18n::Sources) -> ExitCode {
     let project_cfg = match config::load_project(&args.path) {
         Ok(c) => c,
@@ -640,13 +705,24 @@ fn cmd_scan(args: ScanArgs, mut lang: i18n::Sources) -> ExitCode {
     if let Err(code) = apply_lang(&lang) {
         return code;
     }
-    let fail_on = match args.fail_on.as_deref().or(project_cfg.gate.fail_on.as_deref()).map(config::parse_severity).transpose() {
-        Ok(v) => v,
+    let policy = match governance::Policy::build(&project_cfg.gate, args.fail_on.as_deref(), args.fail_on_rating.as_deref(), args.fail_on_vulnerability.as_deref(), args.new_code_only) {
+        Ok(p) => p,
         Err(e) => return fail(exit::USAGE, &e),
     };
-    let fail_on_rating = match args.fail_on_rating.as_deref().or(project_cfg.gate.fail_on_rating.as_deref()).map(config::parse_rating).transpose() {
-        Ok(v) => v,
-        Err(e) => return fail(exit::USAGE, &e),
+    // the SBOM format and the baseline are checked before the scan, to fail early
+    let sbom_spdx = match (args.sbom_format.as_deref().map(|f| f.trim().to_ascii_lowercase()), &args.sbom) {
+        (Some(f), _) if f == "spdx" => true,
+        (Some(f), _) if f == "cyclonedx" || f == "cdx" => false,
+        (Some(f), _) => return fail(exit::USAGE, &t!("sbom.bad_format", value = f)),
+        (None, Some(path)) => path.to_string_lossy().to_ascii_lowercase().contains("spdx"),
+        (None, None) => false,
+    };
+    let baseline = match &args.baseline {
+        Some(path) => match std::fs::read(path) {
+            Ok(bytes) => Some((path.to_string_lossy().replace('\\', "/"), String::from_utf8_lossy(&bytes).into_owned())),
+            Err(e) => return fail(exit::USAGE, &t!("err.read", path = path.display(), err = e)),
+        },
+        None => None,
     };
 
     // banners: models and theme checked before the scan, to fail early
@@ -706,7 +782,20 @@ fn cmd_scan(args: ScanArgs, mut lang: i18n::Sources) -> ExitCode {
         warn(w);
     }
     rep.code_shared = args.with_code;
-    rep.gate = report::evaluate_gate(&rep, fail_on, fail_on_rating);
+    if !args.no_coverage {
+        match governance::load_coverage(&args.path, &args.coverage, &project_cfg.coverage.reports) {
+            Ok(found) => rep.coverage = found.as_ref().map(governance::summarize),
+            Err(e) => return fail(exit::USAGE, &e),
+        }
+    }
+    rep.licenses = governance::licenses(&rep.dependencies, &project_cfg.licenses);
+    if let Some((name, text)) = &baseline {
+        match governance::compare(&mut rep.findings, name, text) {
+            Ok(b) => rep.baseline = Some(b),
+            Err(e) => return fail(exit::USAGE, &e),
+        }
+    }
+    rep.gate = report::evaluate_gate(&rep, &policy);
 
     let body = match args.format {
         Format::Text => report::text::render(&rep, &Style { color: use_color(args.no_color, args.output.is_some()) }),
@@ -739,6 +828,15 @@ fn cmd_scan(args: ScanArgs, mut lang: i18n::Sources) -> ExitCode {
             let _ = out.write_all(body.as_bytes());
             let _ = out.flush();
         }
+    }
+
+    if let Some(path) = &args.sbom {
+        let doc = if sbom_spdx { sbom::spdx(&rep) } else { sbom::cyclonedx(&rep) };
+        let body = serde_json::to_string_pretty(&doc).unwrap_or_default() + "\n";
+        if let Err(e) = util::write_guarded(&args.path, path, body.as_bytes()) {
+            return fail(exit::SCAN, &e);
+        }
+        eprintln!("molosk: {}", t!("sbom.saved", path = path.display(), format = if sbom_spdx { "SPDX 2.3" } else { "CycloneDX 1.5" }, n = rep.dependencies.len()));
     }
 
     let mut code = exit::OK;

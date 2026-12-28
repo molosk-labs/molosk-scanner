@@ -391,6 +391,7 @@ fn sample_report() -> Report {
         ("src/app.js", "const https = require('https');\nconst env = JSON.stringify(process.env);\nif (x === NaN) y();\nvar SEGREDO_UNICO_DO_TESTE = 1;\n"),
         ("src/keys.js", &secret),
     ]);
+    let rule_info = report::rule_info(&code.findings, &rules::compiled().iter().collect::<Vec<_>>());
     Report {
         code_shared: false,
         schema: report::REPORT_SCHEMA,
@@ -414,20 +415,26 @@ fn sample_report() -> Report {
         dependencies: vec![
             DepEntry {
                 eco: "npm", name: "lodash".into(), version: Some("4.17.20".into()), declared: "^4.17.20".into(), scope: "prod", direct: true,
-                manifest: "package.json".into(), locked: true, local: false, private: false, checked: true,
+                manifest: "package.json".into(), locked: true, local: false, private: false, checked: true, license: None, malicious: false,
                 vulns: vec![osv::Vuln { id: "GHSA-35jh-r3h4-6jhm".into(), cve: Some("CVE-2021-23337".into()), summary: "Command Injection in lodash".into(), severity: "HIGH".into(), cvss: Some(7.2), fixed: Some("4.17.21".into()), url: "https://osv.dev/vulnerability/GHSA-35jh-r3h4-6jhm".into() }],
             },
             DepEntry {
                 eco: "npm", name: "@acme/interno".into(), version: Some("1.0.0".into()), declared: "1.0.0".into(), scope: "dev", direct: true,
-                manifest: "package.json".into(), locked: false, local: false, private: true, checked: false, vulns: vec![],
+                manifest: "package.json".into(), locked: false, local: false, private: true, checked: false, license: None, malicious: false, vulns: vec![],
             },
             DepEntry {
                 eco: "npm", name: "vizinho".into(), version: None, declared: "file:../vizinho".into(), scope: "prod", direct: true,
-                manifest: "package.json".into(), locked: false, local: true, private: false, checked: false, vulns: vec![],
+                manifest: "package.json".into(), locked: false, local: true, private: false, checked: false, license: None, malicious: false, vulns: vec![],
             },
         ],
         vulnerabilities: VulnSummary { checked: true, total: 1, deps_affected: 1, queried: 1, ..Default::default() },
         gate: GateResult::default(),
+        suppressed: Vec::new(),
+        customization: None,
+        coverage: None,
+        licenses: None,
+        baseline: None,
+        rule_info,
     }
 }
 
@@ -573,22 +580,99 @@ fn token_format() {
 
 #[test]
 fn gates() {
+    use crate::governance::{Baseline, CoverageSummary, LicenseIssue, Licenses, Policy};
     // this test asserts the pt-BR texts
     crate::i18n::set_for_test(crate::i18n::Lang::PtBr);
+    let gate = |r: &Report, fail_on: Option<&'static str>, fail_on_rating: Option<char>| report::evaluate_gate(r, &Policy { fail_on, fail_on_rating, ..Policy::default() });
     let r = sample_report();
-    assert!(!report::evaluate_gate(&r, None, None).failed);
-    let g = report::evaluate_gate(&r, Some("blocker"), None);
+    assert!(!gate(&r, None, None).failed);
+    let g = gate(&r, Some("blocker"), None);
     assert!(g.failed && g.reasons.len() == 1, "{:?}", g.reasons);
     // the security rating is E: fails with limit D, C...; reliability is C
-    assert!(report::evaluate_gate(&r, None, Some('E')).failed);
-    let reasons = report::evaluate_gate(&r, None, Some('C')).reasons.join(" | ");
+    assert!(gate(&r, None, Some('E')).failed);
+    let reasons = gate(&r, None, Some('C')).reasons.join(" | ");
     for needle in ["segurança é E", "confiabilidade é C"] {
         assert!(reasons.contains(needle), "{reasons}");
     }
-    assert!(!report::evaluate_gate(&r, None, Some('E')).reasons.join(" | ").contains("confiabilidade"));
+    assert!(!gate(&r, None, Some('E')).reasons.join(" | ").contains("confiabilidade"));
+
+    // ----- the limits a project sets in molosk.toml -----
+    let reasons = |r: &Report, p: &Policy| report::evaluate_gate(r, p).reasons.join(" | ");
+    let bugs = r.findings.iter().filter(|f| f.kind == "bug").count() as u64;
+    assert!(bugs > 0);
+    let per_type = Policy { max_findings: vec![("bug", bugs - 1), ("smell", 10_000), ("total", 0)], ..Policy::default() };
+    let text = reasons(&r, &per_type);
+    assert!(text.contains(&format!("{bugs} achado(s) do tipo bug (limite: {})", bugs - 1)), "{text}");
+    assert!(text.contains(&format!("{} achado(s) ao todo (limite: 0)", r.findings.len())), "{text}");
+    assert!(!text.contains("smell"), "{text}");
+    assert!(reasons(&r, &Policy { max_findings: vec![("bug", bugs)], ..Policy::default() }).is_empty());
+
+    // a known vulnerability of the sample is HIGH
+    assert!(reasons(&r, &Policy { fail_on_vulnerability: Some("CRITICAL"), ..Policy::default() }).is_empty());
+    assert!(reasons(&r, &Policy { fail_on_vulnerability: Some("HIGH"), ..Policy::default() }).contains("1 vulnerabilidade(s) conhecida(s) com gravidade alta ou pior"));
+    assert!(reasons(&r, &Policy { fail_on_vulnerability: Some("LOW"), ..Policy::default() }).contains("nas dependências"));
+
+    // coverage: below the minimum, at it, and with no report at all
+    let wants = Policy { min_coverage: Some(80.0), ..Policy::default() };
+    assert!(reasons(&r, &wants).contains("nenhum relatório de cobertura"));
+    let covered = |rate: f64| CoverageSummary {
+        format: "lcov",
+        sources: vec!["coverage/lcov.info".into()],
+        lines_total: 1000,
+        lines_covered: (rate * 10.0) as u64,
+        line_rate: Some(rate),
+        branches_total: 0,
+        branches_covered: 0,
+        branch_rate: None,
+        files: 3,
+        least_covered: vec![],
+    };
+    let low = Report { coverage: Some(covered(79.9)), ..r.clone() };
+    assert!(reasons(&low, &wants).contains("a cobertura de linhas é 79,9% (mínimo: 80,0%)"), "{}", reasons(&low, &wants));
+    assert!(reasons(&Report { coverage: Some(covered(80.0)), ..r.clone() }, &wants).is_empty());
+    assert!(report::text::render(&low, &report::text::Style { color: false }).contains("Cobertura de testes: 79,9% das linhas (799 de 1.000) · coverage/lcov.info"));
+
+    // duplication and technical debt
+    let mut heavy = r.clone();
+    heavy.metrics.duplication = 12.5;
+    heavy.metrics.debt_ratio = 31.0;
+    let limits = Policy { max_duplication: Some(10.0), max_debt_ratio: Some(30.0), ..Policy::default() };
+    let text = reasons(&heavy, &limits);
+    assert!(text.contains("as linhas duplicadas são 12,5% (limite: 10,0%)") && text.contains("a taxa de dívida técnica é 31,0% (limite: 30,0%)"), "{text}");
+    heavy.metrics.duplication = 10.0;
+    heavy.metrics.debt_ratio = 30.0;
+    assert!(reasons(&heavy, &limits).is_empty());
+
+    // a refused license fails; one that is only outside the accepted list is reported and does not
+    let issue = |name: &str, license: &str| LicenseIssue { eco: "npm", name: name.into(), version: Some("1.0.0".into()), license: license.into(), scope: "prod" };
+    let refused = Report { licenses: Some(Licenses { known: 2, denied: vec![issue("copyleft", "GPL-3.0-only")], not_allowed: vec![issue("odd", "WTFPL")], ..Licenses::default() }), ..r.clone() };
+    assert!(reasons(&refused, &Policy::default()).contains("1 dependência(s) com licença recusada"));
+    let shown = report::text::render(&refused, &report::text::Style { color: false });
+    assert!(shown.contains("copyleft 1.0.0: a licença GPL-3.0-only é recusada pelo projeto") && shown.contains("odd 1.0.0: a licença WTFPL não está entre as aceitas"), "{shown}");
+    let outside = Report { licenses: Some(Licenses { known: 1, not_allowed: vec![issue("odd", "WTFPL")], ..Licenses::default() }), ..r.clone() };
+    assert!(!report::evaluate_gate(&outside, &Policy::default()).failed);
+
+    // with a baseline, the gate may count only what is new
+    let mut compared = r.clone();
+    for (i, f) in compared.findings.iter_mut().enumerate() {
+        f.is_new = Some(i == 0);
+    }
+    compared.baseline = Some(Baseline { file: "base.json".into(), new_findings: 1, known: compared.findings.len() as u64 - 1, fixed: 2 });
+    let worst = compared.findings[0].severity;
+    let only_new = Policy { fail_on: Some("minor"), max_findings: vec![("total", 1)], new_code_only: true, ..Policy::default() };
+    let text = reasons(&compared, &only_new);
+    assert!(text.contains("1 achado(s) novo(s) com gravidade"), "{text} ({worst})");
+    assert!(!text.contains("ao todo"), "{text}");
+    // without a baseline the same policy looks at everything
+    assert!(reasons(&r, &only_new).contains("ao todo"));
+    let shown = report::text::render(&compared, &report::text::Style { color: false });
+    assert!(shown.contains("Comparado com base.json: 1 novo(s)") && shown.contains("[novo]"), "{shown}");
+    let sarif = serde_json::to_string(&report::sarif::render(&compared)).unwrap();
+    assert!(sarif.contains("\"baselineState\":\"new\"") && sarif.contains("\"baselineState\":\"unchanged\""));
+
     let clean = Report { findings: vec![], ratings: engine::Ratings { suspicion: 'A', security: 'B', reliability: 'A', maintainability: 'A' }, ..r };
-    assert!(!report::evaluate_gate(&clean, Some("minor"), Some('C')).failed);
-    assert!(report::evaluate_gate(&clean, None, Some('B')).failed);
+    assert!(!gate(&clean, Some("minor"), Some('C')).failed);
+    assert!(gate(&clean, None, Some('B')).failed);
 }
 
 #[test]
@@ -622,7 +706,7 @@ fn text_html_and_json_reports_render() {
     // this test asserts the pt-BR texts
     crate::i18n::set_for_test(crate::i18n::Lang::PtBr);
     let mut r = sample_report();
-    r.gate = report::evaluate_gate(&r, Some("critical"), None);
+    r.gate = report::evaluate_gate(&r, &crate::governance::Policy { fail_on: Some("critical"), ..Default::default() });
     let text = report::text::render(&r, &report::text::Style { color: false });
     for needle in ["NOTAS", "MÉTRICAS", "ACHADOS", "DEPENDÊNCIAS", "VEREDITO", "src/keys.js:1", "CVE-2021-23337", "corrigida em 4.17.21", "privada", "REPROVADO"] {
         assert!(text.contains(needle), "missing {needle:?} in the text report:\n{text}");
@@ -643,7 +727,7 @@ fn text_html_and_json_reports_render() {
     assert_eq!(v["gate"]["failed"], true);
     assert!(v["findings"][0]["snippet"].is_string());
     assert_eq!(v["dependencies"][1]["private"], true);
-    assert!(report::text::render_rules(&report::text::Style { color: false }).contains("S001"));
+    assert!(report::text::render_rules(&report::text::Style { color: false }, &rules::compiled().iter().collect::<Vec<_>>()).contains("S001"));
 }
 
 /// Mirrors the API's ingest validation (molosk-api, IngestValidator): forbidden
