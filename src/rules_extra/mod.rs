@@ -27,7 +27,7 @@ mod quality;
 mod resources;
 mod security;
 mod structure;
-mod variants;
+pub(crate) mod variants;
 
 /// A rule of the scanner. Create with `ExtraDef { id: "...", ..DEF }`.
 #[derive(Debug, Clone, Copy)]
@@ -126,9 +126,24 @@ pub const WIDEN: &[(&str, &[&str])] = &[("V001", ALL), ("V002", CONFIG), ("H002"
 
 /// Standards for the rules of the platform catalog. The scanner's own rules carry theirs.
 pub const TAGS: &[(&str, &[&str])] = &[
+    ("S001", &["cwe-506"]),
     ("S002", &["cwe-95", "owasp-a03"]),
     ("S003", &["cwe-95", "owasp-a03"]),
+    ("S010", &["cwe-506"]),
+    ("S011", &["cwe-506"]),
+    ("S012", &["cwe-506"]),
     ("S020", &["cwe-494", "owasp-a08"]),
+    ("S022", &["cwe-732"]),
+    ("S040", &["cwe-78"]),
+    ("S042", &["cwe-506"]),
+    ("S050", &["cwe-526"]),
+    ("S051", &["cwe-522"]),
+    ("S054", &["cwe-506"]),
+    ("S062", &["cwe-506"]),
+    ("S065", &["cwe-511"]),
+    ("S066", &["cwe-511"]),
+    ("S080", &["cwe-506"]),
+    ("S081", &["cwe-506"]),
     ("V001", &["cwe-798", "owasp-a07", "owasp-m1", "pci-8.6.2", "stig-apsc-dv-003110", "cert-msc03-j", "sonar-s6418", "coverity-hardcoded_credentials"]),
     ("V002", &["cwe-798", "cwe-259", "owasp-a07", "owasp-m1", "pci-8.6.2", "stig-apsc-dv-003110", "cert-msc03-j", "sonar-s2068", "coverity-hardcoded_credentials"]),
     ("V003", &["cwe-89", "owasp-a03", "pci-6.2.4", "stig-apsc-dv-002540", "cert-ids00-j", "sonar-s3649", "sonar-s2077", "coverity-sqli"]),
@@ -153,8 +168,10 @@ pub const TAGS: &[(&str, &[&str])] = &[
     ("B008", &["cwe-390", "cwe-391", "cert-err00-j", "sonar-s108", "sonar-s2486"]),
     ("B010", &["cwe-252"]),
     ("C001", &["sonar-s1135", "sonar-s1134"]),
+    ("C002", &["cwe-489", "sonar-s106", "sonar-s1148"]),
     ("C005", &["cwe-396", "cert-err08-j", "autosar-a15-3-4", "sonar-s2221"]),
     ("C006", &["sonar-s107"]),
+    ("C007", &["sonar-s1309", "sonar-s1291"]),
     ("C010", &["sonar-s1541"]),
     ("C011", &["sonar-s134"]),
     ("C012", &["sonar-s104"]),

@@ -8,11 +8,7 @@ use super::{check, ids};
 use crate::lang;
 use crate::rules::Matcher;
 
-/// The list under test. Its module is private to `rules_extra`, so the file is mounted
-/// here a second time, only for the tests.
-#[allow(clippy::duplicate_mod)]
-#[path = "../rules_extra/variants.rs"]
-mod catalog;
+use crate::rules_extra::variants as catalog;
 
 /// (rule, file, code that must trigger the rule, similar code that must not)
 type Case = (&'static str, &'static str, &'static str, &'static str);

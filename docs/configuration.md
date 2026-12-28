@@ -117,12 +117,12 @@ nesting = 4                   # C023: blocks inside blocks, in a function
 class_methods = 35            # C024
 class_lines = 1000            # C024
 imports = 40                  # C025: a file that depends on too much
-file_complexity = 250         # C007
-file_nesting = 6              # C008
-file_lines = 1500             # C009
-line_length = 300             # C010: characters of a line...
+file_complexity = 250         # C010: decision points of a file
+file_nesting = 6              # C011: blocks inside blocks, anywhere in the file
+file_lines = 1500             # C012: lines of code of a file
+line_length = 300             # C013: characters of a line...
 long_lines = 3                # ...and how many such lines a file may have
-duplicated_lines = 40         # C011: lines repeated across the project
+duplicated_lines = 40         # C014: repeated lines a file may have
 ```
 
 ## Rules of your own

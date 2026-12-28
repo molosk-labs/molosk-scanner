@@ -23,7 +23,7 @@
     },
     "C123": {
       "title": "Packages installed with their recommended extras",
-      "why": "apt-get install without --no-install-recommends also installs packages that are only suggested. The image gets larger and carries more software to keep up to date.",
+      "why": "apt-get install without --no-install-recommends also installs packages that are only recommended, not required. The image gets larger and carries more software to keep up to date.",
       "fix": "Add --no-install-recommends and list the packages the image really needs."
     },
     "C124": {
