@@ -347,15 +347,6 @@ fn posix_join_dir(file: &str, rel: &str) -> String {
     parts.join("/")
 }
 
-fn is_comment_start(t: &str) -> bool {
-    t.starts_with("//")
-        || (t.starts_with('#') && !t.starts_with("#!"))
-        || t.starts_with('*')
-        || t.starts_with("<!--")
-        || t.starts_with(">>>")
-        || (t.starts_with("...") && t[3..].chars().next().is_some_and(char::is_whitespace))
-}
-
 /// A finding produced by a check written in code (`structure.rs`, `flow.rs`, `iac.rs`).
 #[derive(Debug, Clone)]
 pub struct Hit {
@@ -574,9 +565,11 @@ pub fn analyze_file(file: &str, text: &str, install: bool, profile: &Profile) ->
     let mut max_depth: i64 = 0;
     let mut decisions_n: u64 = 0;
     let mut long_lines = 0u32;
-    let mut comment = false;
+    let banner = if minified { lang::leading_comment_lines(text) } else { 0 };
     let th = &profile.thresholds;
     let unit = if lang.blocks == lang::Blocks::Indent && !lang.legacy { indent_unit(&lines) } else { 4 };
+    // the first languages count braces even where the language has no blocks of its own, as they always did
+    let counts_braces = !minified && (lang.blocks == lang::Blocks::Braces || (lang.blocks == lang::Blocks::None && lang.legacy));
     // `once`: a rule with several expressions counts a line only once
     let mut record = |res: &mut FileResult, rule: &Rule, i: usize, start: usize, end: usize, detail: Option<String>, once: bool| {
         let d = rule.def;
@@ -618,48 +611,38 @@ pub fn analyze_file(file: &str, text: &str, install: bool, profile: &Profile) ->
             continue;
         }
         let t = raw.trim_start();
-        // comments: most rules do not look at them
-        let is_comment = if lang.legacy {
-            let mut is_comment = comment || (is_comment_start(t) && !(lang.id == "cs" && t.starts_with('#')) && !(lang.id == "rs" && t.starts_with("#[")));
-            if lang.id != "py" && lang.id != "sh" {
-                if !comment && t.starts_with("/*") {
-                    is_comment = true;
-                }
-                if t.contains("/*") && !t.contains("*/") {
-                    comment = true;
-                } else if comment && t.contains("*/") {
-                    comment = false;
-                }
-            }
-            is_comment
-        } else {
-            masked.as_ref().is_some_and(|m| m.comment_only[i])
+        // Comments: most rules do not look at them. A line is one only when the reading of the language
+        // finds nothing but comment text on it. How the line starts does not tell: `/*` inside a string
+        // opens no comment, and `*p = 1`, `#secret = 1` or the `*)` of a shell `case` are code. A minified
+        // file has no such reading: only the comments that open it are told apart.
+        let is_comment = match masked.as_ref() {
+            Some(m) => m.comment_only[i],
+            None => i < banner,
         };
         if !minified && raw.len() > th.line_length as usize && !is_comment {
             long_lines += 1;
         }
         if !is_comment {
-            // the first languages are measured on the line as written, as they always were
+            // the first languages count their decisions on the line as written, as they always did
             let measured = if lang.legacy { raw } else { view_of(i, View::Code) };
             decisions_n += count_decisions(measured);
-            match lang.blocks {
-                lang::Blocks::Indent => {
-                    let lead = raw.len() - t.len();
-                    let level = if raw.starts_with('\t') { lead } else { lead / unit };
-                    max_depth = max_depth.max(level as i64);
-                }
-                _ if lang.id == "sh" && lang.legacy && minified => {}
-                lang::Blocks::None if !lang.legacy => {}
-                _ => {
-                    if !minified && measured.len() < 2000 {
-                        for b in measured.bytes() {
-                            if b == b'{' {
-                                depth += 1;
-                                max_depth = max_depth.max(depth);
-                            } else if b == b'}' {
-                                depth = (depth - 1).max(0);
-                            }
-                        }
+            if lang.blocks == lang::Blocks::Indent {
+                let lead = raw.len() - t.len();
+                let level = if raw.starts_with('\t') { lead } else { lead / unit };
+                max_depth = max_depth.max(level as i64);
+            }
+        }
+        // Nesting by braces is read on the code alone: the braces of a text, of a comment or of a
+        // template kept in a string (`@if (x) { ... }`, `{{ value }}`) open no block.
+        if counts_braces {
+            let code = view_of(i, View::Code);
+            if code.len() < 2000 {
+                for b in code.bytes() {
+                    if b == b'{' {
+                        depth += 1;
+                        max_depth = max_depth.max(depth);
+                    } else if b == b'}' {
+                        depth = (depth - 1).max(0);
                     }
                 }
             }

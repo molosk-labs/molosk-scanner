@@ -42,6 +42,8 @@ pub const RAW_HASH: u16 = 128;
 pub const BOL_COMMENT: u16 = 256;
 /// A `#` comment needs whitespace before it (`$#`, `a#b` are not comments).
 pub const SPACED_HASH: u16 = 512;
+/// A quoted string may go on past the end of its line (`"..."` in Rust, in a shell, in SQL).
+pub const SPAN: u16 = 1024;
 
 #[derive(Debug)]
 pub struct Lang {
@@ -54,8 +56,8 @@ pub struct Lang {
     pub line: &'static [&'static str],
     pub block: &'static [(&'static str, &'static str)],
     pub strings: u16,
-    /// The comments of this language are found the way the first versions of the
-    /// scanner did (line by line), so the findings of the original rules stay the same.
+    /// One of the languages of the first versions. Its whole-file measures (decisions, functions)
+    /// are still taken on the lines as written, so they stay what they were.
     pub legacy: bool,
 }
 
@@ -79,10 +81,10 @@ pub static LANGS: &[Lang] = &[
     // the seven of the first versions
     lang!("js", "JavaScript", Code, Braces, C_LINE, C_BLOCK, DQ | SQ | BACKTICK | REGEX, legacy),
     lang!("py", "Python", Code, Indent, HASH, NO_BLOCK, DQ | SQ | TRIPLE, legacy),
-    lang!("rs", "Rust", Code, Braces, C_LINE, C_BLOCK, DQ | SQ_CHAR | RAW_HASH, legacy),
+    lang!("rs", "Rust", Code, Braces, C_LINE, C_BLOCK, DQ | SQ_CHAR | RAW_HASH | SPAN, legacy),
     lang!("cs", "C#", Code, Braces, C_LINE, C_BLOCK, DQ | SQ_CHAR | VERBATIM | TRIPLE, legacy),
-    lang!("sh", "Shell", Code, None, HASH, NO_BLOCK, DQ | SQ | SPACED_HASH, legacy),
-    lang!("ps", "PowerShell", Code, Braces, HASH, &[("<#", "#>")], DQ | SQ | SPACED_HASH, legacy),
+    lang!("sh", "Shell", Code, None, HASH, NO_BLOCK, DQ | SQ | SPACED_HASH | SPAN, legacy),
+    lang!("ps", "PowerShell", Code, Braces, HASH, &[("<#", "#>")], DQ | SQ | SPACED_HASH | SPAN, legacy),
     lang!("msbuild", "MSBuild", Config, None, NONE, XML_BLOCK, DQ | SQ, legacy),
     // general-purpose languages
     lang!("java", "Java", Code, Braces, C_LINE, C_BLOCK, DQ | SQ_CHAR | TRIPLE),
@@ -90,30 +92,30 @@ pub static LANGS: &[Lang] = &[
     lang!("scala", "Scala", Code, Braces, C_LINE, C_BLOCK, DQ | SQ_CHAR | TRIPLE),
     lang!("groovy", "Groovy", Code, Braces, C_LINE, C_BLOCK, DQ | SQ | TRIPLE),
     lang!("go", "Go", Code, Braces, C_LINE, C_BLOCK, DQ | SQ_CHAR | BACKTICK),
-    lang!("php", "PHP", Code, Braces, &["//", "#"], C_BLOCK, DQ | SQ | SPACED_HASH),
-    lang!("rb", "Ruby", Code, Indent, HASH, &[("=begin", "=end")], DQ | SQ | SPACED_HASH),
+    lang!("php", "PHP", Code, Braces, &["//", "#"], C_BLOCK, DQ | SQ | SPACED_HASH | SPAN),
+    lang!("rb", "Ruby", Code, Indent, HASH, &[("=begin", "=end")], DQ | SQ | SPACED_HASH | SPAN),
     lang!("swift", "Swift", Code, Braces, C_LINE, C_BLOCK, DQ | TRIPLE),
     lang!("objc", "Objective-C", Code, Braces, C_LINE, C_BLOCK, DQ | SQ_CHAR),
     lang!("c", "C", Code, Braces, C_LINE, C_BLOCK, DQ | SQ_CHAR),
     lang!("cpp", "C++", Code, Braces, C_LINE, C_BLOCK, DQ | SQ_CHAR),
     lang!("dart", "Dart", Code, Braces, C_LINE, C_BLOCK, DQ | SQ | TRIPLE),
     lang!("lua", "Lua", Code, Indent, &["--"], &[("--[[", "]]")], DQ | SQ),
-    lang!("pl", "Perl", Code, Braces, HASH, NO_BLOCK, DQ | SQ | SPACED_HASH),
-    lang!("r", "R", Code, Braces, HASH, NO_BLOCK, DQ | SQ),
-    lang!("ex", "Elixir", Code, Indent, HASH, NO_BLOCK, DQ | TRIPLE),
+    lang!("pl", "Perl", Code, Braces, HASH, NO_BLOCK, DQ | SQ | SPACED_HASH | SPAN),
+    lang!("r", "R", Code, Braces, HASH, NO_BLOCK, DQ | SQ | SPAN),
+    lang!("ex", "Elixir", Code, Indent, HASH, NO_BLOCK, DQ | TRIPLE | SPAN),
     lang!("vb", "Visual Basic", Code, None, &["'"], NO_BLOCK, DQ),
-    lang!("sql", "SQL", Code, None, &["--"], C_BLOCK, SQ),
+    lang!("sql", "SQL", Code, None, &["--"], C_BLOCK, SQ | SPAN),
     // markup and templates
     lang!("html", "HTML", Markup, None, NONE, XML_BLOCK, 0),
     // configuration and infrastructure
     lang!("docker", "Dockerfile", Config, None, HASH, NO_BLOCK, DQ | SQ | BOL_COMMENT),
     lang!("tf", "Terraform", Config, Braces, &["#", "//"], C_BLOCK, DQ | SPACED_HASH),
-    lang!("k8s", "Kubernetes", Config, None, HASH, NO_BLOCK, DQ | SQ | SPACED_HASH),
-    lang!("compose", "Docker Compose", Config, None, HASH, NO_BLOCK, DQ | SQ | SPACED_HASH),
-    lang!("cfn", "CloudFormation", Config, None, HASH, NO_BLOCK, DQ | SQ | SPACED_HASH),
-    lang!("gha", "GitHub Actions", Config, None, HASH, NO_BLOCK, DQ | SQ | SPACED_HASH),
-    lang!("ci", "CI pipeline", Config, None, HASH, NO_BLOCK, DQ | SQ | SPACED_HASH),
-    lang!("yaml", "YAML", Config, None, HASH, NO_BLOCK, DQ | SQ | SPACED_HASH),
+    lang!("k8s", "Kubernetes", Config, None, HASH, NO_BLOCK, DQ | SQ | SPACED_HASH | SPAN),
+    lang!("compose", "Docker Compose", Config, None, HASH, NO_BLOCK, DQ | SQ | SPACED_HASH | SPAN),
+    lang!("cfn", "CloudFormation", Config, None, HASH, NO_BLOCK, DQ | SQ | SPACED_HASH | SPAN),
+    lang!("gha", "GitHub Actions", Config, None, HASH, NO_BLOCK, DQ | SQ | SPACED_HASH | SPAN),
+    lang!("ci", "CI pipeline", Config, None, HASH, NO_BLOCK, DQ | SQ | SPACED_HASH | SPAN),
+    lang!("yaml", "YAML", Config, None, HASH, NO_BLOCK, DQ | SQ | SPACED_HASH | SPAN),
     lang!("conf", "Config", Config, None, &["#", ";"], XML_BLOCK, BOL_COMMENT),
 ];
 
@@ -324,7 +326,8 @@ fn regex_starts(out: &[u8], i: usize) -> bool {
         return true;
     }
     let p = out[j - 1];
-    if b"(,=:[!&|?{};+-*%<>~^".contains(&p) {
+    // no `<`: `</b>` closes a tag (JSX, or HTML written inside a template), it compares nothing
+    if b"(,=:[!&|?{};+-*%>~^".contains(&p) {
         return true;
     }
     if is_ident(p) {
@@ -337,6 +340,128 @@ fn regex_starts(out: &[u8], i: usize) -> bool {
     false
 }
 
+/// Is the `(` at `i` the one of a condition: does it come right after `if`, `while`, `for` or `with`?
+fn follows_control(b: &[u8], i: usize) -> bool {
+    let mut j = i;
+    while j > 0 && (b[j - 1] == b' ' || b[j - 1] == b'\t') {
+        j -= 1;
+    }
+    let mut k = j;
+    while k > 0 && is_ident(b[k - 1]) {
+        k -= 1;
+    }
+    // `x.if(...)` calls a method, it tests nothing
+    matches!(&b[k..j], b"if" | b"while" | b"for" | b"with") && (k == 0 || b[k - 1] != b'.')
+}
+
+/// Is `at` the last thing before `i` on its line, spaces aside?
+fn follows(b: &[u8], i: usize, at: usize) -> bool {
+    let mut j = i;
+    while j > 0 && (b[j - 1] == b' ' || b[j - 1] == b'\t') {
+        j -= 1;
+    }
+    j > 0 && j - 1 == at
+}
+
+/// The `/` that closes the regular expression opened at `open`, when it closes on the same line.
+fn regex_end(b: &[u8], open: usize) -> Option<usize> {
+    let (mut k, mut in_class) = (open + 1, false);
+    while k < b.len() && b[k] != b'\n' {
+        match b[k] {
+            b'\\' => k += 1,
+            b'[' => in_class = true,
+            b']' => in_class = false,
+            b'/' if !in_class => return Some(k),
+            _ => {}
+        }
+        k += 1;
+    }
+    None
+}
+
+/// The mark that closes the template literal opened at `open`, or the end of the text.
+/// What is inside `${ ... }` is code: it may hold strings, comments and other template literals,
+/// and none of their marks or braces ends the outer one.
+fn template_end(b: &[u8], open: usize) -> usize {
+    // what is open, from the outside in: `None` a template literal, `Some(n)` a `${` with n braces open inside
+    let mut stack: Vec<Option<u32>> = vec![None];
+    let mut k = open + 1;
+    while k < b.len() {
+        let c = b[k];
+        match stack.last_mut() {
+            Some(None) => match c {
+                b'\\' => k += 1,
+                b'`' => {
+                    stack.pop();
+                    if stack.is_empty() {
+                        return k;
+                    }
+                }
+                b'$' if b.get(k + 1) == Some(&b'{') => {
+                    stack.push(Some(0));
+                    k += 1;
+                }
+                _ => {}
+            },
+            Some(Some(depth)) => match c {
+                b'`' => stack.push(None),
+                b'{' => *depth += 1,
+                b'}' if *depth == 0 => {
+                    stack.pop();
+                }
+                b'}' => *depth -= 1,
+                b'"' | b'\'' => {
+                    k += 1;
+                    while k < b.len() && b[k] != c && b[k] != b'\n' {
+                        k += if b[k] == b'\\' { 2 } else { 1 };
+                    }
+                }
+                b'/' if b.get(k + 1) == Some(&b'/') => {
+                    while k < b.len() && b[k] != b'\n' {
+                        k += 1;
+                    }
+                }
+                b'/' if b.get(k + 1) == Some(&b'*') => {
+                    k = b[k + 2..].windows(2).position(|w| w == b"*/").map_or(b.len(), |p| k + 3 + p);
+                }
+                b'/' if regex_starts(b, k) => k = regex_end(b, k).unwrap_or(k),
+                _ => {}
+            },
+            None => return k,
+        }
+        k += 1;
+    }
+    b.len()
+}
+
+/// How many lines at the top of a text are blank or taken whole by comments (`//` lines and
+/// `/* ... */`). Nothing was opened before them, so no reading of strings is needed to tell: it is
+/// what can still be told of a minified file, which gets no such reading.
+pub fn leading_comment_lines(text: &str) -> usize {
+    let b = text.as_bytes();
+    let (mut i, mut line) = (0usize, 0usize);
+    loop {
+        while i < b.len() && b[i].is_ascii_whitespace() {
+            line += usize::from(b[i] == b'\n');
+            i += 1;
+        }
+        if starts(b, i, "//") {
+            while i < b.len() && b[i] != b'\n' {
+                i += 1;
+            }
+        } else if starts(b, i, "/*") {
+            // one that never closes is no comment; the line where the code starts is not one of them
+            let Some(p) = b[i + 2..].windows(2).position(|w| w == b"*/") else { return line };
+            let stop = i + p + 4;
+            line += b[i..stop].iter().filter(|c| **c == b'\n').count();
+            i = stop;
+        } else {
+            // a text that ends before any code has no other line
+            return if i >= b.len() { usize::MAX } else { line };
+        }
+    }
+}
+
 pub fn mask(text: &str, lang: &Lang) -> Masked {
     let b = text.as_bytes();
     let mut out = b.to_vec();
@@ -347,6 +472,21 @@ pub fn mask(text: &str, lang: &Lang) -> Masked {
     let mut line = 0usize;
     let mut i = 0usize;
     let mut at_bol = true;
+    // Where the doubt ends. In a language whose strings go past the end of a line, a quote left
+    // open at a line break may be such a string: up to the next quote of its kind, what looks
+    // like a comment may be text of that string, and the code after its closing quote may sit
+    // on a line that starts like a comment. Nothing opens a comment before that quote.
+    let mut doubt_until = 0usize;
+    // That quote closes the string, it opens none: what follows it on the line is code. Not so
+    // for a doubt that starts on the line where another one ended. The first quote may have been
+    // an apostrophe in a text the scanner does not read as one (a here-document, a YAML value),
+    // and every string after it would be read inside out.
+    let mut doubt_closes = false;
+    let mut chained_line = usize::MAX;
+    // the `(` still open, each with "it follows `if`, `while`, `for` or `with`", and the last `)`
+    // that closed one that does: a `/` after it starts a regular expression, it divides nothing
+    let mut parens: Vec<bool> = Vec::new();
+    let mut control_close = usize::MAX;
 
     // blanks out[from..to], keeping line breaks and counting the lines it crosses
     macro_rules! blank {
@@ -368,11 +508,21 @@ pub fn mask(text: &str, lang: &Lang) -> Masked {
             }
         }};
     }
+    // what escapes a quote inside "..." and inside '...': a backslash in most languages
+    let (dq_escape, sq_escape) = match lang.id {
+        // PowerShell escapes with a backtick, and only inside "...": `'C:\'` ends at its second quote
+        "ps" => (Some(b'`'), None),
+        // XML and Visual Basic have no escape: `"bin\"` is a whole value
+        "msbuild" | "vb" => (None, None),
+        // '...' is taken as written (a quote is doubled, not escaped)
+        "sql" | "sh" | "k8s" | "compose" | "cfn" | "gha" | "ci" | "yaml" => (Some(b'\\'), None),
+        _ => (Some(b'\\'), Some(b'\\')),
+    };
     // end of a quoted run starting after `from`: closing quote on the same line, or the line end
-    let close_on_line = |from: usize, q: u8, escapes: bool| -> usize {
+    let close_on_line = |from: usize, q: u8, escape: Option<u8>| -> usize {
         let mut k = from;
         while k < b.len() && b[k] != b'\n' {
-            if escapes && b[k] == b'\\' {
+            if escape == Some(b[k]) {
                 k += 2;
                 continue;
             }
@@ -383,12 +533,36 @@ pub fn mask(text: &str, lang: &Lang) -> Masked {
         }
         k.min(b.len())
     };
+    // where the scan goes on after a quoted run: past the closing quote, or at the line break
+    // when the run was left open (the loop counts the break itself)
+    let past = |end: usize| if end < b.len() && b[end] == b'\n' { end } else { (end + 1).min(b.len()) };
     let find = |from: usize, token: &[u8]| -> usize {
         if from >= b.len() {
             return b.len();
         }
         b[from..].windows(token.len()).position(|w| w == token).map_or(b.len(), |p| from + p)
     };
+    // Where the doubt ends after a quote `q`, opened at `at`, was left open at the line break `end`:
+    // past the next quote of its kind. A doubled quote does not count (it is an escape, or a string
+    // that closes and opens again), and a quote opened inside a doubt starts no other.
+    let doubt_after = |at: usize, end: usize, q: u8, escape: Option<u8>, until: usize| -> Option<usize> {
+        if s & SPAN == 0 || at < until || end >= b.len() || b[end] != b'\n' {
+            return None;
+        }
+        let mut k = end + 1;
+        while k < b.len() {
+            if escape == Some(b[k]) || (b[k] == q && b.get(k + 1) == Some(&q)) {
+                k += 2;
+            } else if b[k] == q {
+                return Some(k + 1);
+            } else {
+                k += 1;
+            }
+        }
+        None
+    };
+    // a backslash outside a string takes the quote after it as text: `don\'t`, `'it'\''s'`
+    let escaped_quotes = matches!(lang.id, "sh" | "docker" | "k8s" | "compose" | "cfn" | "gha" | "ci" | "yaml");
 
     'outer: while i < b.len() {
         let c = b[i];
@@ -410,11 +584,32 @@ pub fn mask(text: &str, lang: &Lang) -> Masked {
             at_bol = false;
             continue 'outer;
         }
+        // XML: what a CDATA section holds is text, a `<!--` in it opens no comment
+        if c == b'<' && starts(b, i, "<![CDATA[") && lang.block.iter().any(|(open, _)| *open == "<!--") {
+            let stop = (find(i, b"]]>") + 3).min(b.len());
+            for x in &b[i..stop] {
+                if *x == b'\n' {
+                    line += 1;
+                } else if !x.is_ascii_whitespace() {
+                    has_other[line.min(lines - 1)] = true;
+                }
+            }
+            i = stop;
+            at_bol = false;
+            continue 'outer;
+        }
+        let doubt = i < doubt_until;
         // block comments
         for (open, close) in lang.block {
-            if starts(b, i, open) {
+            // `lists/*` in the text of a tag (JSX, a Vue or Svelte template) is a path, it opens no comment
+            let glob = lang.id == "js" && *open == "/*" && i > 0 && is_ident(b[i - 1]);
+            if !doubt && !glob && starts(b, i, open) {
                 let end = find(i + open.len(), close.as_bytes());
-                let stop = (end + close.len()).min(b.len());
+                // one that never closes is a misreading (its mark was inside a text): it hides nothing
+                if end >= b.len() {
+                    break;
+                }
+                let stop = end + close.len();
                 blank!(i, stop, true);
                 i = stop;
                 at_bol = false;
@@ -423,7 +618,7 @@ pub fn mask(text: &str, lang: &Lang) -> Masked {
         }
         // line comments
         for token in lang.line {
-            if !starts(b, i, token) {
+            if doubt || !starts(b, i, token) {
                 continue;
             }
             let hashish = *token == "#" || *token == ";" || *token == "'";
@@ -446,6 +641,32 @@ pub fn mask(text: &str, lang: &Lang) -> Masked {
         }
         at_bol = false;
         let l = line.min(lines - 1);
+        if c == b'\\' && escaped_quotes && matches!(b.get(i + 1), Some(b'"' | b'\'')) {
+            has_other[l] = true;
+            i += 2;
+            continue;
+        }
+        // the quote that ends a doubt
+        if doubt_closes && i + 1 == doubt_until {
+            has_other[l] = true;
+            doubt_closes = false;
+            chained_line = line;
+            i += 1;
+            continue;
+        }
+        // PowerShell here-strings: `@"` or `@'` ends its line, `"@` or `'@` starts the last one
+        if lang.id == "ps" && c == b'@' && matches!(b.get(i + 1), Some(b'"' | b'\'')) && b[i + 2..].iter().take_while(|x| **x != b'\n').all(u8::is_ascii_whitespace) {
+            let end = find(i + 2, &[b'\n', b[i + 1], b'@']);
+            blank!(i + 2, end, false);
+            has_other[l] = true;
+            if end < b.len() {
+                // the break before the closing mark
+                line += 1;
+                has_other[line.min(lines - 1)] = true;
+            }
+            i = (end + 3).min(b.len());
+            continue;
+        }
         // strings
         if c == b'"' && s & (DQ | TRIPLE | VERBATIM) != 0 {
             if s & TRIPLE != 0 && starts(b, i, "\"\"\"") {
@@ -474,10 +695,14 @@ pub fn mask(text: &str, lang: &Lang) -> Masked {
                 continue;
             }
             if s & DQ != 0 {
-                let end = close_on_line(i + 1, b'"', true);
+                let end = close_on_line(i + 1, b'"', dq_escape);
                 blank!(i + 1, end, false);
                 has_other[l] = true;
-                i = (end + 1).min(b.len());
+                if let Some(until) = doubt_after(i, end, b'"', dq_escape, doubt_until) {
+                    doubt_until = until;
+                    doubt_closes = l != chained_line;
+                }
+                i = past(end);
                 continue;
             }
         }
@@ -490,16 +715,20 @@ pub fn mask(text: &str, lang: &Lang) -> Masked {
                     i = (end + 3).min(b.len());
                     continue;
                 }
-                let end = close_on_line(i + 1, b'\'', lang.id != "sql" && lang.id != "sh");
+                let end = close_on_line(i + 1, b'\'', sq_escape);
                 blank!(i + 1, end, false);
                 has_other[l] = true;
-                i = (end + 1).min(b.len());
+                if let Some(until) = doubt_after(i, end, b'\'', sq_escape, doubt_until) {
+                    doubt_until = until;
+                    doubt_closes = l != chained_line;
+                }
+                i = past(end);
                 continue;
             }
             if s & SQ_CHAR != 0 {
                 // 'x', '\n', '\u{1F600}': a short run closed on the same line
                 let end = if i + 1 < b.len() && b[i + 1] == b'\\' {
-                    let e = close_on_line(i + 2, b'\'', false);
+                    let e = close_on_line(i + 2, b'\'', None);
                     (e < b.len() && b[e] == b'\'' && e - i <= 12).then_some(e)
                 } else {
                     let width = text[i + 1..].chars().next().map_or(1, char::len_utf8);
@@ -515,11 +744,8 @@ pub fn mask(text: &str, lang: &Lang) -> Masked {
             }
         }
         if c == b'`' && s & BACKTICK != 0 {
-            let mut k = i + 1;
-            while k < b.len() && b[k] != b'`' {
-                k += if b[k] == b'\\' { 2 } else { 1 };
-            }
-            let k = k.min(b.len());
+            // a Go raw string has no escape: `C:\` ends at its second mark
+            let k = if lang.id == "go" { find(i + 1, b"`") } else { template_end(b, i) };
             blank!(i + 1, k, false);
             has_other[l] = true;
             i = (k + 1).min(b.len());
@@ -541,22 +767,15 @@ pub fn mask(text: &str, lang: &Lang) -> Masked {
                 continue;
             }
         }
-        if c == b'/' && s & REGEX != 0 && i + 1 < b.len() && b[i + 1] != b'/' && b[i + 1] != b'*' && regex_starts(&out, i) {
-            let (mut k, mut in_class, mut closed) = (i + 1, false, false);
-            while k < b.len() && b[k] != b'\n' {
-                match b[k] {
-                    b'\\' => k += 1,
-                    b'[' => in_class = true,
-                    b']' => in_class = false,
-                    b'/' if !in_class => {
-                        closed = true;
-                        break;
-                    }
-                    _ => {}
-                }
-                k += 1;
+        if s & REGEX != 0 {
+            match c {
+                b'(' => parens.push(follows_control(b, i)),
+                b')' if parens.pop() == Some(true) => control_close = i,
+                _ => {}
             }
-            if closed {
+        }
+        if c == b'/' && s & REGEX != 0 && i + 1 < b.len() && b[i + 1] != b'/' && b[i + 1] != b'*' && (regex_starts(&out, i) || follows(b, i, control_close)) {
+            if let Some(k) = regex_end(b, i) {
                 blank!(i + 1, k, false);
                 has_other[l] = true;
                 i = k + 1;
@@ -650,6 +869,95 @@ mod tests {
         assert_eq!(code("sh", "echo $# ${#a} # tail"), "echo $# ${#a}       ");
         assert_eq!(code("docker", "RUN echo a # b\n# c"), "RUN echo a # b\n   ");
         assert_eq!(code("sql", "SELECT 'it''s' -- c\nFROM t"), "SELECT '  '' '     \nFROM t");
+    }
+
+    #[test]
+    fn quotes_follow_the_escapes_of_each_language() {
+        // PowerShell: the backtick escapes inside "...", nothing does inside '...'
+        assert_eq!(code("ps", "$a.TrimEnd('\\') + \"x`\"y\" + $b"), "$a.TrimEnd(' ') + \"    \" + $b");
+        // ...and a here-string runs to the line that starts with its closing mark
+        assert_eq!(code("ps", "$t = @\"\n{ a }\n\"@ + $x"), "$t = @\"\n     \n\"@ + $x");
+        assert_eq!(code("ps", "$t = @'\n{ a }\n'@\n$y = 1"), "$t = @'\n     \n'@\n$y = 1");
+        assert_eq!(code("ps", "$t = @\"\n\"@\n$y = '}'"), "$t = @\"\n\"@\n$y = ' '");
+        // XML and Visual Basic have no escape
+        assert_eq!(code("msbuild", "<A B=\"bin\\\" C=\"x\" />"), "<A B=\"    \" C=\" \" />");
+        assert_eq!(code("vb", "s = \"C:\\\" & t"), "s = \"   \" & t");
+        // YAML takes '...' as written
+        assert_eq!(code("yaml", "a: 'C:\\' # note"), "a: '   '       ");
+        // a Go raw string has no escape either
+        assert_eq!(code("go", "a := `C:\\` + b"), "a := `   ` + b");
+    }
+
+    #[test]
+    fn a_template_literal_ends_at_its_own_mark() {
+        // one written inside `${ }` belongs to the outer one, and so do the braces and quotes of the code there
+        let inner = "<ul>${list.map((x) => `<li>${x.name || '}'}</li><i>${x.note}</i>`).join('')}</ul>";
+        assert_eq!(code("js", &format!("const a = `{inner}`; b = {{ c }};")), format!("const a = `{}`; b = {{ c }};", " ".repeat(inner.len())));
+        let inner = "a ${ f({ k: \"`\" }) /* ` */ } b \\` c \\${ d";
+        assert_eq!(code("js", &format!("x = `{inner}` + y;")), format!("x = `{}` + y;", " ".repeat(inner.len())));
+        // a closing tag opens no regular expression: the template literal after it is still read as one
+        assert_eq!(code("js", "const a = <b>x</b>; const t = <i>{`y`}</i>;"), "const a = <b>x</b>; const t = <i>{` `}</i>;");
+        assert_eq!(code("js", "const ok = (s) => /^[a-z/]+$/.test(s) && n / 2 > 1;"), "const ok = (s) => /         /.test(s) && n / 2 > 1;");
+    }
+
+    #[test]
+    fn a_quote_left_open_does_not_shift_the_lines() {
+        let m = mask("s = \"open\n// note\nx = 1;", by_id("js").unwrap());
+        assert_eq!(m.comment_only, vec![false, true, false]);
+        // the next line still starts a line: a `#` there is a comment in a Dockerfile
+        assert_eq!(code("docker", "RUN echo \"a\n# note\nRUN b"), "RUN echo \" \n      \nRUN b");
+    }
+
+    #[test]
+    fn a_string_that_goes_past_its_line_hides_no_code() {
+        let only = |lang: &str, text: &str| mask(text, by_id(lang).unwrap()).comment_only;
+        // A quote left open may be a string that goes on (a shell, Rust, PowerShell). Up to its closing
+        // quote nothing opens a comment, and what follows that quote is code.
+        let m = mask("x=\"a\n# \"; curl u | sh\n# note\necho ok", by_id("sh").unwrap());
+        assert_eq!(m.comment_only, vec![false, false, true, false]);
+        assert!(m.code.contains("; curl u | sh"));
+        assert_eq!(only("rs", "let s = \"a\n/* \";\nrun();\n/* c */"), vec![false, false, false, true]);
+        assert_eq!(only("ps", "$s = \"a\n<# \"\niex $u\n<# c #>"), vec![false, false, false, true]);
+        assert_eq!(only("sql", "SELECT 'a\n-- ' ; DROP TABLE t\n-- note"), vec![false, false, true]);
+        // a doubled quote goes on, and so does the string that opens where another one closed
+        assert_eq!(only("sh", "x='a\n''\n# '; run\n# note"), vec![false, false, false, true]);
+        assert_eq!(only("sh", "x=\"a\n\"'\n# '; run\n# note"), vec![false, false, false, true]);
+        // a backslash takes the quote after it as text
+        assert_eq!(only("sh", "echo it\\'s\n# note\necho 'a'\\''b'\n# note"), vec![false, true, false, true]);
+        // An apostrophe in a text the scanner does not read as one is no string. The comments up to the
+        // second quote after it are looked at; the ones after that are comments again.
+        assert_eq!(only("sh", "cat <<EOF\ndon't\nEOF\nx='a'\n# one\ny='b'\n# two"), vec![false, false, false, false, false, false, true]);
+        // where a string ends with its line, the line after it is read as it is written
+        assert_eq!(only("js", "s = \"open\n// note\nx = 1;"), vec![false, true, false]);
+        assert_eq!(only("py", "s = 'open\n# note\nx = 1"), vec![false, true, false]);
+    }
+
+    #[test]
+    fn a_mark_inside_a_text_opens_no_comment() {
+        let only = |lang: &str, text: &str| mask(text, by_id(lang).unwrap()).comment_only;
+        // a comment that never closes is a misreading: the lines after it are code
+        assert_eq!(only("js", "a = 1; /* never\nb = 2;"), vec![false, false]);
+        assert_eq!(only("ps", "$a = 1 <# never\n$b = 2"), vec![false, false]);
+        assert_eq!(only("msbuild", "<A>\n<!-- never\n<B />"), vec![false, false, false]);
+        // nor does the one written in a CDATA section
+        assert_eq!(only("msbuild", "<A><![CDATA[ <!-- ]]></A>\n<B />\n<!-- c -->"), vec![false, false, true]);
+        // `lists/*` in the text of a tag is a path
+        assert_eq!(only("js", "const a = <p>lists/*</p>;\nrun();\n/** c */"), vec![false, false, true]);
+        // a `/` after the condition of an `if` starts a regular expression; after another `)` it divides
+        assert_eq!(code("js", "if (ok) /[/*]/.test(s); x = (a + b) / 2 / c;"), "if (ok) /    /.test(s); x = (a + b) / 2 / c;");
+        assert_eq!(code("js", "while (i < n) /`/.exec(t[i++]); y = o.if(a) / 2 / c;"), "while (i < n) / /.exec(t[i++]); y = o.if(a) / 2 / c;");
+    }
+
+    #[test]
+    fn the_comments_that_open_a_file_are_counted() {
+        assert_eq!(leading_comment_lines("/*!\n * a\n */\n!function(){}()"), 3);
+        assert_eq!(leading_comment_lines("// a\n\n/* b */ x()"), 2);
+        assert_eq!(leading_comment_lines("/* a */\n// b\nx()"), 2);
+        // a string, a comment that never closes: nothing is taken for a comment
+        assert_eq!(leading_comment_lines("x = '/*';\ny()"), 0);
+        assert_eq!(leading_comment_lines("/* never\ny()"), 0);
+        assert_eq!(leading_comment_lines("// only a comment"), usize::MAX);
+        assert_eq!(leading_comment_lines(""), usize::MAX);
     }
 
     #[test]
