@@ -178,10 +178,12 @@ impl Matcher {
         match self {
             Matcher::Plain(re) => re.find(text).map(|m| (m.start(), m.end())),
             Matcher::Fancy { pre, re } => {
-                if pre.as_ref().is_some_and(|p| !p.is_match(text)) {
-                    return None;
-                }
-                re.find(text).ok().flatten().map(|m| (m.start(), m.end()))
+                // the filter starts no later than the full expression: the search starts there
+                let from = match pre {
+                    Some(p) => p.find(text)?.start(),
+                    None => 0,
+                };
+                re.find_from_pos(text, from).ok().flatten().map(|m| (m.start(), m.end()))
             }
         }
     }
@@ -194,10 +196,91 @@ impl Matcher {
     }
 }
 
-/// Strips the lookarounds (and replaces backreferences with `.*`) from an expression.
-/// The result accepts a superset of what the original expression accepts.
+/// Where each capturing group of an expression opens and closes, in the order they are numbered.
+fn capture_groups(pattern: &str) -> Vec<(usize, usize)> {
+    let b = pattern.as_bytes();
+    let mut groups: Vec<(usize, usize)> = Vec::new();
+    // per open parenthesis: the group it numbers, when it captures
+    let mut open: Vec<Option<usize>> = Vec::new();
+    let (mut in_class, mut i) = (false, 0);
+    while i < b.len() {
+        match b[i] {
+            b'\\' => i += 1,
+            b']' if in_class => in_class = false,
+            b'[' if !in_class => in_class = true,
+            b'(' if !in_class => {
+                let rest = &pattern[i + 1..];
+                let named = (rest.starts_with("?P<") || rest.starts_with("?<")) && !rest.starts_with("?<=") && !rest.starts_with("?<!");
+                if !rest.starts_with('?') || named {
+                    groups.push((i, usize::MAX));
+                    open.push(Some(groups.len() - 1));
+                } else {
+                    open.push(None);
+                }
+            }
+            b')' if !in_class => {
+                if let Some(Some(g)) = open.pop() {
+                    groups[g].1 = i;
+                }
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    groups
+}
+
+/// What stands for the backreference `\n` at byte `at` in the fast filter: the expression of the
+/// group it repeats, when anything the group can capture also matches there. Otherwise `.*`.
+fn repeated_group(pattern: &str, groups: &[(usize, usize)], n: usize, at: usize) -> String {
+    const ANYTHING: &str = "(?:.*)";
+    // a flag set in the middle of the expression may hold for the group and not for its repetition
+    let bare = pattern.replace(PLAIN_WB, "");
+    let flags_inside = bare.match_indices("(?").any(|(i, m)| {
+        let rest = &bare[i + m.len()..];
+        let letters = rest.bytes().take_while(|c| c.is_ascii_alphabetic() || *c == b'-').count();
+        letters > 0 && matches!(rest.as_bytes().get(letters), Some(b':' | b')')) && !(i == 0 && rest.as_bytes()[letters] == b')')
+    });
+    let Some(&(open, close)) = n.checked_sub(1).and_then(|g| groups.get(g)) else { return ANYTHING.into() };
+    if flags_inside || close == usize::MAX || close >= at {
+        return ANYTHING.into();
+    }
+    let inner = &pattern[open + 1..close];
+    let inner = match inner.strip_prefix("?P<").or_else(|| inner.strip_prefix("?<")) {
+        Some(named) => named.split_once('>').map_or("", |(_, rest)| rest),
+        None => inner,
+    };
+    // what depends on the place it is found, and not only on the text, does not carry over
+    let b = inner.as_bytes();
+    let (mut in_class, mut i) = (false, 0);
+    while i < b.len() {
+        match b[i] {
+            b'\\' => {
+                if matches!(b.get(i + 1), Some(b'b' | b'B' | b'A' | b'z' | b'Z' | b'G' | b'K' | b'1'..=b'9')) && !in_class {
+                    return ANYTHING.into();
+                }
+                i += 1;
+            }
+            b']' if in_class => in_class = false,
+            b'[' if !in_class => in_class = true,
+            b'^' | b'$' if !in_class => return ANYTHING.into(),
+            b'(' if !in_class && inner[i + 1..].starts_with('?') && !inner[i + 1..].starts_with("?:") => return ANYTHING.into(),
+            _ => {}
+        }
+        i += 1;
+    }
+    if inner.is_empty() {
+        return ANYTHING.into();
+    }
+    format!("(?:{inner})")
+}
+
+/// Strips the lookarounds from an expression, and writes each backreference as the expression
+/// of the group it repeats (or `.*`). The result accepts a superset of what the original
+/// expression accepts, and starts no later.
 pub fn strip_lookarounds(pattern: &str) -> String {
     let b = pattern.as_bytes();
+    let groups = capture_groups(pattern);
     let mut out = String::with_capacity(pattern.len());
     let mut in_class = false;
     let mut i = 0;
@@ -205,7 +288,7 @@ pub fn strip_lookarounds(pattern: &str) -> String {
         let c = b[i];
         if c == b'\\' && i + 1 < b.len() {
             if !in_class && b[i + 1].is_ascii_digit() && b[i + 1] != b'0' {
-                out.push_str("(?:.*)");
+                out.push_str(&repeated_group(pattern, &groups, usize::from(b[i + 1] - b'0'), i));
             } else {
                 out.push_str(&pattern[i..i + 2]);
             }
@@ -341,6 +424,16 @@ impl Pattern {
 
     pub fn matcher(&self) -> &Matcher {
         self.re.get_or_init(|| Matcher::new(&expand(self.source)))
+    }
+
+    /// Compiles what every file of the language asks for: the conditions on the file, and
+    /// the expression itself when it has no condition to wait for.
+    pub fn compile(&self) {
+        self.file_ok("");
+        if self.file_has_source.is_none() {
+            self.matcher();
+            self.not_matcher();
+        }
     }
 
     pub fn not_matcher(&self) -> Option<&Matcher> {

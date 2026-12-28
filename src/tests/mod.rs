@@ -52,7 +52,24 @@ fn lookaround_prefilter_is_a_superset() {
     use rules::strip_lookarounds as strip;
     assert_eq!(strip(r#"(?<![.a])eval\s*\((?!['"]\))x"#), r"eval\s*\(x");
     assert_eq!(strip(r"a[(?=]b(?=c(d)[)]e)f"), "a[(?=]bf");
-    assert_eq!(strip(r"^(\w+)=\1$"), r"^(\w+)=(?:.*)$");
+    // a backreference becomes the expression of the group it repeats
+    assert_eq!(strip(r"^(\w+)=\1$"), r"^(\w+)=(?:\w+)$");
+    assert_eq!(strip(r"(?i)(a|b)(c)-\2\1"), r"(?i)(a|b)(c)-(?:c)(?:a|b)");
+    assert_eq!(strip(r"(?:x)(?P<n>[a-z]+)\s\1"), r"(?:x)(?P<n>[a-z]+)\s(?:[a-z]+)");
+    assert_eq!(strip(r"([^=^]+)==\1"), r"([^=^]+)==(?:[^=^]+)");
+    // unless what the group accepts depends on where it is, or on a flag set on the way
+    assert_eq!(strip(r"(\bfoo)\s\1"), r"(\bfoo)\s(?:.*)");
+    assert_eq!(strip(r"(^a)\1"), r"(^a)(?:.*)");
+    assert_eq!(strip(r"(a(?=b))\1"), r"(a)(?:.*)");
+    assert_eq!(strip(r"(?i:(a))\1"), r"(?i:(a))(?:.*)");
+    assert_eq!(strip(r"(a)(?i)\1"), r"(a)(?i)(?:.*)");
+    assert_eq!(strip(r"\1(a)"), r"(?:.*)(a)");
+    assert_eq!(strip(r"(a)\2"), r"(a)(?:.*)");
+    // the full expression and its filter agree on where a match may start
+    let m = rules::Matcher::new(r"\bcatch\s*\(\s*\w+\s+(\w+)\s*\)\s*\{[^{}]*?\bthrow\s+\1\s*;");
+    assert_eq!(m.find("try { } catch (E e) { throw other; } catch (E ex) { log(ex); throw ex; }"), Some((37, 70)));
+    assert_eq!(m.find("try { } catch (E e) { throw other; throw e; }"), Some((8, 43)));
+    assert_eq!(m.find("try { } catch (E e) { throw new Wrapped(e); }"), None);
     assert_eq!(strip(r"\(?=x"), r"\(?=x");
     // every rule with lookaround gets a prefilter that compiles
     let mut fancy = 0;

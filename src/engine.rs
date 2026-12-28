@@ -11,6 +11,7 @@ use crate::analyze::{self, effective_sev, Extra, FileResult, RawFinding};
 use crate::architecture::{self, FileImports};
 use crate::excerpt::Excerpt;
 use crate::i18n::t;
+use crate::lang;
 use crate::profile::{By, Profile};
 use crate::rules::{self, grade, maintainability_grade, sev_rank, type_rank};
 
@@ -248,8 +249,39 @@ fn initial_install_files(inp: &Inputs) -> BTreeSet<String> {
     set
 }
 
+/// Kinds of file told apart by what is inside: any of them may turn up where the first is found.
+const SAME_NAME: [(&str, &[&str]); 3] = [("yaml", &["gha", "compose", "ci", "cfn", "k8s"]), ("c", &["cpp", "objc"]), ("objc", &[])];
+
+/// Compiles the expressions these files can ask for, on every core. An expression is compiled
+/// the first time a file needs it; left to the workers that happens one at a time, since they
+/// all go through the rules in the same order, and it is most of the time of a small scan.
+fn warm(files: &[String], profile: &Profile, threads: usize) {
+    let mut ids: Vec<&'static str> = files.iter().filter_map(|f| lang::detect(f)).map(|l| l.id).collect();
+    ids.sort_unstable();
+    ids.dedup();
+    for (first, others) in SAME_NAME {
+        if ids.contains(&first) {
+            ids.extend(others);
+        }
+    }
+    let langs: Vec<&lang::Lang> = lang::LANGS.iter().filter(|l| ids.contains(&l.id) && !profile.skip_langs.contains(&l.id)).collect();
+    let wanted = |p: &&rules::Pattern| langs.iter().any(|l| lang::covers(p.langs, l) && !p.except.contains(&l.id));
+    let patterns: Vec<&rules::Pattern> = profile.rules().filter(|r| profile.enabled(r.index) || r.def.cap.is_some()).flat_map(|r| r.patterns.iter()).filter(wanted).collect();
+    let next = AtomicUsize::new(0);
+    std::thread::scope(|s| {
+        for _ in 0..threads.min(patterns.len()) {
+            s.spawn(|| {
+                while let Some(p) = patterns.get(next.fetch_add(1, Ordering::Relaxed)) {
+                    p.compile();
+                }
+            });
+        }
+    });
+}
+
 fn run_parallel(files: &[String], install: &BTreeSet<String>, load: &(dyn Fn(&str) -> Option<String> + Sync), profile: &Profile) -> Vec<FileResult> {
     let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(2).clamp(1, 12);
+    warm(files, profile, threads);
     let next = AtomicUsize::new(0);
     let out: Mutex<Vec<(usize, FileResult)>> = Mutex::new(Vec::with_capacity(files.len()));
     // compile the rules before spawning the threads

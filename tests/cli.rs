@@ -1126,9 +1126,11 @@ fn rules_help_and_messages_in_each_language() {
     assert_eq!(cs["ratings"]["security"]["label"], "Seguridad");
 
     let (_, out, _) = run(molosk(&cfg).args(["rules", "--lang", "en"]));
-    assert!(out.contains("Molosk rule catalog (84 rules)") && out.contains("S001") && out.contains("Severities") && out.contains("Dynamic execution") && !out.contains("Gravidades"), "{}", &out[..300]);
+    // the count in the title is the one of the catalog, whatever it grows to
+    let total = ce["rules"].as_array().unwrap().len();
+    assert!(out.contains(&format!("Molosk rule catalog ({total} rules)")) && out.contains("S001") && out.contains("Severities") && out.contains("Dynamic execution") && !out.contains("Gravidades"), "{}", &out[..300]);
     let (_, out, _) = run(molosk(&cfg).args(["rules", "--lang", "es"]));
-    assert!(out.contains("Catálogo de reglas de Molosk (84 reglas)") && out.contains("Gravedades") && out.contains("Ejecución dinámica"));
+    assert!(out.contains(&format!("Catálogo de reglas de Molosk ({total} reglas)")) && out.contains("Gravedades") && out.contains("Ejecución dinámica"));
 
     // help
     let (code, out, _) = run(molosk(&cfg).args(["--lang", "en", "--help"]));
