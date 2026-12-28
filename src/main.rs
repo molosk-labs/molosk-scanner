@@ -674,15 +674,10 @@ fn cmd_rules(format: RulesFormat, select: &[String], tags: &[String], language: 
         Some(Ok(l)) => Some(l),
         None => None,
     };
-    // a standard may be named whole (`misra`) or down to the item (`misra-c2012-17.7`)
-    let has_tag = |r: &rules::Rule, tag: &str| {
-        let tag = tag.trim().to_ascii_lowercase();
-        r.tags.iter().any(|t| *t == tag || t.strip_prefix(tag.as_str()).is_some_and(|rest| rest.starts_with('-')))
-    };
     let list: Vec<&rules::Rule> = rules::compiled()
         .iter()
         .filter(|r| select.is_empty() || select.iter().any(|s| rules::selects(s, r)))
-        .filter(|r| tags.is_empty() || tags.iter().any(|t| has_tag(r, t)))
+        .filter(|r| tags.is_empty() || tags.iter().any(|t| r.has_tag(t)))
         .filter(|r| language.is_none_or(|l| r.covers(l)))
         .collect();
     if list.is_empty() {

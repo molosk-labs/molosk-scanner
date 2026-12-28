@@ -37,6 +37,9 @@ fn rules_are_turned_off_by_id_pattern_type_group_and_tag() {
     assert!(!no_smell.contains(&"C003") && no_smell.contains(&"V001"));
     assert!(!rules(&scan("[rules]\ndisable = [\"group:Secrets in code\"]", &files)).contains(&"V001"));
     assert!(!rules(&scan("[rules]\ndisable = [\"tag:cwe-798\"]", &files)).contains(&"V001"));
+    // a standard named whole takes every item under it, and nothing that only starts the same way
+    assert!(!rules(&scan("[rules]\ndisable = [\"tag:CWE\"]", &files)).contains(&"V001"));
+    assert!(rules(&scan("[rules]\ndisable = [\"tag:cwe-79\"]", &files)).contains(&"V001"));
     // `enable` wins over `disable`: everything off, one rule back on
     assert_eq!(rules(&scan("[rules]\ndisable = [\"*\"]\nenable = [\"C003\"]", &files)), vec!["C003"]);
     // the report says what was changed

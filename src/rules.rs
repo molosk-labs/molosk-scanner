@@ -425,8 +425,11 @@ impl Rule {
         self.patterns.iter().any(|p| crate::lang::covers(p.langs, lang) && !p.except.contains(&lang.id))
     }
 
+    /// Does the rule carry this tag? A standard may be named whole (`misra`, `cwe`) or
+    /// down to the item (`misra-c2012-17.7`, `cwe-89`).
     pub fn has_tag(&self, tag: &str) -> bool {
-        self.tags.iter().any(|t| t.eq_ignore_ascii_case(tag))
+        let tag = tag.trim().to_ascii_lowercase();
+        !tag.is_empty() && self.tags.iter().any(|t| *t == tag || t.strip_prefix(tag.as_str()).is_some_and(|rest| rest.starts_with('-')))
     }
 }
 
