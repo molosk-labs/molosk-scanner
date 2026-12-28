@@ -471,7 +471,10 @@ fn unused_local_variable() {
     // an argument with a name on its own line is not a variable; neither is an attribute of a class
     none("C042", "src/a.py", "def run():\n    send(\n        retries = 3,\n    )\n    class Meta:\n        ordering = 1\n    a, b = pair()\n    return Meta\n");
     check("C042", "src/A.cs", "class A {\n  int Run() {\n    var rows = Load();\n    return 1;\n  }\n}\n", "class A {\n  int Run() {\n    using var scope = Open();\n    var rows = Load();\n    return rows.Count;\n  }\n}\n");
-    none("C042", "src/A.cs", "class A {\n  object Run() {\n    var q = from row in rows\n            let total = row.A + row.B\n            select total;\n    return new Dto {\n      Name = \"x\",\n    };\n  }\n}\n");
+    // a name of a query and a member of an initializer are not variables left unused
+    none("C042", "src/A.cs", "class A {\n  object Run() {\n    var q = from row in rows\n            let total = row.A + row.B\n            select total;\n    return new Dto {\n      Name = \"x\",\n      Rows = q,\n    };\n  }\n}\n");
+    // the query itself is one, when nothing reads it
+    assert_eq!(found("C042", "src/A.cs", "class A {\n  object Run() {\n    var q = from row in rows\n            let total = row.A + row.B\n            select total;\n    return new Dto {\n      Name = \"x\",\n    };\n  }\n}\n").len(), 1);
     check("C042", "src/A.java", "class A {\n  int run() {\n    int count = load();\n    return 1;\n  }\n}\n", "class A {\n  int run() {\n    int count = load();\n    return count;\n  }\n}\n");
     check("C042", "src/a.kt", "fun run(): Int {\n    val rows = load()\n    return 1\n}\n", "fun run(): Int {\n    val rows = load()\n    return rows.size\n}\n");
     check("C042", "src/a.scala", "object A {\n  def run(): Int = {\n    val rows = load()\n    1\n  }\n}\n", "object A {\n  def run(): Int = {\n    val rows = load()\n    rows.size\n  }\n}\n");

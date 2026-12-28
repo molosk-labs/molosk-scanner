@@ -17,18 +17,18 @@
     },
     "B054": {
       "title": "Resource used after it was closed",
-      "why": "The code reads from or writes to a stream, a connection or a file handle after closing or disposing it. That fails at run time with an error such as ObjectDisposedException, or in C touches a handle that may already belong to another file.",
+      "why": "The code reads from or writes to a stream, a connection or a file handle after closing or disposing it. That fails at run time with an error such as `ObjectDisposedException`, or in C touches a handle that may already belong to another file.",
       "fix": "Do all the reads and writes before the close, or keep them inside the `using`, `with` or try-with-resources block that owns the resource."
     },
     "B052": {
       "title": "Memory used after it was freed",
       "why": "The pointer is passed to `free` or `delete` and then read, written or handed to another function. The block may already belong to someone else, so the program crashes or silently corrupts data, and an attacker can often turn that into code execution.",
-      "fix": "Use the memory before freeing it, set the pointer to NULL right after the `free`, and in C++ let `std::unique_ptr` or a container own the memory."
+      "fix": "Use the memory before freeing it, set the pointer to `NULL` right after the `free`, and in C++ let `std::unique_ptr` or a container own the memory."
     },
     "B053": {
       "title": "Memory freed twice, or freed without having been allocated",
       "why": "Freeing the same block twice, or freeing the address of a local variable or of an array on the stack, corrupts the allocator. The crash usually comes much later and far from the cause.",
-      "fix": "Free each block exactly once and set the pointer to NULL after it; never pass to `free` or `delete` something that did not come from `malloc` or `new`."
+      "fix": "Free each block exactly once and set the pointer to `NULL` after it; never pass to `free` or `delete` something that did not come from `malloc` or `new`."
     },
     "B055": {
       "title": "Address of a local variable returned",
@@ -42,8 +42,8 @@
     },
     "B094": {
       "title": "Result of `realloc` stored over the only pointer to the block",
-      "why": "When `realloc` fails it returns NULL and leaves the old block allocated. Storing the result in the same pointer loses the only reference to that block, which leaks, and the next use dereferences NULL.",
-      "fix": "Store the result in a temporary pointer, test it for NULL, and only then assign it to the original pointer."
+      "why": "When `realloc` fails it returns `NULL` and leaves the old block allocated. Storing the result in the same pointer loses the only reference to that block, which leaks, and the next use dereferences `NULL`.",
+      "fix": "Store the result in a temporary pointer, test it for `NULL`, and only then assign it to the original pointer."
     },
     "B095": {
       "title": "Memory allocated one way and released another",
