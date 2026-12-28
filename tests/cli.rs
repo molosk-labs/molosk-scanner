@@ -1884,3 +1884,27 @@ fn walkdir(dir: &Path) -> Vec<String> {
     out.sort();
     out
 }
+
+#[test]
+fn rules_lists_the_rules_of_the_project() {
+    let cfg = tmp("rules-own-cfg");
+    let proj = tmp("rules-own");
+    std::fs::write(proj.join("molosk.toml"), "[[rule]]\nid = \"ACME001\"\ntitle = \"Direct use of the legacy client\"\nfix = \"Use ResilientClient.\"\npattern = 'new\\s+LegacyClient\\('\ntags = [\"acme-arch\"]\n").unwrap();
+    let (code, out, _) = run(molosk(&cfg).current_dir(&proj).args(["rules", "--select", "ACME001", "--lang", "en"]));
+    assert_eq!(code, 0, "{out}");
+    assert!(out.contains("ACME001") && out.contains("Direct use of the legacy client") && out.contains("Use ResilientClient."), "{out}");
+    // by its tag too, and in the JSON catalog next to the built-in rules
+    let (code, out, _) = run(molosk(&cfg).current_dir(&proj).args(["rules", "--tag", "acme-arch", "--format", "json"]));
+    assert_eq!(code, 0);
+    let v: Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(v["rules"].as_array().unwrap().iter().map(|r| r["id"].as_str().unwrap()).collect::<Vec<_>>(), ["ACME001"]);
+    let (_, out, _) = run(molosk(&cfg).current_dir(&proj).args(["rules", "--format", "json"]));
+    let v: Value = serde_json::from_str(&out).unwrap();
+    assert!(v["rules"].as_array().unwrap().len() > 85);
+
+    // a molosk.toml that cannot be used does not hide the catalog: it is said, and the built-in rules are listed
+    std::fs::write(proj.join("molosk.toml"), "[[rule]]\nid = \"ACME001\"\ntitle = \"x\"\npattern = '('\n").unwrap();
+    let (code, out, err) = run(molosk(&cfg).current_dir(&proj).args(["rules", "--select", "C001", "--lang", "en"]));
+    assert_eq!(code, 0);
+    assert!(out.contains("C001") && err.contains("ACME001"), "{err}");
+}

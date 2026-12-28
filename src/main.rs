@@ -674,8 +674,16 @@ fn cmd_rules(format: RulesFormat, select: &[String], tags: &[String], language: 
         Some(Ok(l)) => Some(l),
         None => None,
     };
-    let list: Vec<&rules::Rule> = rules::compiled()
-        .iter()
+    // the rules of the project in the current folder are part of its catalog
+    let project = match config::load_project(std::path::Path::new(".")).and_then(|cfg| profile::Profile::build(&cfg, &profile::Overrides::default())) {
+        Ok(p) => p,
+        Err(e) => {
+            eprintln!("molosk: {e}");
+            profile::Profile::default()
+        }
+    };
+    let list: Vec<&rules::Rule> = project
+        .rules()
         .filter(|r| select.is_empty() || select.iter().any(|s| rules::selects(s, r)))
         .filter(|r| tags.is_empty() || tags.iter().any(|t| r.has_tag(t)))
         .filter(|r| language.is_none_or(|l| r.covers(l)))

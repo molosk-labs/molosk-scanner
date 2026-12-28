@@ -15,7 +15,7 @@ molosk scan --fail-on critical   # for CI: exit code 1 on a critical finding or 
 | Command | Purpose |
 | --- | --- |
 | `molosk scan [PATH]` | Scan a folder: code, suspicious behavior, and dependencies. |
-| `molosk rules` | List the 84 rules with type, severity, and explanation. `--format json` prints the same catalog as JSON. |
+| `molosk rules` | List the rules with type, severity, explanation, and the standards each one maps to. See [`rules` options](#rules-options). |
 | `molosk init [PATH]` | Create a commented `molosk.toml`. `--force` overwrites an existing one. |
 | `molosk login --server URL` | Ask for the token without echo (or read it from the standard input or from `MOLOSK_TOKEN`), validate it, and store dashboard access in the user's configuration folder. `--token TOKEN` still works, with a warning: an argument stays in the shell history and shows in the process list. |
 | `molosk logout` | Remove the stored access. |
@@ -31,6 +31,16 @@ molosk scan --fail-on critical   # for CI: exit code 1 on a critical finding or 
 | `-o, --output FILE` | Write the report to the file instead of printing it. |
 | `--fail-on SEVERITY` | Fail when there is a finding with this severity or worse: `blocker`, `critical`, `major`, `minor`. |
 | `--fail-on-rating RATING` | Fail when any of the four ratings is this or worse: `A` to `E`. For example, `D` fails on D or E. |
+| `--fail-on-vulnerability SEVERITY` | Fail when a dependency has a known vulnerability this severe or worse: `critical`, `high`, `moderate`, `low`. |
+| `--baseline FILE` | An earlier report, written with `--format json`, to compare with: each finding is marked as new or already known. See [Quality gate](configuration.md#quality-gate). |
+| `--new-code-only` | With `--baseline`: the gate looks only at the findings that are new. |
+| `--profile PROFILE` | Rule profile: `recommended` (default), `strict` (also the optional rules), or `security` (no code smells). |
+| `--disable RULES`, `--enable RULES` | Turn rules off and on for this run: an id (`C003`), ids with `*` (`C0*`), `type:smell`, `group:tests`, or `tag:cwe-89`. Repeatable, comma-separated. See [Choosing the rules](configuration.md#choosing-the-rules). |
+| `--no-suppress` | Report every finding: the `molosk-ignore` comments and the `[[ignore]]` entries of `molosk.toml` are not applied. |
+| `--coverage FILE` | Coverage report left by the tests: LCOV, Cobertura, JaCoCo, Clover, OpenCover, Go cover profile, or Istanbul JSON. Repeatable. The scanner runs no test. |
+| `--no-coverage` | Read no coverage report. |
+| `--sbom FILE` | Write the software bill of materials of the dependencies to this file. |
+| `--sbom-format FORMAT` | `cyclonedx` (CycloneDX 1.5, default) or `spdx` (SPDX 2.3). |
 | `--offline` | Make no network calls: no vulnerability lookup (which sends dependency names and versions to OSV) and no upload. Cannot be combined with `--upload`. |
 | `--upload` | Send the results to the Molosk dashboard: metrics, project name, repository address, branch, commit, and the dependency list with the path of each manifest. No code. |
 | `--with-locations` | With `--upload`: include rule, file, and line of each finding. No code. |
@@ -51,6 +61,18 @@ molosk scan --fail-on critical   # for CI: exit code 1 on a critical finding or 
 | `--banner-no-date` | Leave the scan date out of the banners. |
 | `--summary FILE` | Write the Markdown summary, for the pipeline run summary. |
 | `--lang LANGUAGE` | Output language: `en` (default), `pt-BR`, `es`, `de`, `fr`, or `zh-CN`. Works on every command. See [Languages](#languages). |
+
+## `rules` options
+
+| Option | What it does |
+| --- | --- |
+| `--format text\|json` | `json` prints the same catalog for other tools. |
+| `--select RULES` | Only the rules a selector picks: an id, ids with `*`, `type:bug`, `group:tests`, or `tag:cwe-89`. Repeatable, comma-separated. |
+| `--tag TAG` | Only the rules of a standard, whole or down to the item: `owasp`, `owasp-a03`, `cwe`, `cwe-89`, `cwe-top25`, `cert`, `misra`, `autosar`, `pci`, `stig`, `iso17961`, `sonar-s2259`, `coverity-forward_null`. Repeatable. |
+| `--language LANGUAGE` | Only the rules that look at this language, by name or code. |
+| `--languages` | List the languages and file types the scanner reads, with their codes and how many rules look at each. |
+
+`molosk rules` run inside a project also lists the rules of the project (`[[rule]]` in `molosk.toml`).
 
 ## Waiting for the platform
 
@@ -93,7 +115,7 @@ A few texts produced by the argument parser (clap) stay in English in every lang
 
 - The project's `.gitignore` is respected.
 - These folders are never scanned: `.git`, `node_modules`, `target`, `vendor`, `dist`, `build`, `out`, `.venv`, `venv`, `__pycache__`, `coverage`, `.next`, `.nuxt`, `.gradle`, `.idea`, `.vs`, and other cache folders. `bin/`, `obj/`, and `packages/` are skipped when there is a .NET project next to them.
-- Languages analyzed: JavaScript and TypeScript, Python, Rust, C#, shell, batch, PowerShell, and MSBuild files (`.targets`, `.props`), plus the install hooks in `package.json`.
+- Languages analyzed: JavaScript and TypeScript, Python, Rust, C#, Java, Kotlin, Scala, Groovy, Go, PHP, Ruby, Swift, Objective-C, C, C++, Dart, Lua, Perl, R, Elixir, Visual Basic, SQL, HTML and templates, shell, batch, PowerShell, and MSBuild files, plus the install hooks in `package.json`. Infrastructure files are read too: Dockerfile, Docker Compose, Kubernetes manifests, Terraform, CloudFormation, GitHub Actions and other CI pipelines, and configuration files (YAML, JSON, `.env`, `.properties`, `.ini`). `molosk rules --languages` prints the list.
 - Code files larger than 3 MB are left out and counted as skipped.
 - Prebuilt executables and native libraries inside the project raise rule S068.
 - In test, example, documentation, CI, and script folders (`tests/`, `examples/`, `docs/`, `scripts/`, `.github/`...), suspicions weigh one level less, and bugs, hotspots, and code smells are not evaluated.
@@ -103,7 +125,7 @@ A few texts produced by the argument parser (clap) stay in English in every lang
 | Code | Meaning |
 | --- | --- |
 | 0 | Scan completed. Quality gates passed or not configured. |
-| 1 | Quality gate failed (`--fail-on`, `--fail-on-rating`, or `[gate]` in `molosk.toml`). For `molosk readme --check`: the README needs to change. |
+| 1 | Quality gate failed (`--fail-on`, `--fail-on-rating`, `--fail-on-vulnerability`, or `[gate]` and `[licenses]` in `molosk.toml`). For `molosk readme --check`: the README needs to change. |
 | 2 | Usage or configuration error: invalid argument, invalid `molosk.toml`, unknown language, `--upload` without server or token. |
 | 3 | Scan failure: folder not found, error writing the report. |
 | 4 | Upload to the dashboard or token validation failed, or the platform did not finish the analysis: it failed, was canceled, or `--wait-timeout` ran out. The local report is still produced. |
