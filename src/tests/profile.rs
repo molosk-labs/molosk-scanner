@@ -371,3 +371,22 @@ fn one_rule_reports_a_line_once() {
     let lines: Vec<u32> = r.findings.iter().filter(|f| f.rule == "ACME9").map(|f| f.line).collect();
     assert_eq!(lines, [1, 2]);
 }
+
+#[test]
+fn the_measures_of_one_function_are_one_debt() {
+    // a function that is long, has many paths and nests deeply: three findings, one refactoring
+    let mut body = String::from("export function f(a, b) {\n");
+    for i in 0..30 {
+        body.push_str(&format!("  if (a > {i}) {{\n    if (b > {i}) {{\n      if (a + b > {i}) {{\n        if (a - b > {i}) {{\n          for (const x of [a, b]) {{ if (x > {i} && x < 99) {{ a += x; }} }}\n        }}\n      }}\n    }}\n  }}\n"));
+    }
+    body.push_str("  return a;\n}\n");
+    let r = scan("[thresholds]\nfile_complexity = 100000\nfile_nesting = 1000\n", &[("src/a.js", &body)]);
+    let got = rules(&r);
+    for id in ["C020", "C021", "C022", "C023"] {
+        assert!(got.contains(&id), "{id} missing in {got:?}");
+    }
+    let per = |id: &str| u64::from(crate::rules::by_id(id).def.min);
+    let shape = ["C020", "C021", "C022", "C023"].iter().map(|id| per(id)).max().unwrap();
+    let others: u64 = got.iter().filter(|id| !["C020", "C021", "C022", "C023"].contains(id) && crate::rules::by_id(id).def.kind == "smell").map(|id| per(id)).sum();
+    assert_eq!(r.metrics.debt_minutes, shape + others, "{got:?}");
+}

@@ -100,7 +100,7 @@ Ratings from A to E:
 - **Suspicion**, **Security**, and **Reliability**: the worst finding of type `suspeita`, `vuln`, and `bug`. A: none. B: minor. C: major. D: critical. E: blocker. Security hotspots do not affect the ratings.
 - **Maintainability**: estimated time to fix the code smells divided by the cost of writing the code (30 s per line). A: up to 5%. B: up to 10%. C: up to 20%. D: up to 50%. E: above that.
 
-**Technical debt** is that estimated time: each code smell has a number of minutes, counted once per file where the rule is found. The report shows the total, the ratio, and the defect density (bugs and vulnerabilities per 1,000 lines of code).
+**Technical debt** is that estimated time: each code smell has a number of minutes, counted once per file where the rule is found. The four measures of a function (C020 length, C021 paths, C022 cognitive complexity, C023 nesting) are fixed by the same refactoring, so together they count once per file. The report shows the total, the ratio, and the defect density (bugs and vulnerabilities per 1,000 lines of code).
 
 Combined rules look at the whole file: S061 (install script with network, shell, or dynamic execution), S080 (reads secrets and accesses the network), S081 (large encoded block with `eval`), S052 (collects several kinds of machine data in a file with network access).
 

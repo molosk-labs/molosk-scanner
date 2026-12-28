@@ -51,6 +51,9 @@ pub struct Finding {
     pub tags: &'static [&'static str],
 }
 
+/// The measures of one function that the same refactoring fixes (see the technical debt).
+const FUNCTION_SHAPE: [&str; 4] = ["C020", "C021", "C022", "C023"];
+
 /// A finding left out of the report by the project: a `molosk-ignore` comment in the
 /// code or an `[[ignore]]` entry of `molosk.toml`.
 #[derive(Debug, Clone, Serialize)]
@@ -502,12 +505,24 @@ pub fn analyze(inp: Inputs) -> CodeReport {
 
     // remediation effort: line rules count once per affected file
     let mut debt = 0u64;
+    // a function that is long, has many paths, is hard to follow and nests deeply is fixed by
+    // one refactoring: the four measures count once for each file, not four times
+    let mut reshaped: HashSet<&str> = HashSet::new();
+    let mut reshape_minutes = 0u64;
     for r in profile.rules().filter(|r| r.def.kind == "smell") {
+        if FUNCTION_SHAPE.contains(&r.def.id) {
+            if !found_files[r.index].is_empty() {
+                reshape_minutes = reshape_minutes.max(u64::from(r.def.min));
+                reshaped.extend(found_files[r.index].iter().copied());
+            }
+            continue;
+        }
         // the rules of the platform catalog that are about the whole file count per finding (one
         // per file); every other rule counts once for each file it is found in
         let n = if r.patterns.is_empty() && r.index < rules::RULES.len() { found[r.index] } else { hit_files[r.index].max(found_files[r.index].len() as u64) };
         debt += u64::from(r.def.min) * n;
     }
+    debt += reshape_minutes * reshaped.len() as u64;
     // 30 s per line, as in Sonar: the cost of writing the code
     let ratio = debt as f64 / (debt_lines as f64 * 0.5).max(1.0);
     let worst = |kind: &str, skip_info: bool| -> Option<&'static str> {
