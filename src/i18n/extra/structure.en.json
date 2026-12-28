@@ -64,6 +64,16 @@
       "title": "Two tests with the same body",
       "why": "Two tests with the same body check the same thing twice; usually one of them was copied and never changed to test the other case.",
       "fix": "Change the copy to cover the case it was meant for, use a parameterized test, or remove it."
+    },
+    "C100": {
+      "title": "Files that import each other in a circle",
+      "why": "When files depend on each other in a circle, none of them can be understood, tested or reused without the others, and the order in which they load starts to matter: a value may still be undefined when it is first used.",
+      "fix": "Move what both sides need to a third file that depends on neither, or turn the dependency around with an interface or a callback."
+    },
+    "C107": {
+      "title": "Dependency the project forbids",
+      "why": "The project says in molosk.toml that this part of the code must not depend on that one. An import across that line ties together layers that were meant to change apart.",
+      "fix": "Depend on an abstraction that belongs to the importing layer and let the other side implement it, or move the code to the layer where it belongs."
     }
   }
 }

@@ -286,3 +286,39 @@ fn the_security_profile_keeps_only_security_rules() {
     let default = Profile::default();
     assert!(crate::rules::compiled().iter().all(|r| default.enabled(r.index) != r.opt_in));
 }
+
+#[test]
+fn import_cycles_and_forbidden_dependencies() {
+    let files = [
+        ("src/domain/order.ts", "import { Db } from '../infra/db';\nimport type { Clock } from '../infra/clock';\nimport { money } from './money';\nexport const order = () => new Db(money);\n"),
+        ("src/domain/money.ts", "export const money = 1;\n"),
+        ("src/infra/db.ts", "import { order } from '../domain/order';\nexport class Db { run() { return order; } }\n"),
+        ("src/infra/clock.ts", "import { order } from '../domain/order';\nexport type Clock = typeof order;\n"),
+        ("src/Domain/Order.cs", "using System.Linq;\nusing Acme.Infrastructure.Sql;\nnamespace Acme.Domain;\npublic class Order { }\n"),
+    ];
+    // a circle of imports is reported once, on the first file of it; types only are not a circle
+    let r = scan("", &files);
+    let cycles: Vec<_> = r.findings.iter().filter(|f| f.rule == "C100").collect();
+    assert_eq!(cycles.len(), 1, "{:?}", rules(&r));
+    assert_eq!((cycles[0].file.as_str(), cycles[0].line), ("src/domain/order.ts", 1));
+    assert_eq!(cycles[0].snippet, "import cycle: order.ts → db.ts → order.ts");
+    assert!(!rules(&r).contains(&"C107"));
+    assert!(!rules(&scan("[rules]\ndisable = [\"C100\"]\n", &files)).contains(&"C100"));
+    assert!(!rules(&scan("[[ignore]]\nrules = [\"C100\"]\npaths = [\"src/domain/**\"]\n", &files)).contains(&"C100"));
+
+    // the lines the project draws: by path of the imported file, or by the name in the import
+    let layered = "[[architecture.forbid]]\nfrom = [\"src/domain/**\", \"src/Domain/**\"]\nto = [\"src/infra/**\", \"Acme.Infrastructure*\"]\nreason = \"the domain knows nothing of the infrastructure\"\n";
+    let r = scan(layered, &files);
+    let crossed: Vec<(&str, u32, &str)> = r.findings.iter().filter(|f| f.rule == "C107").map(|f| (f.file.as_str(), f.line, f.snippet.as_str())).collect();
+    assert_eq!(
+        crossed,
+        [
+            ("src/Domain/Order.cs", 2, "imports Acme.Infrastructure.Sql: the domain knows nothing of the infrastructure"),
+            ("src/domain/order.ts", 1, "imports src/infra/db.ts: the domain knows nothing of the infrastructure"),
+            ("src/domain/order.ts", 2, "imports src/infra/clock.ts: the domain knows nothing of the infrastructure"),
+        ]
+    );
+    assert!(r.customization.is_some());
+    assert!(error("[[architecture.forbid]]\nfrom = [\"src/domain/**\"]\n").contains("[[architecture.forbid]]"));
+    assert!(error("[[architecture.forbid]]\nto = [\"x\"]\n").contains("from"));
+}

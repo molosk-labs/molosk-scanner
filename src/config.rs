@@ -34,6 +34,8 @@ pub struct ProjectConfig {
     pub coverage: CoverageConfig,
     /// Licenses the project accepts and refuses in its dependencies.
     pub licenses: LicensesConfig,
+    /// How the parts of the project may depend on each other.
+    pub architecture: ArchitectureConfig,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -81,6 +83,26 @@ pub struct IgnoreEntry {
     pub reason: Option<String>,
     /// `YYYY-MM-DD`: after this day the entry stops applying.
     pub expires: Option<String>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct ArchitectureConfig {
+    /// Dependencies that must not exist: `[[architecture.forbid]]`.
+    pub forbid: Vec<ForbiddenDependency>,
+}
+
+/// Files matching `from` must not import what matches `to`.
+#[derive(Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct ForbiddenDependency {
+    /// Path patterns of the files the entry is about, in the style of `.gitignore`.
+    pub from: Vec<String>,
+    /// What they must not import: path patterns of files of the project, or names as written
+    /// in the import with `*` (`Acme.Infrastructure*`, `com.acme.web.*`, `express`).
+    pub to: Vec<String>,
+    /// Shown with the finding.
+    pub reason: Option<String>,
 }
 
 #[derive(Debug, Default, Deserialize)]

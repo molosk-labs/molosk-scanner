@@ -39,6 +39,8 @@ pub struct Import {
     pub target: String,
     /// Written as a path relative to the file (`./util`, `"util.h"`, `.models`).
     pub local: bool,
+    /// Only types come from it (`import type` in TypeScript): nothing is loaded when the program runs.
+    pub type_only: bool,
 }
 
 #[derive(Debug, Default)]
@@ -121,7 +123,8 @@ fn imports(ctx: &Ctx) -> Vec<Import> {
                 "lua" => target.starts_with('.'),
                 _ => false,
             };
-            out.push(Import { line: i as u32 + 1, target: target.to_string(), local });
+            let type_only = lang == "js" && rx!(r"^\s*(?:import|export)\s+type\b").is_match(raw);
+            out.push(Import { line: i as u32 + 1, target: target.to_string(), local, type_only });
             if out.len() >= MAX_IMPORTS {
                 return out;
             }

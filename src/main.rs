@@ -7,6 +7,7 @@
 //! results sent to the dashboard (see `upload.rs` for the exact list).
 
 mod analyze;
+mod architecture;
 mod banner;
 mod config;
 mod coverage;

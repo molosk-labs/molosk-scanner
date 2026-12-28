@@ -135,6 +135,18 @@ pub struct Profile {
     pub expired: Vec<String>,
     /// The project changed something: rules, severities, ignores, thresholds or its own rules.
     pub customized: bool,
+    /// Dependencies the project forbids between its parts (`[[architecture.forbid]]`).
+    pub layers: Vec<Layer>,
+}
+
+/// Files matching `from` must not import what matches `to`.
+pub struct Layer {
+    pub from: Globs,
+    /// The same patterns as paths of files of the project...
+    pub to: Globs,
+    /// ...and as names written in an import.
+    pub to_names: Vec<String>,
+    pub reason: Option<String>,
 }
 
 impl Default for Profile {
@@ -153,6 +165,7 @@ impl Default for Profile {
             show_all: false,
             expired: Vec::new(),
             customized: false,
+            layers: Vec::new(),
         }
     }
 }
@@ -358,7 +371,17 @@ impl Profile {
             }
         }
         p.show_all = cli.show_all;
-        p.customized = !p.custom.is_empty()
+        // ----- dependencies the project forbids -----
+        for entry in &cfg.architecture.forbid {
+            let (Some(from), Some(to)) = (Globs::new(&entry.from)?, Globs::new(&entry.to)?) else {
+                return Err(t!("config.bad_layer").to_string());
+            };
+            let to_names = entry.to.iter().map(|p| p.trim().to_string()).filter(|p| !p.is_empty()).collect();
+            p.layers.push(Layer { from, to, to_names, reason: entry.reason.as_deref().map(str::trim).filter(|r| !r.is_empty()).map(str::to_string) });
+        }
+
+        p.customized = !p.layers.is_empty()
+            || !p.custom.is_empty()
             || !p.ignores.is_empty()
             || !p.skip_langs.is_empty()
             || p.thresholds != Thresholds::default()

@@ -1,13 +1,14 @@
 //! Combines the per-file analysis into a code report: counts, metrics,
 //! cross-file duplication, combined rules and the A to E ratings.
 
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 
 use serde::Serialize;
 
 use crate::analyze::{self, effective_sev, Extra, FileResult, RawFinding};
+use crate::architecture::{self, FileImports};
 use crate::excerpt::Excerpt;
 use crate::i18n::t;
 use crate::profile::{By, Profile};
@@ -303,6 +304,7 @@ pub fn analyze(inp: Inputs) -> CodeReport {
     let mut dup_seen: HashSet<u64> = HashSet::new();
     let (mut dup_lines, mut dup_base) = (0u64, 0u64);
     let mut analyzed: HashSet<String> = HashSet::new();
+    let mut modules: Vec<FileImports> = Vec::new();
 
     for r in results {
         m.files += 1;
@@ -364,7 +366,46 @@ pub fn analyze(inp: Inputs) -> CodeReport {
         for f in r.findings {
             raw.push((r.file.clone(), f));
         }
+        if !r.imports.is_empty() {
+            modules.push(FileImports { file: r.file.clone(), lang: r.lang, imports: r.imports });
+        } else if r.measured {
+            // a file that imports nothing can still be imported
+            modules.push(FileImports { file: r.file.clone(), lang: r.lang, imports: Vec::new() });
+        }
         analyzed.insert(r.file);
+    }
+
+    // ----- how the files depend on each other -----
+    modules.sort_by(|a, b| a.file.cmp(&b.file));
+    let c100 = rules::by_id("C100");
+    if profile.on("C100") {
+        let edges = architecture::edges(&modules);
+        for cycle in architecture::cycles(&modules, &edges) {
+            let file = &modules[cycle.file].file;
+            if profile.ignored(c100, file, "").is_some() {
+                continue;
+            }
+            let path = architecture::describe(&modules, &cycle);
+            let detail = if cycle.size + 1 > cycle.path.len() { t!("detail.cycle_more", n = cycle.size, path = path) } else { t!("detail.cycle", path = path) };
+            raw.push((file.clone(), RawFinding { rule: c100.index, line: cycle.line, snippet: detail, code: None, extra: Extra { test: analyze::is_test_path(file), ..Default::default() } }));
+        }
+    }
+    let c107 = rules::by_id("C107");
+    if profile.on("C107") && !profile.layers.is_empty() {
+        let mut per_file: HashMap<usize, u32> = HashMap::new();
+        for v in architecture::forbidden(&modules, &profile.layers) {
+            let file = &modules[v.file].file;
+            let shown = per_file.entry(v.file).or_insert(0);
+            if *shown >= c107.def.max || profile.ignored(c107, file, &v.target).is_some() {
+                continue;
+            }
+            *shown += 1;
+            let detail = match &profile.layers[v.layer].reason {
+                Some(reason) => t!("detail.layer_reason", target = v.target, reason = reason),
+                None => t!("detail.layer", target = v.target),
+            };
+            raw.push((file.clone(), RawFinding { rule: c107.index, line: v.line, snippet: detail, code: None, extra: Extra { test: analyze::is_test_path(file), ..Default::default() } }));
+        }
     }
 
     // prebuilt binaries inside the project
