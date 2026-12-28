@@ -1,4 +1,114 @@
 {
-  "groups": {},
-  "rules": {}
+  "groups": {
+    "Null values": "Nullwerte",
+    "Arguments": "Argumente",
+    "Dead code": "Toter Code"
+  },
+  "rules": {
+    "B020": {
+      "title": "Wert verwendet, wo er bekanntermaßen null ist",
+      "why": "Der Code selbst sagt, dass der Wert an dieser Stelle null ist: innerhalb der Verzweigung, die ihn auf null geprüft hat, in derselben Bedingung, die ihn als null erkannt hat, oder direkt nachdem ihm null zugewiesen wurde. Ihn dort zu verwenden, schlägt immer mit einem Null-Fehler fehl.",
+      "fix": "Verwenden Sie den Wert in der Verzweigung, in der er nicht null ist, geben Sie ihm vorher einen Wert, oder korrigieren Sie die Bedingung (`&&`, wo `||` gemeint war, oder umgekehrt)."
+    },
+    "B021": {
+      "title": "Nullprüfung, nachdem der Wert bereits verwendet wurde",
+      "why": "Der Wert wird ein paar Zeilen weiter oben verwendet, ohne dass dazwischen etwas ihn ändern könnte, und erst danach mit null verglichen. Entweder kommt die Prüfung zu spät und die Zeile darüber kann fehlschlagen, oder der Wert ist nie null und die Prüfung ist toter Code.",
+      "fix": "Verschieben Sie die Prüfung vor die erste Verwendung, oder entfernen Sie sie, wenn der Wert nicht null sein kann."
+    },
+    "B022": {
+      "title": "Allokierter Speicher oder geöffnete Datei ohne Nullprüfung verwendet",
+      "why": "`malloc`, `calloc`, `realloc`, `strdup` und `fopen` geben `NULL` zurück, wenn sie fehlschlagen. Wird das Ergebnis ungeprüft verwendet, stürzt das Programm ab, sobald zum ersten Mal der Speicher ausgeht oder die Datei fehlt.",
+      "fix": "Prüfen Sie das Ergebnis direkt nach dem Aufruf und behandeln Sie den Fehlschlag, bevor Sie es verwenden."
+    },
+    "B023": {
+      "title": "Ergebnis, das null sein kann, sofort verwendet",
+      "why": "Der Aufruf gibt null (oder nichts) zurück, wenn er nicht findet, wonach gefragt wurde: ein fehlendes Element, ein Muster, das nicht passt, eine Variable, die nicht gesetzt ist. Ein Member des Ergebnisses im selben Ausdruck zu lesen, schlägt genau in diesem Fall fehl.",
+      "fix": "Halten Sie das Ergebnis in einer Variablen und prüfen Sie es vor der Verwendung, verwenden Sie den Safe-Navigation-Operator, oder rufen Sie die Variante auf, die einen Standardwert entgegennimmt."
+    },
+    "B034": {
+      "title": "Variable gelesen, bevor sie einen Wert erhält",
+      "why": "Eine lokale Variable in C und C++ beginnt mit dem, was gerade im Speicher stand. Sie vor der ersten Zuweisung zu lesen, liefert bei jedem Lauf, jedem Build und auf jedem Rechner ein anderes Ergebnis und ist undefiniertes Verhalten.",
+      "fix": "Geben Sie der Variablen dort einen Wert, wo sie deklariert wird, oder deklarieren Sie sie dort, wo ihr erster Wert bekannt ist."
+    },
+    "B035": {
+      "title": "Index hinter dem Ende des Arrays",
+      "why": "Der Index ist die Größe des Arrays, oder die Schleife läuft bis einschließlich der Größe: Die Position, die gelesen oder geschrieben wird, liegt hinter dem letzten Element. Je nach Sprache wirft das eine Ausnahme, liefert Datenmüll oder beschädigt den Speicher.",
+      "fix": "Der letzte gültige Index ist die Größe minus eins: Verwenden Sie in der Schleife `<` statt `<=`, oder ziehen Sie eins von der Größe ab."
+    },
+    "B036": {
+      "title": "Multiplikation läuft über, bevor sie in einem breiteren Typ gespeichert wird",
+      "why": "Die Zahlen sind `int`-Literale, die Multiplikation wird also mit 32 Bit ausgeführt und läuft über. Erst das falsche Ergebnis wird in die 64-Bit-Variable umgewandelt.",
+      "fix": "Machen Sie einen der Operanden 64 Bit breit (mit dem Suffix `L` oder einem Cast), damit die gesamte Berechnung mit 64 Bit ausgeführt wird."
+    },
+    "B038": {
+      "title": "Argumente in anderer Reihenfolge als die Parameter übergeben",
+      "why": "Der Aufruf übergibt Variablen, die so heißen wie die Parameter der Funktion, aber in einer anderen Reihenfolge. Werte kompatibler Typen kompilieren ohne Warnung und landen an der falschen Stelle.",
+      "fix": "Bringen Sie die Argumente in die Reihenfolge der Parameter oder verwenden Sie benannte Argumente. Ist die Vertauschung beabsichtigt, benennen Sie die Variablen um, damit der Aufruf nicht wie ein Fehler aussieht."
+    },
+    "B039": {
+      "title": "Wert ersetzt, bevor er verwendet wird",
+      "why": "Derselben Variablen, demselben Schlüssel oder demselben Parameter wird sofort erneut etwas zugewiesen, ohne dass der erste Wert gelesen wurde. Die erste Zuweisung bewirkt nichts: Meist sollte eine der beiden Zeilen an eine andere Stelle schreiben, oder das Ergebnis eines Aufrufs geht verloren.",
+      "fix": "Entfernen Sie die Zuweisung, die nichts bewirkt, oder korrigieren Sie den Namen oder den Schlüssel derjenigen, die an eine andere Stelle gehen sollte."
+    },
+    "B080": {
+      "title": "Vergleich mit 0, der nur ein Ergebnis haben kann",
+      "why": "Eine Größe, eine Länge und eine vorzeichenlose Zahl sind nie negativ, und ein Absolutwert ist es ebenfalls nicht, wo die Sprache das garantiert: Die Prüfung auf kleiner als 0 ist immer falsch, die auf 0 oder mehr immer wahr. Die Bedingung prüft nicht, was ihr Autor beabsichtigt hat, und eine so geschriebene Schleife endet nie.",
+      "fix": "Vergleichen Sie mit dem Wert, der gemeint war (oft `== 0` oder `> 0`), oder verwenden Sie einen vorzeichenbehafteten Typ, wenn der Wert unter 0 fallen muss."
+    },
+    "B081": {
+      "title": "Gleitkommawert auf Gleichheit verglichen",
+      "why": "Binäre Gleitkommazahlen können Brüche wie 0.1 nicht exakt darstellen. Ein berechneter Wert ist deshalb fast nie gleich dem Literal: Der Vergleich schlägt für Ergebnisse fehl, die in der Ausgabe gleich aussehen.",
+      "fix": "Vergleichen Sie die Differenz mit einer kleinen Toleranz oder verwenden Sie einen Dezimal- oder Ganzzahltyp, wenn die Werte exakt sein müssen."
+    },
+    "B082": {
+      "title": "Geboxte Zahlen mit `==` verglichen",
+      "why": "Mit `==` werden zwei `Integer`-, `Long`- oder `BigDecimal`-Objekte nach Identität verglichen, nicht nach Wert. Bei `Integer` und `Long` funktioniert das für die kleinen Zahlen, die die Laufzeitumgebung in einem Cache hält, und schlägt für alle anderen fehl. Bei `BigDecimal` schlägt es fehl, sofern nicht beide dasselbe Objekt sind.",
+      "fix": "Verwenden Sie `equals()` (oder `Objects.equals`, wenn einer der beiden null sein kann) für die geboxten Typen und `compareTo` für `BigDecimal`, dessen `equals()` auch die Skalierung vergleicht, oder vergleichen Sie die primitiven Werte."
+    },
+    "B083": {
+      "title": "Variable verwendet, nachdem sie gelöscht wurde",
+      "why": "Der Name oder die Eigenschaft wurde in einer früheren Zeile desselben Blocks gelöscht, und nichts hat ihm wieder einen Wert gegeben: Der Lesezugriff schlägt fehl.",
+      "fix": "Entfernen Sie das `delete`, verschieben Sie es hinter die letzte Verwendung, oder weisen Sie einen neuen Wert zu, bevor Sie den Namen wieder verwenden."
+    },
+    "C041": {
+      "title": "Wert zugewiesen und nie gelesen",
+      "why": "Die Variable erhält einen Wert, den danach nichts liest. Die Zuweisung ist bestenfalls Rauschen. Oft ist sie der Rest einer Berechnung, deren Ergebnis verwendet werden sollte.",
+      "fix": "Entfernen Sie die Zuweisung oder verwenden Sie den Wert dort, wo er verwendet werden sollte."
+    },
+    "C042": {
+      "title": "Ungenutzte lokale Variable",
+      "why": "Die Variable wird deklariert und nie wieder erwähnt. Sie macht die Funktion länger zu lesen und kann einen Fehler verbergen, etwa eine andere Variable, die an ihrer Stelle verwendet wird.",
+      "fix": "Entfernen Sie die Variable. Wird der Aufruf gebraucht, der ihr einen Wert gibt, behalten Sie nur den Aufruf."
+    },
+    "C043": {
+      "title": "Ungenutzte private Funktion",
+      "why": "Nichts außerhalb dieser Datei kann die Funktion aufrufen, und nichts innerhalb der Datei tut es. Toter Code muss trotzdem gelesen, kompiliert und über jede Änderung hinweg funktionsfähig gehalten werden.",
+      "fix": "Entfernen Sie die Funktion. Die Versionsverwaltung bewahrt sie auf, falls sie je wieder gebraucht wird."
+    },
+    "C044": {
+      "title": "Ungenutzter Parameter",
+      "why": "Die Funktion verwendet den Parameter nicht, und jeder Aufrufer muss einen Wert übergeben, der ignoriert wird. Das führt jeden in die Irre, der den Aufruf liest, und bedeutet oft, dass ein Teil der Funktion nie geschrieben wurde.",
+      "fix": "Entfernen Sie den Parameter und passen Sie die Aufrufe an, oder verwenden Sie ihn."
+    },
+    "C045": {
+      "title": "Ungenutzter Import",
+      "why": "Der importierte Name wird in der Datei nie verwendet. Er fügt eine Abhängigkeit hinzu, die es in Wirklichkeit nicht gibt, kann das Bundle größer machen und täuscht darüber, was die Datei braucht.",
+      "fix": "Entfernen Sie den Import."
+    },
+    "C046": {
+      "title": "Ungenutztes privates Feld",
+      "why": "Das Feld ist privat, und nichts in der Datei liest oder schreibt es. Es belegt Speicher in jedem Objekt und deutet einen Zustand an, den es nicht gibt.",
+      "fix": "Entfernen Sie das Feld und den Konstruktorparameter, der es füllt."
+    },
+    "C048": {
+      "title": "Geldbetrag als Gleitkommazahl gespeichert",
+      "why": "`float` und `double` können die meisten Dezimalbrüche nicht exakt darstellen: Summen von Preisen und Beträgen weichen um Cents ab, und der Fehler wächst mit jeder Operation.",
+      "fix": "Verwenden Sie einen Dezimaltyp (`BigDecimal`, `decimal`, `Decimal`) oder halten Sie den Betrag als ganze Zahl von Cents."
+    },
+    "C053": {
+      "title": "Magische Zahl",
+      "why": "Eine nackte Zahl in einer Bedingung oder in einem Aufruf sagt nicht, was sie bedeutet, und wenn derselbe Wert an mehreren Stellen steht, müssen alle gefunden und gemeinsam geändert werden.",
+      "fix": "Geben Sie der Zahl einen Namen: eine Konstante, einen Enum-Wert oder eine Konfigurationseinstellung."
+    }
+  }
 }
