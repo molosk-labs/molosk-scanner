@@ -72,11 +72,6 @@
       "why": "L'API a été remplacée à cause d'un défaut, d'un problème de sécurité ou d'une meilleure conception, et les versions plus récentes du langage ou de la bibliothèque la suppriment. Le code cesse alors de compiler ou de fonctionner lors d'une mise à jour.",
       "fix": "Utilisez le remplacement indiqué par la documentation de l'API."
     },
-    "C055": {
-      "title": "Valeur à virgule flottante comparée avec `==`",
-      "why": "Les fractions décimales sont stockées sous forme d'approximations : deux résultats qui devraient être égaux diffèrent donc souvent sur les derniers chiffres, et la comparaison échoue.",
-      "fix": "Comparez la différence à une petite tolérance, ou utilisez un type décimal pour les montants d'argent."
-    },
     "C056": {
       "title": "Champ public que n'importe qui peut modifier",
       "why": "Toutes les parties du programme peuvent écrire dans le champ : la classe ne peut donc pas garder ses propres données cohérentes, et un changement ultérieur dans la façon de stocker la valeur les casse toutes.",

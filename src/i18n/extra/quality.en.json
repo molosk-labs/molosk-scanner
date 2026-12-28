@@ -72,11 +72,6 @@
       "why": "The API was replaced because of a defect, a security problem or a better design, and newer versions of the language or library remove it. The code then stops building or running on an upgrade.",
       "fix": "Use the replacement that the documentation of the API points to."
     },
-    "C055": {
-      "title": "Floating-point value compared with `==`",
-      "why": "Decimal fractions are stored as approximations, so two results that should be equal often differ in the last digits and the comparison fails.",
-      "fix": "Compare the difference with a small tolerance, or use a decimal type for money."
-    },
     "C056": {
       "title": "Public field that anyone can change",
       "why": "Every part of the program can write to the field, so the class cannot keep its own data consistent, and a later change to how the value is stored breaks all of them.",

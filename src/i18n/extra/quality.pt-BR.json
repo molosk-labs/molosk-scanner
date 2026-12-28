@@ -72,11 +72,6 @@
       "why": "A API foi substituída por causa de um defeito, de um problema de segurança ou de um design melhor, e versões mais novas da linguagem ou da biblioteca a removem. O código então para de compilar ou de rodar em uma atualização.",
       "fix": "Use a substituta indicada pela documentação da API."
     },
-    "C055": {
-      "title": "Valor de ponto flutuante comparado com `==`",
-      "why": "Frações decimais são guardadas como aproximações, então dois resultados que deveriam ser iguais muitas vezes diferem nos últimos dígitos e a comparação falha.",
-      "fix": "Compare a diferença com uma tolerância pequena, ou use um tipo decimal para dinheiro."
-    },
     "C056": {
       "title": "Campo público que qualquer um pode alterar",
       "why": "Qualquer parte do programa pode escrever no campo; assim, a classe não consegue manter os próprios dados consistentes, e uma mudança futura na forma de guardar o valor quebra todas elas.",

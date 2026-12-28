@@ -48,17 +48,6 @@ pub const RULES: &[ExtraDef] = &[
         ..Q
     },
     ExtraDef {
-        id: "C055",
-        kind: "smell",
-        sev: "minor",
-        group: "Arithmetic",
-        langs: &["js", "py", "cs", "java", "kt", "go", "php", "rb", "swift", "c", "cpp", "objc", "dart", "scala", "groovy", "rs"],
-        re: Some(r"[!=]=\s*-?\d*\.\d+(?:[eE][-+]?\d+)?[fFdD]?\b|(?:^|[^\w.])\d*\.\d+[fFdD]?\s*[!=]=[^=]"),
-        opt_in: true,
-        tags: &["cwe-1077", "sonar-s1244"],
-        ..Q
-    },
-    ExtraDef {
         id: "C058",
         kind: "smell",
         sev: "minor",

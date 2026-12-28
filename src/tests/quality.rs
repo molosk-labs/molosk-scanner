@@ -64,7 +64,6 @@ fn arithmetic_and_conversions() {
         ("B037", "src/A.cs", "var pick = (int)rng.NextDouble() * 10;\n", "var pick = (int)(rng.NextDouble() * 10);\n"),
     ]);
     run_opt_in(&[
-        ("C055", "src/a.js", "if (total == 0.1) { stop(); }\n", "if (Math.abs(total - 0.1) < EPS) { stop(); }\n"),
         ("C058", "src/a.js", "const n = parseInt(text);\n", "const n = parseInt(text, 10);\n"),
         ("C071", "src/a.c", "int limit = 010;\n", "int limit = 10;\n"),
         ("C071", "src/a.c", "int day = 07;\n", "chmod(path, 0644);\n"),

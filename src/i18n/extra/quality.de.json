@@ -72,11 +72,6 @@
       "why": "Die API wurde wegen eines Fehlers, eines Sicherheitsproblems oder eines besseren Entwurfs ersetzt, und neuere Versionen der Sprache oder Bibliothek entfernen sie. Nach einem Upgrade lässt sich der Code dann nicht mehr bauen oder ausführen.",
       "fix": "Verwenden Sie den Ersatz, auf den die Dokumentation der API verweist."
     },
-    "C055": {
-      "title": "Gleitkommawert mit `==` verglichen",
-      "why": "Dezimalbrüche werden als Näherungen gespeichert. Zwei Ergebnisse, die gleich sein sollten, unterscheiden sich deshalb oft in den letzten Stellen, und der Vergleich schlägt fehl.",
-      "fix": "Vergleichen Sie die Differenz mit einer kleinen Toleranz oder verwenden Sie für Geldbeträge einen Dezimaltyp."
-    },
     "C056": {
       "title": "Öffentliches Feld, das jeder ändern kann",
       "why": "Jeder Teil des Programms kann in das Feld schreiben. Die Klasse kann ihre eigenen Daten deshalb nicht konsistent halten, und eine spätere Änderung an der Art, wie der Wert gespeichert wird, macht all diese Stellen kaputt.",
