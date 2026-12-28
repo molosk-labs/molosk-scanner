@@ -41,6 +41,104 @@ private = [
 # Fails if any rating (suspicion, security, reliability, maintainability)
 # is this or worse: A, B, C, D or E.
 # fail_on_rating = "D"
+# Fails if a dependency has a known vulnerability this severe or worse: critical, high, moderate or low.
+# fail_on_vulnerability = "high"
+# Lowest accepted line coverage, in percent. Needs a coverage report (see [coverage]).
+# min_coverage = 80
+# Highest accepted share of duplicated lines and highest technical debt ratio, in percent.
+# max_duplication = 5
+# max_debt_ratio = 10
+# Highest accepted number of findings per type: suspicious, vuln, hotspot, bug, smell or total.
+# max_findings = { vuln = 0, bug = 0 }
+# With --baseline, the gate looks only at the findings that are new.
+# new_code_only = true
+
+# Which rules run. `molosk rules` lists them all, with ids, groups and tags.
+[rules]
+# "recommended" (default), "strict" (also the optional rules) or "security" (no code smells).
+# profile = "recommended"
+# Rules turned off and on. A selector is an id ("C003"), a prefix ("C0*"), "type:smell",
+# "group:tests" or "tag:cwe-89". `enable` is applied after `disable`.
+# disable = ["C003", "type:smell"]
+# enable = ["C121"]
+# Another severity for a rule: blocker, critical, major, minor or info.
+# severity = { C003 = "info", "tag:cwe-89" = "blocker" }
+
+# Findings left out of the report. Every key is optional: `rules` (selectors), `paths`,
+# `pattern` (a regular expression tested on the line), `reason` and `expires` (YYYY-MM-DD).
+# [[ignore]]
+# rules = ["V002"]
+# paths = ["tests/**", "**/*.fixture.json"]
+# reason = "test data"
+# expires = "2027-12-31"
+
+# In the code, a comment silences a finding. What comes after the `:` is the reason.
+#   // molosk-ignore V003: <reason>    this line
+#   // molosk-ignore-next-line H002    the next line
+#   // molosk-ignore-file C020         the whole file
+#   // molosk-ignore-start C0*  ...  // molosk-ignore-end
+[suppress]
+# false: those comments are not honored.
+# comments = true
+# Other markers that silence the line they are on.
+# markers = ["NOSONAR"]
+
+# Limits of the measurements. The values below are the defaults.
+[thresholds]
+# function_lines = 100
+# function_complexity = 20
+# cognitive_complexity = 15
+# parameters = 8
+# nesting = 4
+# class_methods = 35
+# class_lines = 1000
+# imports = 40
+# file_complexity = 250
+# file_nesting = 6
+# file_lines = 1500
+# line_length = 300
+# long_lines = 3
+# duplicated_lines = 40
+
+# Rules of your own: one regular expression each. They run with the others and show up
+# in `molosk rules`. Only `id`, `title` and `pattern` are required.
+# [[rule]]
+# id = "ACME001"
+# title = "Direct use of the legacy client"
+# description = "LegacyClient skips the retry policy."
+# fix = "Use ResilientClient."
+# type = "smell"
+# severity = "major"
+# languages = ["cs", "js"]
+# pattern = 'new\s+LegacyClient\('
+# not = 'ResilientClient'
+# paths = ["src/**"]
+# exclude = ["src/legacy/**"]
+# type: smell (default), bug, vuln, hotspot or suspicious. severity: blocker, critical,
+# major (default), minor or info. `not`: the line is left alone when it also matches it.
+# Other keys: file_has, file_not, multiline, code_only, comments, secret, scope, max, debt, tags.
+
+# Languages left out of the analysis. `molosk rules --languages` lists the known ones.
+[languages]
+# disable = ["sql", "html"]
+
+# Test coverage reports (LCOV, Cobertura, JaCoCo, Clover, OpenCover, Go, Istanbul).
+# The scanner reads them: it never runs the tests. Empty: the usual places are tried.
+[coverage]
+# reports = ["coverage/lcov.info"]
+
+# Licenses of the dependencies, by SPDX id. `deny` fails the gate; with `allow`, every
+# other license is reported.
+[licenses]
+# deny = ["AGPL-3.0-only", "GPL-3.0-only"]
+# allow = ["MIT", "Apache-2.0", "BSD-3-Clause", "ISC"]
+
+# Dependencies that must not exist between the parts of the project. `to` takes paths
+# of files and names as written in an import (with *).
+# [[architecture.forbid]]
+# from = ["src/domain/**"]
+# to = ["src/infrastructure/**", "Acme.Infrastructure*"]
+# reason = "the domain does not know the infrastructure"
 "#;
 
 pub static MESSAGES: &[(&str, &str)] = &[
@@ -233,6 +331,7 @@ pub static MESSAGES: &[(&str, &str)] = &[
     ("text.license_not_allowed", "{name} {version}: license {license} is not among the ones the project accepts"),
     ("text.malicious", "MALICIOUS PACKAGES: {list}"),
     ("rules.languages_title", "Languages and file types the scanner reads ({n})"),
+    ("rules.count", "{n} rules"),
     ("rules.no_match", "no rule matches \"{selector}\""),
     ("rules.standards", "Standards: {list}"),
     ("rules.languages", "Languages: {list}"),

@@ -357,7 +357,7 @@ pub fn render_languages(st: &Style) -> String {
     let counts = crate::lang::rule_counts();
     let _ = writeln!(o, "{}", st.bold(&t!("rules.languages_title", n = counts.len())));
     for (lang, n) in counts {
-        let _ = writeln!(o, "  {} {} {}", pad(lang.name, 16), pad(lang.id, 9), st.dim(&t!("rules.title", n = n)));
+        let _ = writeln!(o, "  {} {} {}", pad(lang.name, 16), pad(lang.id, 9), st.dim(&t!("rules.count", n = n)));
     }
     o
 }

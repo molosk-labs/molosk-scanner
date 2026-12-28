@@ -41,6 +41,104 @@ private = [
 # 任一评级（可疑性、安全性、可靠性、可维护性）
 # 达到或差于以下值时判定失败：A、B、C、D 或 E。
 # fail_on_rating = "D"
+# 依赖存在达到或超过以下严重程度的已知漏洞时判定失败：critical、high、moderate 或 low。
+# fail_on_vulnerability = "high"
+# 可接受的最低行覆盖率（百分比）。需要覆盖率报告（见 [coverage]）。
+# min_coverage = 80
+# 可接受的最高重复行占比和最高技术债务比率（百分比）。
+# max_duplication = 5
+# max_debt_ratio = 10
+# 每种类型可接受的最多问题数：suspicious、vuln、hotspot、bug、smell 或 total。
+# max_findings = { vuln = 0, bug = 0 }
+# 使用 --baseline 时，门禁只看新出现的问题。
+# new_code_only = true
+
+# 运行哪些规则。`molosk rules` 会列出全部规则及其 id、分组和标签。
+[rules]
+# "recommended"（默认）、"strict"（包含可选规则）或 "security"（不含代码异味）。
+# profile = "recommended"
+# 关闭和开启的规则。选择器可以是 id（"C003"）、前缀（"C0*"）、"type:smell"、
+# "group:tests" 或 "tag:cwe-89"。`enable` 在 `disable` 之后生效。
+# disable = ["C003", "type:smell"]
+# enable = ["C121"]
+# 为规则指定其他严重程度：blocker、critical、major、minor 或 info。
+# severity = { C003 = "info", "tag:cwe-89" = "blocker" }
+
+# 不计入报告的问题。所有键都可省略：`rules`（选择器）、`paths`、
+# `pattern`（对该行测试的正则表达式）、`reason` 和 `expires`（YYYY-MM-DD）。
+# [[ignore]]
+# rules = ["V002"]
+# paths = ["tests/**", "**/*.fixture.json"]
+# reason = "测试数据"
+# expires = "2027-12-31"
+
+# 在代码中，一条注释可以屏蔽一个问题。`:` 之后的内容是原因。
+#   // molosk-ignore V003: <原因>    本行
+#   // molosk-ignore-next-line H002    下一行
+#   // molosk-ignore-file C020         整个文件
+#   // molosk-ignore-start C0*  ...  // molosk-ignore-end
+[suppress]
+# false：不理会这些注释。
+# comments = true
+# 其他可屏蔽所在行的标记。
+# markers = ["NOSONAR"]
+
+# 各项度量的上限。下面的值是默认值。
+[thresholds]
+# function_lines = 100
+# function_complexity = 20
+# cognitive_complexity = 15
+# parameters = 8
+# nesting = 4
+# class_methods = 35
+# class_lines = 1000
+# imports = 40
+# file_complexity = 250
+# file_nesting = 6
+# file_lines = 1500
+# line_length = 300
+# long_lines = 3
+# duplicated_lines = 40
+
+# 自定义规则：每条规则一个正则表达式。它们与其他规则一起运行，并出现在
+# `molosk rules` 中。只有 `id`、`title` 和 `pattern` 是必填的。
+# [[rule]]
+# id = "ACME001"
+# title = "直接使用旧版客户端"
+# description = "LegacyClient 绕过了重试策略。"
+# fix = "请使用 ResilientClient。"
+# type = "smell"
+# severity = "major"
+# languages = ["cs", "js"]
+# pattern = 'new\s+LegacyClient\('
+# not = 'ResilientClient'
+# paths = ["src/**"]
+# exclude = ["src/legacy/**"]
+# type：smell（默认）、bug、vuln、hotspot 或 suspicious。severity：blocker、critical、
+# major（默认）、minor 或 info。`not`：该行同时匹配它时不报告。
+# 其他键：file_has、file_not、multiline、code_only、comments、secret、scope、max、debt、tags。
+
+# 不参与分析的语言。`molosk rules --languages` 会列出已知的语言。
+[languages]
+# disable = ["sql", "html"]
+
+# 测试覆盖率报告（LCOV、Cobertura、JaCoCo、Clover、OpenCover、Go、Istanbul）。
+# 扫描器只读取它们，从不运行测试。留空：尝试常见位置。
+[coverage]
+# reports = ["coverage/lcov.info"]
+
+# 依赖的许可证，按 SPDX id 填写。`deny` 会使门禁失败；设置 `allow` 后，
+# 其他许可证都会被报告。
+[licenses]
+# deny = ["AGPL-3.0-only", "GPL-3.0-only"]
+# allow = ["MIT", "Apache-2.0", "BSD-3-Clause", "ISC"]
+
+# 项目各部分之间不允许存在的依赖。`to` 可以是文件路径，
+# 也可以是导入语句中写的名称（可带 *）。
+# [[architecture.forbid]]
+# from = ["src/domain/**"]
+# to = ["src/infrastructure/**", "Acme.Infrastructure*"]
+# reason = "领域层不了解基础设施层"
 "#;
 
 pub static MESSAGES: &[(&str, &str)] = &[
@@ -233,6 +331,7 @@ pub static MESSAGES: &[(&str, &str)] = &[
     ("text.license_not_allowed", "{name} {version}：许可证 {license} 不在项目接受的范围内"),
     ("text.malicious", "恶意软件包：{list}"),
     ("rules.languages_title", "扫描器读取的语言和文件类型（{n}）"),
+    ("rules.count", "{n} 条规则"),
     ("rules.no_match", "没有与 \"{selector}\" 匹配的规则"),
     ("rules.standards", "标准：{list}"),
     ("rules.languages", "语言：{list}"),

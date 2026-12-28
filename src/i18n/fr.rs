@@ -41,6 +41,104 @@ private = [
 # Échoue si une des notes (suspicion, sécurité, fiabilité, maintenabilité)
 # est égale ou pire que celle-ci : A, B, C, D ou E.
 # fail_on_rating = "D"
+# Échoue si une dépendance a une vulnérabilité connue de ce niveau ou plus grave : critical, high, moderate ou low.
+# fail_on_vulnerability = "high"
+# Couverture de lignes minimale acceptée, en pourcentage. Demande un rapport de couverture (voir [coverage]).
+# min_coverage = 80
+# Part maximale acceptée de lignes dupliquées et ratio maximal de dette technique, en pourcentage.
+# max_duplication = 5
+# max_debt_ratio = 10
+# Nombre maximal accepté de problèmes par type : suspicious, vuln, hotspot, bug, smell ou total.
+# max_findings = { vuln = 0, bug = 0 }
+# Avec --baseline, le seuil ne regarde que les problèmes nouveaux.
+# new_code_only = true
+
+# Quelles règles s'exécutent. `molosk rules` les liste toutes, avec ids, groupes et étiquettes.
+[rules]
+# "recommended" (par défaut), "strict" (aussi les règles optionnelles) ou "security" (sans code smells).
+# profile = "recommended"
+# Règles désactivées et activées. Un sélecteur est un id ("C003"), un préfixe ("C0*"), "type:smell",
+# "group:tests" ou "tag:cwe-89". `enable` s'applique après `disable`.
+# disable = ["C003", "type:smell"]
+# enable = ["C121"]
+# Une autre gravité pour une règle : blocker, critical, major, minor ou info.
+# severity = { C003 = "info", "tag:cwe-89" = "blocker" }
+
+# Problèmes laissés hors du rapport. Chaque clé est optionnelle : `rules` (sélecteurs), `paths`,
+# `pattern` (expression régulière testée sur la ligne), `reason` et `expires` (AAAA-MM-JJ).
+# [[ignore]]
+# rules = ["V002"]
+# paths = ["tests/**", "**/*.fixture.json"]
+# reason = "données de test"
+# expires = "2027-12-31"
+
+# Dans le code, un commentaire fait taire un problème. Ce qui suit le `:` est la raison.
+#   // molosk-ignore V003: <raison>    cette ligne
+#   // molosk-ignore-next-line H002    la ligne suivante
+#   // molosk-ignore-file C020         tout le fichier
+#   // molosk-ignore-start C0*  ...  // molosk-ignore-end
+[suppress]
+# false : ces commentaires ne sont pas pris en compte.
+# comments = true
+# Autres marqueurs qui font taire la ligne où ils se trouvent.
+# markers = ["NOSONAR"]
+
+# Limites des mesures. Les valeurs ci-dessous sont celles par défaut.
+[thresholds]
+# function_lines = 100
+# function_complexity = 20
+# cognitive_complexity = 15
+# parameters = 8
+# nesting = 4
+# class_methods = 35
+# class_lines = 1000
+# imports = 40
+# file_complexity = 250
+# file_nesting = 6
+# file_lines = 1500
+# line_length = 300
+# long_lines = 3
+# duplicated_lines = 40
+
+# Vos propres règles : une expression régulière chacune. Elles s'exécutent avec les autres et apparaissent
+# dans `molosk rules`. Seuls `id`, `title` et `pattern` sont obligatoires.
+# [[rule]]
+# id = "ACME001"
+# title = "Usage direct de l'ancien client"
+# description = "LegacyClient contourne la politique de nouvelles tentatives."
+# fix = "Utilisez ResilientClient."
+# type = "smell"
+# severity = "major"
+# languages = ["cs", "js"]
+# pattern = 'new\s+LegacyClient\('
+# not = 'ResilientClient'
+# paths = ["src/**"]
+# exclude = ["src/legacy/**"]
+# type : smell (par défaut), bug, vuln, hotspot ou suspicious. severity : blocker, critical,
+# major (par défaut), minor ou info. `not` : la ligne est épargnée quand elle y correspond aussi.
+# Autres clés : file_has, file_not, multiline, code_only, comments, secret, scope, max, debt, tags.
+
+# Langages laissés hors de l'analyse. `molosk rules --languages` liste ceux qui sont connus.
+[languages]
+# disable = ["sql", "html"]
+
+# Rapports de couverture de tests (LCOV, Cobertura, JaCoCo, Clover, OpenCover, Go, Istanbul).
+# Le scanner les lit : il n'exécute jamais les tests. Vide : les emplacements habituels sont essayés.
+[coverage]
+# reports = ["coverage/lcov.info"]
+
+# Licences des dépendances, par id SPDX. `deny` fait échouer le seuil ; avec `allow`, toute
+# autre licence est signalée.
+[licenses]
+# deny = ["AGPL-3.0-only", "GPL-3.0-only"]
+# allow = ["MIT", "Apache-2.0", "BSD-3-Clause", "ISC"]
+
+# Dépendances qui ne doivent pas exister entre les parties du projet. `to` accepte des chemins
+# de fichiers et des noms tels qu'ils sont écrits dans l'import (avec *).
+# [[architecture.forbid]]
+# from = ["src/domain/**"]
+# to = ["src/infrastructure/**", "Acme.Infrastructure*"]
+# reason = "le domaine ne connaît pas l'infrastructure"
 "#;
 
 pub static MESSAGES: &[(&str, &str)] = &[
@@ -233,6 +331,7 @@ pub static MESSAGES: &[(&str, &str)] = &[
     ("text.license_not_allowed", "{name} {version} : la licence {license} ne fait pas partie de celles acceptées par le projet"),
     ("text.malicious", "PAQUETS MALVEILLANTS : {list}"),
     ("rules.languages_title", "Langages et types de fichiers lus par le scanner ({n})"),
+    ("rules.count", "{n} règles"),
     ("rules.no_match", "aucune règle ne correspond à \"{selector}\""),
     ("rules.standards", "Référentiels : {list}"),
     ("rules.languages", "Langages : {list}"),
