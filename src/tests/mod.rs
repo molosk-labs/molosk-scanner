@@ -827,11 +827,12 @@ fn readme_block_is_created_replaced_and_idempotent() {
     // this test asserts the pt-BR texts
     crate::i18n::set_for_test(crate::i18n::Lang::PtBr);
     use crate::banner::Model;
-    use crate::readme::{apply, block, END, START};
-    let one = block(".molosk/banners", &[(Model::Summary, true, false), (Model::Vulns, true, false)], None);
+    use crate::readme::{apply, block, Picture, END, START};
+    let files = |base: &str, found: &[(Model, bool, bool)]| -> Vec<Picture> { found.iter().map(|f| Picture::from_files(base, f)).collect() };
+    let one = block(&files(".molosk/banners", &[(Model::Summary, true, false), (Model::Vulns, true, false)]), None);
     assert!(one.starts_with(START) && one.ends_with(END));
     assert!(one.contains(r#"<img src=".molosk/banners/molosk-summary.svg" alt="Molosk: resumo da análise">"#));
-    let two = block("docs/b", &[(Model::Hero, true, true), (Model::Libs, true, false), (Model::Code, true, false)], Some("https://app.molosk.com/painel?a=1&b=2"));
+    let two = block(&files("docs/b", &[(Model::Hero, true, true), (Model::Libs, true, false), (Model::Code, true, false)]), Some("https://app.molosk.com/painel?a=1&b=2"));
     assert!(two.contains(r#"<source media="(prefers-color-scheme: light)" srcset="docs/b/molosk-hero-light.svg">"#));
     assert!(two.contains(r#"<a href="https://app.molosk.com/painel?a=1&amp;b=2">"#) && two.contains(r#"width="49%""#));
 
@@ -863,6 +864,36 @@ fn readme_block_is_created_replaced_and_idempotent() {
     for broken in [format!("{START}\nsem fim\n"), format!("{END}\n{START}\n"), format!("{START}\n{START}\n{END}\n"), format!("{START}\n{END}\n{END}\n")] {
         assert!(apply(&broken, &one, "loja").is_err(), "{broken:?}");
     }
+}
+
+/// The exact markup of the banner served by the site: the image is the badge of the public report and leads to it.
+#[test]
+fn readme_banner_of_the_site() {
+    crate::i18n::set_for_test(crate::i18n::Lang::PtBr);
+    use crate::banner::{Model, Theme};
+    use crate::readme::{block, shows_site, Picture};
+    let (page, badge) = ("https://app.molosk.com/r/AbC123", "https://app.molosk.com/api/public/reports/AbC123/badge.svg");
+    let of = |models: &[Model], theme: Theme| block(&models.iter().map(|m| Picture::from_site(badge, *m, theme)).collect::<Vec<_>>(), Some(page));
+
+    let one = of(&[Model::Vulns], Theme::Dark);
+    let expected = [
+        "<!-- molosk:start -->",
+        "<!-- Bloco gerado pelo Molosk Scanner (molosk readme). Não edite à mão: ele é reescrito a cada execução. -->",
+        r#"<p align="center">"#,
+        r#"  <a href="https://app.molosk.com/r/AbC123"><img src="https://app.molosk.com/api/public/reports/AbC123/badge.svg?model=vulns" alt="Molosk: vulnerabilidades das bibliotecas"></a>"#,
+        "</p>",
+        "<!-- molosk:end -->",
+    ];
+    assert_eq!(one, expected.join("\n"));
+    assert!(shows_site(&format!("# Loja\n\n{one}\n")));
+
+    assert!(of(&[Model::Summary], Theme::Light).contains(r#"badge.svg?model=summary&amp;theme=light" alt="Molosk: resumo da análise"></a></p>"#));
+    let both = of(&[Model::Grade], Theme::Both);
+    assert!(both.contains(r#"srcset="https://app.molosk.com/api/public/reports/AbC123/badge.svg?model=grade&amp;theme=light"><img src="https://app.molosk.com/api/public/reports/AbC123/badge.svg?model=grade""#), "{both}");
+
+    // only what is between the markers counts
+    let files = block(&[Picture::from_files(".molosk/banners", &(Model::Vulns, true, false))], Some(page));
+    assert!(!shows_site(&format!("{files}\n\n![Molosk]({badge})\n")));
 }
 
 #[test]

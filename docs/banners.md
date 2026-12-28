@@ -2,12 +2,42 @@
 
 # README banners
 
-The scanner draws SVG banners with the scan result and keeps a block with them in the project's README. Everything happens **on the machine or runner where the scan ran**. The banners carry only aggregate numbers, the project name, the date, and the scanner version. No file name, library name, or code snippet goes into them.
+The scanner keeps a block with the scan result in the project's README. There are two ways, and the difference is where the images come from.
+
+## From the site (default with an upload)
 
 ```sh
-molosk scan --banner summary,vulns     # writes .molosk/banners/molosk-summary.svg and molosk-vulns.svg
+molosk scan --upload --banner vulns    # sends the results and opens the project's public report
 molosk readme                          # creates or updates the block in README.md
 ```
+
+```html
+<p align="center">
+  <a href="https://app.molosk.com/r/<id>"><img src="https://app.molosk.com/api/public/reports/<id>/badge.svg?model=vulns" alt="Molosk: library vulnerabilities"></a>
+</p>
+```
+
+The image is served by Molosk and leads to the project's public report. It is always up to date: a new scan changes the image without a new commit in your repository.
+
+> [!IMPORTANT]
+> This **opens the public report of the project**: a page with no login, at an address that cannot be guessed, but that anyone who has it can read. It shows the project name, repository address, branch and commit, the ratings, the totals, and the known vulnerabilities of your **public** libraries. It never shows private library names, file names, lines, code, or who you are. A public README makes the address public too.
+
+- You can turn the report off at any time on the project page of the [dashboard](https://app.molosk.com/dashboard). **The scanner never turns it on again**: from then on it writes the banners as files.
+- The site draws `summary`, `grade`, `ratings`, and `vulns`. The other models (`hero`, `libs`, `code`) stay as files of the project, in the same block and with the same link.
+- Without `--banner`, an upload never opens the report.
+
+## Everything local (`--banner-local`)
+
+```sh
+molosk scan --upload --banner summary,vulns --banner-local   # writes .molosk/banners/molosk-summary.svg and molosk-vulns.svg
+molosk readme                                                # the block points to those files
+```
+
+The banners are drawn **on the machine or runner where the scan ran** and saved in the repository. The README has no address of the site and **the public report is not opened**. The images change only when you commit the new files.
+
+A scan without `--upload` always works this way: nothing was sent, so there is nothing on the site to show.
+
+## Examples
 
 The examples below were drawn by the scanner for the sample project in [`tests/fixtures/suspicious-node`](../tests/fixtures/suspicious-node), with `--banner all --banner-theme both`. They follow your GitHub theme.
 
@@ -35,7 +65,7 @@ The examples below were drawn by the scanner for the sample project in [`tests/f
 
 ## Models
 
-The names are stable: they are used on the command line and in the file name, `molosk-<model>.svg`. `molosk banner --list` prints the list.
+These are the banners drawn by the scanner. The ones from the site have the same look and leave out the project name. The names are stable: they are used on the command line and in the file name, `molosk-<model>.svg`. `molosk banner --list` prints the list.
 
 | Model | What it shows | Size |
 | --- | --- | --- |
@@ -47,10 +77,11 @@ The names are stable: they are used on the command line and in the file name, `m
 | `libs` | Libraries card: total, vulnerable, no known flaw, not checked, direct, transitive, and private. | 432×244 |
 | `code` | Code analysis card: findings by severity, the four ratings, lines of code, and duplication. | 432×244 |
 
-- Only what the scanner measures is shown. The 0 to 100 reputation score is computed by the Molosk platform after an upload and does **not** appear in the banners.
+- Only aggregate numbers go in: no file name, library name, or code snippet. Only what the scanner measures is shown. The 0 to 100 reputation score is computed by the Molosk platform after an upload and does **not** appear in the banners.
 - Without an OSV lookup (`--offline`), vulnerabilities appear as "not checked", never as zero. With `--no-code` or `--no-deps`, the part that was not analyzed is shown as not analyzed.
 - **Theme.** `--banner-theme dark` (default) writes `molosk-<model>.svg`; `light` writes `molosk-<model>-light.svg`; `both` writes both, and the README block uses `<picture>` so GitHub shows the one matching the reader's theme.
 - **Language.** English, or the one chosen with `--lang`, `MOLOSK_LANG`, or `molosk.toml`. See [Languages](cli.md#languages).
+- **Theme and language on the site.** The theme goes into the address (`&theme=light`). The images are in English; add `&lang=pt-BR` or `&lang=es` by hand outside the block if you need another language.
 - **Files.** Self-contained SVG: no external font, no script, no external CSS, no `foreignObject`. It renders as an image on GitHub and Azure Repos. A file with unchanged content is not rewritten.
 - **Date.** The scan date (day, in UTC) appears on `hero` and `summary`. With it, the file changes once a day even when the result is the same; `--banner-no-date` removes the date, so the same result always produces the same file.
 
@@ -76,9 +107,13 @@ The names are stable: they are used on the command line and in the file name, `m
 | --- | --- |
 | `--file FILE` | README to change, relative to the project folder. Default: `README.md`. |
 | `--dir DIR` | Banner folder, relative to the project folder. Default: `.molosk/banners`. It must be inside the project. |
-| `--model MODELS` | Which ones to show. Default: all the ones in the folder. |
-| `--link URL` | Address opened when a banner is clicked, for example the project on the dashboard. |
+| `--scanned DIR` | The folder given to `molosk scan`, when it was a subfolder of the project (`molosk scan api`, then `molosk readme . --scanned api`). |
+| `--local` | Use the SVG files, even if the last scan opened the public report. |
+| `--model MODELS` | Which ones to show. Default: the ones of the last scan, or all the ones in the folder. |
+| `--link URL` | Address opened when a banner is clicked. Default: the public report, when the banners come from the site; no link with `--banner-local`. |
 | `--check` | Do not write: exit with code 1 when the README needs to change. |
+
+`molosk scan --upload` leaves the addresses of the report in `.molosk/public-report.json`, which is where `molosk readme` finds them. There is no need to commit this file. When it is missing (the upload failed, for example), a block that already shows the site is left as it is.
 
 Wide models (`hero`, `summary`) take one line each; badges sit side by side; cards (`libs`, `code`) go in two columns.
 

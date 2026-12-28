@@ -37,7 +37,7 @@ Ele funciona sozinho, sem conta. Conectado ao [molosk.com](https://molosk.com), 
 - **Comportamento suspeito**: 43 regras para ofuscação, execução dinâmica, downloads em tempo de execução, coleta de segredos, hooks de instalação, persistência e mineração.
 - **Qualidade de código**: vulnerabilidades, pontos sensíveis de segurança, bugs e code smells. São 84 regras no total, resumidas em quatro notas de A a E.
 - **Dependências de 8 ecossistemas**: npm, PyPI, crates.io, NuGet, Packagist, Go, Maven e RubyGems, com as vulnerabilidades conhecidas do [OSV](https://osv.dev) e a versão que corrige cada uma.
-- **Feito para pipelines**: portões de qualidade, códigos de saída estáveis, JSON, SARIF 2.1.0, resumo da execução e banners SVG para o README.
+- **Feito para pipelines**: portões de qualidade, códigos de saída estáveis, JSON, SARIF 2.1.0, resumo da execução e um banner vivo para o README.
 - **Privado desde a concepção**: seus arquivos nunca são enviados, as linhas de um achado só vão com `--with-code`, bibliotecas privadas nunca são consultadas fora, e com `--offline` não há nenhuma chamada de rede.
 - **Seis idiomas**: inglês por padrão, além de português do Brasil, espanhol, alemão, francês e chinês simplificado.
 
@@ -136,7 +136,7 @@ Tudo até o passo 3 acontece localmente. As setas pontilhadas são o único trá
    molosk: análise da plataforma concluída em 42 s · reputação 87/100 (requer atenção) · bibliotecas: 48 públicas, 2 privadas · 3 com vulnerabilidades abertas
    ```
 
-5. **Abra o resultado** no seu [painel](https://app.molosk.com/dashboard). Para compartilhar, publique o relatório na página do projeto: ele ganha um endereço público, e os banners do README apontam para ele.
+5. **Abra o resultado** no seu [painel](https://app.molosk.com/dashboard). Para compartilhar, acrescente `--banner vulns`: a análise abre um relatório público do projeto, e o banner do README leva até ele.
 
 ### Espera pela análise
 
@@ -194,8 +194,8 @@ A [página de instalação](https://app.molosk.com/dashboard/install) do painel 
 ## Banners para o README
 
 ```sh
-molosk scan --banner summary,vulns   # grava os arquivos SVG em .molosk/banners
-molosk readme                        # adiciona ou atualiza os banners no README.md
+molosk scan --upload --banner summary,vulns   # envia os resultados e abre o relatório público
+molosk readme                                 # adiciona ou atualiza o banner no README.md
 ```
 
 <p align="center">
@@ -209,7 +209,12 @@ molosk readme                        # adiciona ou atualiza os banners no README
   <picture><source media="(prefers-color-scheme: light)" srcset="docs/assets/banners/molosk-vulns-light.svg"><img src="docs/assets/banners/molosk-vulns.svg" alt="Selo de vulnerabilidades"></picture>
 </p>
 
-Eles são desenhados onde a análise roda e contêm apenas totais. Os sete modelos, em versão escura e clara, aparecem em [README banners](docs/banners.md).
+A imagem vem do molosk.com, acompanha cada análise nova sem commit e leva ao relatório público do projeto.
+
+> [!IMPORTANT]
+> Isso abre uma página que qualquer pessoa com o endereço pode ler: notas, totais e as vulnerabilidades conhecidas das suas bibliotecas públicas. Para deixar tudo local, acrescente `--banner-local`: os banners viram arquivos SVG no seu repositório e **nenhum relatório é aberto**. Você também pode desligar o relatório no painel quando quiser, e o scanner nunca liga de novo.
+
+As duas formas e os sete modelos estão em [README banners](docs/banners.md).
 
 ## Privacidade e segurança
 
@@ -218,6 +223,7 @@ Eles são desenhados onde a análise roda e contêm apenas totais. Os sete model
 | Nenhum | Com `--offline` | Nada. |
 | [OSV](https://osv.dev) | Por padrão | Ecossistema, nome e versão de cada dependência pública. Nunca as suas bibliotecas privadas. |
 | [molosk.com](https://molosk.com/#privacy) | Somente com `--upload` | Nome do projeto, endereço do repositório, branch e commit, notas, métricas, contagens e a lista de dependências. |
+| Qualquer pessoa com o endereço | Somente com `--upload --banner`, sem `--banner-local` | O [relatório público](docs/banners.md): nome do projeto, endereço do repositório, notas, totais e vulnerabilidades conhecidas das bibliotecas públicas. |
 | Qualquer um | Nunca | Arquivos inteiros e o caminho local do projeto. |
 
 - Suas bibliotecas privadas aparecem somente no seu painel e nunca entram no catálogo público.

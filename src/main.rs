@@ -35,7 +35,9 @@ use std::process::ExitCode;
 use clap::{Arg, ArgAction, Args, Command, CommandFactory, FromArgMatches, Parser, Subcommand, ValueEnum};
 
 use i18n::t;
+use readme::{Picture, Site, Source};
 use report::text::Style;
+use upload::Opened;
 
 /// Process exit codes.
 mod exit {
@@ -131,7 +133,13 @@ enum Cmd {
         /// Banner folder, relative to the project folder
         #[arg(long, value_name = "DIR", default_value = banner::DEFAULT_DIR)]
         dir: PathBuf,
-        /// Models to show, comma-separated (default: the ones in the folder)
+        /// Folder given to `molosk scan`, relative to the project folder, when it was not the project folder itself
+        #[arg(long, value_name = "DIR", default_value = ".")]
+        scanned: PathBuf,
+        /// Uses the SVG files of the project, with no address of the site
+        #[arg(long)]
+        local: bool,
+        /// Models to show, comma-separated (default: the ones of the last scan, or the ones in the folder)
         #[arg(long, value_name = "MODELS")]
         model: Vec<String>,
         /// Address opened when a banner is clicked (default: the project's public report, when published)
@@ -215,9 +223,12 @@ struct ScanArgs {
     /// Turn off colors in the text output
     #[arg(long)]
     no_color: bool,
-    /// Writes SVG banners: comma-separated models, or `all` (see `molosk banner --list`)
+    /// README banners: comma-separated models, or `all` (see `molosk banner --list`). With --upload they come from the public report, which is opened
     #[arg(long, value_name = "MODELS")]
     banner: Vec<String>,
+    /// Keeps the banners as SVG files of the project and does not open the public report
+    #[arg(long, requires = "banner")]
+    banner_local: bool,
     /// Banner folder (default: .molosk/banners in the scanned folder)
     #[arg(long, value_name = "DIR", requires = "banner")]
     banner_dir: Option<PathBuf>,
@@ -393,7 +404,11 @@ fn main() -> ExitCode {
             Err(e) => fail(exit::SCAN, &e),
         },
         Cmd::Banner { from, model, dir, theme, no_date, summary, list } => cmd_banner(from, &model, &dir, &theme, no_date, summary, list),
-        Cmd::Readme { path, file, dir, model, link, check } => cmd_readme(&path, &file, &dir, &model, link.as_deref(), check),
+        Cmd::Readme { path, file, dir, scanned, local, model, link, check } => {
+            // the last upload says whether the banners come from the project's public report
+            let source = if local { Some(Source::Local) } else { readme::remembered(&path.join(scanned)) };
+            cmd_readme(&path, &file, &dir, source, &model, link.as_deref(), check)
+        }
         Cmd::Version => {
             println!("molosk {} ({} {})", env!("CARGO_PKG_VERSION"), std::env::consts::OS, std::env::consts::ARCH);
             ExitCode::from(exit::OK)
@@ -446,16 +461,18 @@ fn cmd_banner(from: Option<PathBuf>, model: &[String], dir: &std::path::Path, th
     }
 }
 
-fn cmd_readme(path: &std::path::Path, file: &std::path::Path, dir: &std::path::Path, model: &[String], link: Option<&str>, check: bool) -> ExitCode {
+fn cmd_readme(path: &std::path::Path, file: &std::path::Path, dir: &std::path::Path, source: Option<Source>, model: &[String], link: Option<&str>, check: bool) -> ExitCode {
     if !path.is_dir() {
         return fail(exit::SCAN, &t!("err.not_dir", path = path.display()));
     }
     if let Some(Err(e)) = link.map(readme::check_link) {
         return fail(exit::USAGE, &e);
     }
-    // without --link, the banners lead to the project's public report, when the last upload said there is one
-    let remembered = if link.is_none() { readme::public_link(path) } else { None };
-    let link = link.or(remembered.as_deref());
+    let (site, asked, theme) = match &source {
+        Some(Source::Site { site, models, theme }) => (Some(site), models.as_slice(), *theme),
+        _ => (None, &[][..], banner::Theme::Dark),
+    };
+    let link = link.or(site.map(|s| s.url.as_str()));
     let wanted = match model.is_empty() {
         true => None,
         false => match banner::parse_models(model) {
@@ -471,25 +488,37 @@ fn cmd_readme(path: &std::path::Path, file: &std::path::Path, dir: &std::path::P
             return fail(exit::SCAN, &e);
         }
     }
-    let mut found = readme::detect(&banners);
-    if let Some(wanted) = &wanted {
-        if let Some(missing) = wanted.iter().find(|m| !found.iter().any(|(f, _, _)| f == *m)) {
-            return fail(exit::SCAN, &t!("readme.err.missing", model = missing.name(), dir = banners.display()));
-        }
-        found.retain(|(m, _, _)| wanted.contains(m));
+    let current = match std::fs::read_to_string(&target) {
+        Ok(t) => t,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(e) => return fail(exit::SCAN, &t!("err.read", path = target.display(), err = e)),
+    };
+    // no news from the dashboard (the upload failed, or there was none): the site banner already there is still right
+    if source.is_none() && readme::shows_site(&current) {
+        println!("{}", t!("readme.kept", path = target.display()));
+        return ExitCode::from(exit::OK);
     }
-    if found.is_empty() {
+    let files = readme::detect(&banners);
+    let wanted = wanted.unwrap_or_else(|| match (asked, site) {
+        ([], Some(s)) if files.is_empty() && s.draws(banner::Model::Vulns) => vec![banner::Model::Vulns],
+        ([], _) => files.iter().map(|(m, _, _)| *m).collect(),
+        (asked, _) => asked.to_vec(),
+    });
+    if wanted.is_empty() {
         return fail(exit::SCAN, &t!("readme.err.empty", dir = banners.display()));
     }
     let base = match readme::relative_dir(file, dir) {
         Ok(b) => b,
         Err(e) => return fail(exit::USAGE, &e),
     };
-    let current = match std::fs::read_to_string(&target) {
-        Ok(t) => t,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
-        Err(e) => return fail(exit::SCAN, &t!("err.read", path = target.display(), err = e)),
-    };
+    let mut pictures = Vec::new();
+    for model in wanted {
+        match (site, files.iter().find(|(m, _, _)| *m == model)) {
+            (Some(Site { badge: Some(badge), .. }), _) if site.is_some_and(|s| s.draws(model)) => pictures.push(Picture::from_site(badge, model, theme)),
+            (_, Some(file)) => pictures.push(Picture::from_files(&base, file)),
+            _ => return fail(exit::SCAN, &t!("readme.err.missing", model = model.name(), dir = banners.display())),
+        }
+    }
     let project = config::load_project(path)
         .ok()
         .and_then(|c| c.project)
@@ -497,7 +526,7 @@ fn cmd_readme(path: &std::path::Path, file: &std::path::Path, dir: &std::path::P
         .map(|n| util::clean_name(&n))
         .filter(|n| !n.is_empty())
         .unwrap_or_else(|| "README".into());
-    let next = match readme::apply(&current, &readme::block(&base, &found, link), &project) {
+    let next = match readme::apply(&current, &readme::block(&pictures, link), &project) {
         Ok(n) => n,
         Err(e) => return fail(exit::USAGE, &e),
     };
@@ -511,7 +540,7 @@ fn cmd_readme(path: &std::path::Path, file: &std::path::Path, dir: &std::path::P
     }
     match util::write_guarded(path, &target, next.as_bytes()) {
         Ok(()) => {
-            println!("{}", t!("readme.updated", path = target.display(), n = found.len()));
+            println!("{}", t!("readme.updated", path = target.display(), n = pictures.len()));
             ExitCode::from(exit::OK)
         }
         Err(e) => fail(exit::SCAN, &e),
@@ -685,13 +714,22 @@ fn cmd_scan(args: ScanArgs, mut lang: i18n::Sources) -> ExitCode {
     }
 
     let mut code = exit::OK;
-    if !banner_models.is_empty() || args.summary.is_some() {
+    // with an upload the banners come from the public report, unless everything is to stay local
+    let on_site = target.is_some() && !banner_models.is_empty() && !args.banner_local;
+    let banner_files = |models: &[banner::Model], summary: Option<&PathBuf>| -> bool {
+        if models.is_empty() && summary.is_none() {
+            return true;
+        }
         let dir = args.banner_dir.clone().unwrap_or_else(|| args.path.join(banner::DEFAULT_DIR));
         let value = serde_json::to_value(&rep).unwrap_or_default();
-        if let Err(e) = write_banners(&args.path, &value, &banner_models, &dir, banner_theme, !args.banner_no_date, args.summary.as_ref()) {
+        let written = write_banners(&args.path, &value, models, &dir, banner_theme, !args.banner_no_date, summary);
+        if let Err(e) = &written {
             eprintln!("molosk: {}: {e}", t!("label.error"));
-            code = exit::SCAN;
         }
+        written.is_ok()
+    };
+    if !banner_files(if on_site { &[] } else { &banner_models }, args.summary.as_ref()) {
+        code = exit::SCAN;
     }
     if let Some((server, token)) = target {
         let detail = match (args.with_code, args.with_locations) {
@@ -720,12 +758,56 @@ fn cmd_scan(args: ScanArgs, mut lang: i18n::Sources) -> ExitCode {
                 if let Some(u) = r.url {
                     eprintln!("molosk: {}", t!("upload.see", url = u));
                 }
-                // the public report exists only when the owner published it: its address becomes the default link of `molosk readme`
-                if let Some(u) = &r.public_url {
-                    eprintln!("molosk: {}", t!("upload.public", url = u));
+                // where the README banners come from, for the next `molosk readme`
+                let mut site = r.site;
+                let mut source = None;
+                if on_site {
+                    match upload::open_report(&server, &token, &payload.project.name) {
+                        Ok(Opened::Public(open)) => {
+                            // what the dashboard does not draw stays as a file of the project
+                            let own: Vec<_> = banner_models.iter().copied().filter(|m| !open.draws(*m)).collect();
+                            if !banner_files(&own, None) {
+                                code = exit::SCAN;
+                            }
+                            source = Some(Source::Site { site: open.clone(), models: banner_models.clone(), theme: banner_theme });
+                            site = Some(open);
+                        }
+                        Ok(refused) => {
+                            warn(if matches!(refused, Opened::TurnedOff) { t!("banner.site_off") } else { t!("banner.site_unsupported") });
+                            if !banner_files(&banner_models, None) {
+                                code = exit::SCAN;
+                            }
+                            source = Some(match site.clone() {
+                                Some(site) => Source::Site { site, models: banner_models.clone(), theme: banner_theme },
+                                None => Source::NotPublic,
+                            });
+                        }
+                        Err(e) => {
+                            eprintln!("molosk: {}: {}", t!("label.error"), t!("banner.site_failed", err = e));
+                            code = exit::UPLOAD;
+                        }
+                    }
+                } else if args.banner_local {
+                    source = Some(Source::Local);
+                } else {
+                    // no banner asked for: the choice made before stays, and a report published or closed since then is noted
+                    let before = readme::remembered(&args.path);
+                    source = match (&site, before) {
+                        (_, Some(Source::Local)) => None,
+                        (Some(site), Some(Source::Site { models, theme, .. })) => Some(Source::Site { site: site.clone(), models, theme }),
+                        (Some(site), _) => Some(Source::Site { site: site.clone(), models: Vec::new(), theme: banner_theme }),
+                        (None, Some(Source::Site { .. })) => Some(Source::NotPublic),
+                        (None, _) => None,
+                    };
                 }
-                if args.path.is_dir() && (r.public_url.is_some() || std::fs::symlink_metadata(args.path.join(readme::PUBLIC_LINK_FILE)).is_ok()) {
-                    if let Err(e) = readme::remember_public_link(&args.path, r.public_url.as_deref()) {
+                if let Some(s) = &site {
+                    eprintln!("molosk: {}", t!("upload.public", url = s.url));
+                }
+                if matches!(&source, Some(Source::Site { .. })) && on_site {
+                    eprintln!("molosk: {}", t!("banner.site"));
+                }
+                if let Some(source) = source.filter(|_| args.path.is_dir()) {
+                    if let Err(e) = readme::remember(&args.path, &source) {
                         warn(&e);
                     }
                 }

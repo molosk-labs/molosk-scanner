@@ -20,7 +20,7 @@ molosk scan --fail-on critical   # for CI: exit code 1 on a critical finding or 
 | `molosk login --server URL` | Ask for the token without echo (or read it from the standard input or from `MOLOSK_TOKEN`), validate it, and store dashboard access in the user's configuration folder. `--token TOKEN` still works, with a warning: an argument stays in the shell history and shows in the process list. |
 | `molosk logout` | Remove the stored access. |
 | `molosk banner --from report.json` | Write the SVG banners from a JSON scan report, without scanning again. |
-| `molosk readme [PATH]` | Add or update the banners in the README, between the Molosk markers. |
+| `molosk readme [PATH]` | Add or update the banners in the README, between the Molosk markers. See [README banners](banners.md). |
 | `molosk version` | Show the version, system, and architecture. |
 
 ## `scan` options
@@ -44,8 +44,9 @@ molosk scan --fail-on critical   # for CI: exit code 1 on a critical finding or 
 | `--no-deps` | Do not read dependency files. |
 | `--no-code` | Do not analyze the code, only the dependencies. |
 | `--no-color` | Turn off colors in the text report. The `NO_COLOR` variable does the same. |
-| `--banner MODELS` | Write SVG banners of the result: comma-separated models, or `all`. See [README banners](banners.md). |
-| `--banner-dir DIR` | Banner folder. Default: `.molosk/banners` inside the scanned folder. |
+| `--banner MODELS` | Banners for the README: comma-separated models, or `all`. With `--upload` they come from the project's public report, which is **opened**; otherwise they are SVG files. See [README banners](banners.md). |
+| `--banner-local` | Keep the banners as SVG files of the project and do not open the public report. |
+| `--banner-dir DIR` | Folder of the banners written as files. Default: `.molosk/banners` inside the scanned folder. |
 | `--banner-theme THEME` | `dark` (default), `light`, or `both`. |
 | `--banner-no-date` | Leave the scan date out of the banners. |
 | `--summary FILE` | Write the Markdown summary, for the pipeline run summary. |

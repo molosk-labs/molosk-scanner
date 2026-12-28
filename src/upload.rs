@@ -12,6 +12,7 @@ use crate::engine::{Counts, Ratings, RuleStat};
 use crate::excerpt::Excerpt;
 use crate::http;
 use crate::i18n::t;
+use crate::readme::{self, Site};
 use crate::report::{Project, Report, ScannerInfo};
 
 pub const SCAN_SCHEMA: &str = "molosk.scan/1";
@@ -214,8 +215,8 @@ fn body_len(p: &Payload) -> usize {
 pub struct Ingested {
     pub id: String,
     pub url: Option<String>,
-    /// Address of the project's public report. Only present when the owner published it in the dashboard.
-    pub public_url: Option<String>,
+    /// The project's public report. Only present when it is already published.
+    pub site: Option<Site>,
 }
 
 /// `POST /api/v1/ingest` with the personal scanner token.
@@ -238,9 +239,34 @@ pub fn send(server: &str, token: &str, payload: &Payload) -> Result<Ingested, St
             format!("{server}{}{u}", if u.starts_with('/') { "" } else { "/" })
         }
     });
-    // an absolute http(s) address or nothing: it ends up as a link in the README
-    let public_url = resp.get("publicUrl").and_then(Value::as_str).filter(|u| crate::readme::is_link(u)).map(str::to_string);
-    Ok(Ingested { id, url, public_url })
+    Ok(Ingested { id, url, site: site(&resp, "publicUrl") })
+}
+
+/// The addresses of the public report in an answer. Absolute http(s) addresses or nothing: they end up in the README.
+fn site(resp: &Value, url_field: &str) -> Option<Site> {
+    let link = |k: &str| resp.get(k).and_then(Value::as_str).filter(|u| readme::is_link(u)).map(str::to_string);
+    Some(Site { url: link(url_field)?, badge: link("badgeUrl"), drawn: readme::models_in(&resp["badges"]) })
+}
+
+/// The answer to a request to open the public report.
+#[derive(Debug)]
+pub enum Opened {
+    Public(Site),
+    /// The owner turned the report off in the dashboard: only the owner turns it on again.
+    TurnedOff,
+    /// A dashboard from before this request existed.
+    Unsupported,
+}
+
+/// `POST /api/v1/public-report`: opens the public report of a project just uploaded, if it is not open yet.
+pub fn open_report(server: &str, token: &str, project: &str) -> Result<Opened, String> {
+    let body = serde_json::json!({ "project": project });
+    match http::try_post_json(&http::agent(), &format!("{server}/api/v1/public-report"), Some(token), &body) {
+        Ok(resp) if resp["published"] == false => Ok(Opened::TurnedOff),
+        Ok(resp) => Ok(site(&resp, "url").filter(|s| s.badge.is_some()).map_or(Opened::Unsupported, Opened::Public)),
+        Err(f) if matches!(f.status, Some(404 | 405)) => Ok(Opened::Unsupported),
+        Err(f) => Err(f.message),
+    }
 }
 
 #[derive(Debug)]

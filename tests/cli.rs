@@ -59,6 +59,8 @@ fn token() -> String {
 
 /// Address of the public report the fake dashboard answers for the project called `publicado`.
 const PUBLIC_REPORT: &str = "https://app.molosk.com/r/Ab3dEf6hIj9kLm2nOp5qRs";
+/// Address of the badge of that report.
+const PUBLIC_BADGE: &str = "https://app.molosk.com/api/public/reports/Ab3dEf6hIj9kLm2nOp5qRs/badge.svg";
 
 #[derive(Clone, Debug)]
 struct Request {
@@ -148,11 +150,16 @@ fn handle(stream: TcpStream, requests: &Mutex<Vec<Request>>, valid_token: &str) 
         ("GET", "/api/v1/whoami") if authorized => respond(stream, "200 OK", &json!({ "email": "ana@example.com", "name": "Ana" })),
         ("POST", "/api/v1/ingest") if authorized => {
             let mut reply = json!({ "id": "66f0c0ffee0000000000abcd", "url": "/painel/analises/66f0c0ffee0000000000abcd" });
-            // the public report exists only for the projects whose owner published it
+            // the public report is told only for the projects that already have one. `antigo-*`: a dashboard from before the site banners
             let sent: Value = serde_json::from_str(&body).unwrap_or(Value::Null);
             match sent["project"]["name"].as_str() {
-                Some("publicado") => reply["publicUrl"] = json!(PUBLIC_REPORT),
-                Some("publicado-ruim") => reply["publicUrl"] = json!("javascript:alert(1)"),
+                Some("publicado") => {
+                    reply["publicUrl"] = json!(PUBLIC_REPORT);
+                    reply["badgeUrl"] = json!(PUBLIC_BADGE);
+                    reply["badges"] = json!(["grade", "ratings", "vulns", "summary"]);
+                }
+                Some("antigo-publicado") => reply["publicUrl"] = json!(PUBLIC_REPORT),
+                Some("antigo-ruim") => reply["publicUrl"] = json!("javascript:alert(1)"),
                 _ => {}
             }
             // the scans of the waiting tests are identified by the project name
@@ -160,6 +167,16 @@ fn handle(stream: TcpStream, requests: &Mutex<Vec<Request>>, valid_token: &str) 
                 reply["id"] = json!(name);
             }
             respond(stream, "201 Created", &reply)
+        }
+        ("POST", "/api/v1/public-report") if authorized => {
+            let sent: Value = serde_json::from_str(&body).unwrap_or(Value::Null);
+            match sent["project"].as_str().unwrap_or("") {
+                p if p.starts_with("antigo-") => respond(stream, "404 Not Found", &json!({ "error": "Não encontrado" })),
+                "desligado" => respond(stream, "200 OK", &json!({ "project": "desligado", "published": false })),
+                "sem-resposta" => respond(stream, "503 Service Unavailable", &json!({ "error": "Tente de novo" })),
+                "ruim" => respond(stream, "200 OK", &json!({ "published": true, "url": "javascript:alert(1)", "badgeUrl": "javascript:alert(2)", "badges": ["vulns"] })),
+                p => respond(stream, "200 OK", &json!({ "project": p, "published": true, "url": PUBLIC_REPORT, "badgeUrl": PUBLIC_BADGE, "badges": ["grade", "ratings", "vulns", "summary", "novo-modelo"] })),
+            }
         }
         ("GET", p) if authorized && p.starts_with("/api/v1/scans/") => {
             let asked = requests.lock().unwrap().iter().filter(|r| r.path == path).count();
@@ -992,75 +1009,218 @@ fn upload_payload_does_not_depend_on_language() {
 
 // ---------- banners and README ----------
 
-/// The public report is the default click target of the README only when the dashboard says the project has one.
+/// A project folder with one file, whose name decides what the fake dashboard answers.
+struct Site {
+    cfg: PathBuf,
+    project: PathBuf,
+    m: Mock,
+}
+
+impl Site {
+    fn new(label: &str) -> Site {
+        let cfg = tmp(label);
+        let project = cfg.join("projeto");
+        std::fs::create_dir_all(project.join("src")).unwrap();
+        std::fs::write(project.join("src").join("main.py"), "print('oi')\n").unwrap();
+        Site { cfg, project, m: mock() }
+    }
+    fn name(&self, n: &str) {
+        std::fs::write(self.project.join("molosk.toml"), format!("project = \"{n}\"\n")).unwrap();
+    }
+    /// `molosk scan --upload` with more arguments.
+    fn upload(&self, args: &[&str]) -> (i32, String, String) {
+        run(molosk(&self.cfg).env("MOLOSK_OSV_URL", &self.m.url).env("MOLOSK_SERVER", &self.m.url).env("MOLOSK_TOKEN", token()).args(["scan", "--upload"]).args(args).arg(&self.project))
+    }
+    fn readme(&self, args: &[&str]) -> (i32, String, String) {
+        run(molosk(&self.cfg).arg("readme").arg(&self.project).args(args))
+    }
+    fn text(&self) -> String {
+        std::fs::read_to_string(self.project.join("README.md")).unwrap()
+    }
+    fn state(&self) -> Option<Value> {
+        std::fs::read_to_string(self.project.join(".molosk").join("public-report.json")).ok().map(|t| serde_json::from_str(&t).unwrap())
+    }
+    fn file(&self, model: &str) -> bool {
+        self.project.join(".molosk").join("banners").join(format!("molosk-{model}.svg")).exists()
+    }
+    /// How many times the scanner asked to open the public report.
+    fn opened(&self) -> usize {
+        self.m.requests.lock().unwrap().iter().filter(|r| r.path == "/api/v1/public-report").count()
+    }
+}
+
+/// The default: with an upload, the public report is opened and the README shows the banner of the site.
 #[test]
-fn readme_links_to_the_public_report_when_published() {
-    let cfg = tmp("publico");
-    let m = mock();
-    let project = cfg.join("projeto");
-    std::fs::create_dir_all(project.join("src")).unwrap();
-    std::fs::write(project.join("src").join("main.py"), "print('oi')\n").unwrap();
-    let state = project.join(".molosk").join("public-report.json");
-    let name = |n: &str| std::fs::write(project.join("molosk.toml"), format!("project = \"{n}\"\n")).unwrap();
-    let scan = || run(molosk(&cfg).env("MOLOSK_OSV_URL", &m.url).env("MOLOSK_SERVER", &m.url).env("MOLOSK_TOKEN", token()).args(["scan", "--upload", "--banner", "grade"]).arg(&project));
-    let readme = || std::fs::read_to_string(project.join("README.md")).unwrap();
-
-    // 1. not published: the upload says nothing, no state is written and the README has no link
-    name("privado");
-    let (code, _, err) = scan();
+fn banner_of_the_site_is_the_default_with_an_upload() {
+    let s = Site::new("site");
+    s.name("novo");
+    let (code, _, err) = s.upload(&["--banner", "vulns"]);
     assert_eq!(code, 0, "{err}");
-    assert!(!err.contains("relatório público"), "{err}");
-    assert!(!state.exists(), "state written without a public report");
-    let (code, _, err) = run(molosk(&cfg).arg("readme").arg(&project));
-    assert_eq!(code, 0, "{err}");
-    assert!(!readme().contains("<a href="), "{}", readme());
+    assert!(err.contains(&format!("relatório público: {PUBLIC_REPORT}")) && err.contains("--banner-local"), "{err}");
+    assert_eq!(s.opened(), 1);
+    {
+        let requests = s.m.requests.lock().unwrap();
+        let open = requests.iter().find(|r| r.path == "/api/v1/public-report").unwrap();
+        assert_eq!(serde_json::from_str::<Value>(&open.body).unwrap(), json!({ "project": "novo" }), "only the name of the project goes");
+        assert_eq!(open.auth.as_deref(), Some(format!("Bearer {}", token()).as_str()));
+    }
+    assert!(!s.file("vulns"), "nothing is drawn in the project");
+    assert_eq!(s.state().unwrap(), json!({ "url": PUBLIC_REPORT, "badge": PUBLIC_BADGE, "drawn": ["summary", "grade", "ratings", "vulns"], "models": ["vulns"], "theme": "dark" }));
 
-    // 2. published: the address is shown, kept in .molosk/ and used by `molosk readme` without --link
-    name("publicado");
-    let (code, _, err) = scan();
+    let (code, _, err) = s.readme(&[]);
+    assert_eq!(code, 0, "{err}");
+    let banner = format!("<p align=\"center\">\n  <a href=\"{PUBLIC_REPORT}\"><img src=\"{PUBLIC_BADGE}?model=vulns\" alt=\"Molosk: vulnerabilidades das bibliotecas\"></a>\n</p>\n<!-- molosk:end -->");
+    assert!(s.text().contains(&banner), "{}", s.text());
+    // nothing changes on a second run, --model picks others and an explicit --link still wins
+    assert_eq!(s.readme(&["--check"]).0, 0);
+    assert_eq!(s.readme(&["--model", "summary,grade"]).0, 0);
+    assert!(s.text().contains(&format!("{PUBLIC_BADGE}?model=summary\"")) && s.text().contains("?model=grade") && !s.text().contains("?model=vulns"), "{}", s.text());
+    assert_eq!(s.readme(&["--link", "https://example.com/painel"]).0, 0);
+    assert!(s.text().contains(r#"<a href="https://example.com/painel"><img src="https://"#) && !s.text().contains(&format!("href=\"{PUBLIC_REPORT}")), "{}", s.text());
+
+    // what the site does not draw stays as a file of the project, with the same link
+    let (code, _, err) = s.upload(&["--banner", "vulns,libs", "--banner-theme", "both"]);
+    assert_eq!(code, 0, "{err}");
+    assert!(s.file("libs") && s.file("libs-light") && !s.file("vulns"));
+    assert_eq!(s.readme(&[]).0, 0);
+    assert!(s.text().contains("?model=vulns&amp;theme=light") && s.text().contains(r#"<img src=".molosk/banners/molosk-libs.svg""#), "{}", s.text());
+    assert_eq!(s.text().matches(&format!("href=\"{PUBLIC_REPORT}\"")).count(), 2);
+
+    // a run with no news from the dashboard (a clean pipeline whose upload failed) keeps the banner of the site
+    let before = s.text();
+    std::fs::remove_file(s.project.join(".molosk").join("public-report.json")).unwrap();
+    s.name("sem-resposta");
+    let (code, _, err) = s.upload(&["--banner", "vulns"]);
+    assert_eq!(code, 4, "{err}");
+    assert!(err.contains("não foi possível abrir o relatório público"), "{err}");
+    assert!(s.state().is_none());
+    let (code, out, err) = s.readme(&["--model", "vulns"]);
+    assert_eq!(code, 0, "{err}");
+    assert!(out.contains("--local"), "{out}");
+    assert_eq!(s.text(), before);
+}
+
+/// A repository where only a subfolder is scanned: the README at the root finds the report with `--scanned`.
+#[test]
+fn banner_of_the_site_when_a_subfolder_is_scanned() {
+    let s = Site::new("subpasta");
+    let api = s.project.join("api");
+    std::fs::create_dir_all(&api).unwrap();
+    std::fs::write(api.join("main.py"), "print('oi')\n").unwrap();
+    let (code, _, err) = run(molosk(&s.cfg).env("MOLOSK_OSV_URL", &s.m.url).env("MOLOSK_SERVER", &s.m.url).env("MOLOSK_TOKEN", token()).args(["scan", "--upload", "--banner", "vulns"]).arg(&api));
+    assert_eq!(code, 0, "{err}");
+    assert_eq!(s.readme(&["--model", "vulns"]).0, 3, "nothing is known at the root");
+    let (code, _, err) = s.readme(&["--scanned", "api"]);
+    assert_eq!(code, 0, "{err}");
+    assert!(s.text().contains(&format!("{PUBLIC_BADGE}?model=vulns\"")), "{}", s.text());
+}
+
+/// `--banner-local`: files of the project, no address of the site and no public report, whatever the dashboard says.
+#[test]
+fn banner_local_keeps_everything_in_the_project() {
+    let s = Site::new("local");
+    for name in ["novo", "publicado"] {
+        s.name(name);
+        let (code, _, err) = s.upload(&["--banner", "summary,vulns", "--banner-local"]);
+        assert_eq!(code, 0, "{err}");
+        assert_eq!(s.opened(), 0, "the public report was opened");
+        assert!(s.file("summary") && s.file("vulns"));
+        assert_eq!(s.state().unwrap(), json!({ "local": true }));
+        assert_eq!(s.readme(&[]).0, 0);
+        assert!(s.text().contains(r#"<img src=".molosk/banners/molosk-vulns.svg""#) && !s.text().contains("<a href=") && !s.text().contains("http"), "{}", s.text());
+    }
+    // the choice stays while no banner is asked for, even for a published project
+    assert_eq!(s.upload(&[]).0, 0);
+    assert_eq!(s.state().unwrap(), json!({ "local": true }));
+
+    // back to the default, and `molosk readme --local` shows the files again
+    assert_eq!(s.upload(&["--banner", "vulns"]).0, 0);
+    assert_eq!(s.readme(&[]).0, 0);
+    assert!(s.text().contains(PUBLIC_BADGE), "{}", s.text());
+    assert_eq!(s.readme(&["--local"]).0, 0);
+    assert!(!s.text().contains("http") && s.text().contains("molosk-summary.svg"), "{}", s.text());
+
+    // with no upload there is nothing on the site: files, and nobody is asked anything
+    let asked = s.opened();
+    std::fs::remove_dir_all(s.project.join(".molosk")).unwrap();
+    let (code, _, err) = run(molosk(&s.cfg).args(["scan", "--offline", "--banner", "grade"]).arg(&s.project));
+    assert_eq!(code, 0, "{err}");
+    assert!(s.file("grade") && s.state().is_none() && s.opened() == asked);
+    // the flag is about banners: alone it is a usage error
+    assert_eq!(run(molosk(&s.cfg).args(["scan", "--offline", "--banner-local"]).arg(&s.project)).0, 2);
+}
+
+/// The report the owner turned off stays off: the banners become files.
+#[test]
+fn banner_falls_back_to_files_when_the_report_is_off_or_the_dashboard_is_older() {
+    let s = Site::new("desligado");
+    s.name("novo");
+    assert_eq!(s.upload(&["--banner", "vulns"]).0, 0);
+    assert_eq!(s.readme(&[]).0, 0);
+    assert!(s.text().contains(PUBLIC_BADGE));
+
+    s.name("desligado");
+    let (code, _, err) = s.upload(&["--banner", "vulns"]);
+    assert_eq!(code, 0, "{err}");
+    assert!(err.contains("foi desligado no painel") && !err.contains("relatório público: http"), "{err}");
+    assert_eq!(s.state().unwrap(), json!({ "published": false }));
+    assert_eq!(s.readme(&[]).0, 0);
+    assert!(s.text().contains(r#"<img src=".molosk/banners/molosk-vulns.svg""#) && !s.text().contains("http"), "{}", s.text());
+
+    // an older dashboard: files, linked to the public report only when the owner had published it
+    s.name("antigo-privado");
+    let (code, _, err) = s.upload(&["--banner", "grade"]);
+    assert_eq!(code, 0, "{err}");
+    assert!(err.contains("ainda não serve os banners"), "{err}");
+    assert_eq!(s.readme(&["--model", "grade"]).0, 0);
+    assert!(s.text().contains("molosk-grade.svg") && !s.text().contains("<a href="), "{}", s.text());
+    s.name("antigo-publicado");
+    assert_eq!(s.upload(&["--banner", "grade"]).0, 0);
+    assert_eq!(s.readme(&[]).0, 0);
+    assert!(s.text().contains(&format!(r#"<a href="{PUBLIC_REPORT}"><img src=".molosk/banners/molosk-grade.svg""#)), "{}", s.text());
+
+    // an address that is not http(s) never reaches the state nor the README, wherever it comes from
+    for name in ["antigo-ruim", "ruim"] {
+        s.name(name);
+        let (code, _, err) = s.upload(&["--banner", "vulns"]);
+        assert_eq!(code, 0, "{err}");
+        assert!(!err.contains("javascript:"), "{err}");
+        assert_eq!(s.state().unwrap(), json!({ "published": false }));
+    }
+    for state in [r#"{"url":"javascript:alert(1)"}"#, r#"{"url":"https://x.test/r/1","badge":"javascript:alert(1)","drawn":["vulns"]}"#, r#"{"url":"https://x.test/\"><script>","badge":"https://x.test/\"><script>","drawn":["vulns"]}"#, "isto não é JSON"] {
+        std::fs::write(s.project.join(".molosk").join("public-report.json"), state).unwrap();
+        assert_eq!(s.readme(&["--model", "vulns"]).0, 0);
+        assert!(!s.text().contains("javascript:") && !s.text().contains("<script>"), "{}", s.text());
+    }
+}
+
+/// Without --banner nothing is opened; a report that is already public is used by `molosk readme`.
+#[test]
+fn an_upload_without_banners_never_opens_the_public_report() {
+    let s = Site::new("sem-banner");
+    s.name("novo");
+    let (code, _, err) = s.upload(&[]);
+    assert_eq!(code, 0, "{err}");
+    assert!(s.opened() == 0 && s.state().is_none() && !err.contains("relatório público"), "{err}");
+
+    s.name("publicado");
+    let (code, _, err) = s.upload(&[]);
     assert_eq!(code, 0, "{err}");
     assert!(err.contains(&format!("relatório público: {PUBLIC_REPORT}")), "{err}");
-    let kept: Value = serde_json::from_str(&std::fs::read_to_string(&state).unwrap()).unwrap();
-    assert_eq!(kept, json!({ "url": PUBLIC_REPORT }), "the state holds the address and nothing else");
-    let (code, _, err) = run(molosk(&cfg).arg("readme").arg(&project));
-    assert_eq!(code, 0, "{err}");
-    assert!(readme().contains(&format!(r#"<a href="{PUBLIC_REPORT}">"#)), "{}", readme());
-    // nothing changes on a second run, and an explicit --link still wins
-    let (code, _, _) = run(molosk(&cfg).arg("readme").arg(&project).arg("--check"));
-    assert_eq!(code, 0);
-    let (code, _, _) = run(molosk(&cfg).arg("readme").arg(&project).args(["--link", "https://example.com/painel"]));
-    assert_eq!(code, 0);
-    assert!(readme().contains(r#"<a href="https://example.com/painel">"#) && !readme().contains(PUBLIC_REPORT), "{}", readme());
+    assert_eq!(s.opened(), 0);
+    assert_eq!(s.readme(&[]).0, 0);
+    assert!(s.text().contains(&format!("{PUBLIC_BADGE}?model=vulns\"")), "{}", s.text());
 
-    // 3. an address that is not http(s) is ignored: it never reaches the state nor the README
-    name("publicado-ruim");
-    let (code, _, err) = scan();
-    assert_eq!(code, 0, "{err}");
-    assert!(!err.contains("javascript:"), "{err}");
-    assert!(!state.exists(), "an invalid address was kept");
-    // a state edited by hand with a bad address is ignored too
-    std::fs::write(&state, r#"{"url":"javascript:alert(1)"}"#).unwrap();
-    let (code, _, _) = run(molosk(&cfg).arg("readme").arg(&project));
-    assert_eq!(code, 0);
-    assert!(!readme().contains("javascript:") && !readme().contains("<a href="), "{}", readme());
-
-    // 4. unpublished later: the next upload forgets the address and the README goes back to no link
-    name("publicado");
-    assert_eq!(scan().0, 0);
-    assert!(state.exists());
-    name("privado");
-    assert_eq!(scan().0, 0);
-    assert!(!state.exists(), "the address was kept after the report stopped being public");
-    let (code, _, _) = run(molosk(&cfg).arg("readme").arg(&project));
-    assert_eq!(code, 0);
-    assert!(!readme().contains(PUBLIC_REPORT) && !readme().contains("<a href="), "{}", readme());
-
+    // closed later in the dashboard: the README stops pointing to it
+    s.name("novo");
+    assert_eq!(s.upload(&[]).0, 0);
+    assert_eq!(s.state().unwrap(), json!({ "published": false }));
     // without --upload the state is left alone
-    name("publicado");
-    assert_eq!(scan().0, 0);
-    let (code, _, _) = run(molosk(&cfg).args(["scan", "--offline"]).arg(&project));
-    assert_eq!(code, 0);
-    assert!(state.exists());
+    s.name("publicado");
+    assert_eq!(s.upload(&[]).0, 0);
+    let kept = s.state();
+    assert_eq!(run(molosk(&s.cfg).args(["scan", "--offline"]).arg(&s.project)).0, 0);
+    assert_eq!(s.state(), kept);
 }
 
 #[test]

@@ -37,7 +37,7 @@ Il fonctionne seul, sans compte. Connecté à [molosk.com](https://molosk.com), 
 - **Comportements suspects** : 43 règles pour l'obfuscation, l'exécution dynamique, les téléchargements à l'exécution, la collecte de secrets, les scripts d'installation, la persistance et le minage.
 - **Qualité du code** : vulnérabilités, points sensibles de sécurité, bugs et défauts de conception. 84 règles au total, résumées en quatre notes de A à E.
 - **Dépendances de 8 écosystèmes** : npm, PyPI, crates.io, NuGet, Packagist, Go, Maven et RubyGems, avec les vulnérabilités connues issues d'[OSV](https://osv.dev) et la version qui corrige chacune d'elles.
-- **Conçu pour les pipelines** : seuils de qualité, codes de sortie stables, JSON, SARIF 2.1.0, un résumé d'exécution et des bannières SVG pour le README.
+- **Conçu pour les pipelines** : seuils de qualité, codes de sortie stables, JSON, SARIF 2.1.0, un résumé d'exécution et une bannière toujours à jour pour le README.
 - **Confidentiel par conception** : vos fichiers ne sont jamais envoyés, les lignes d'un problème ne partent qu'avec `--with-code`, les bibliothèques privées ne sont jamais recherchées à l'extérieur, et `--offline` n'effectue aucun appel réseau.
 - **Six langues** : l'anglais par défaut, ainsi que le portugais du Brésil, l'espagnol, l'allemand, le français et le chinois simplifié.
 
@@ -136,7 +136,7 @@ Tout se passe en local jusqu'à l'étape 3. Les flèches en pointillés représe
    molosk: analyse de la plateforme terminée en 42 s · réputation 87/100 (à surveiller) · bibliothèques : 48 publiques, 2 privées · 3 avec des vulnérabilités ouvertes
    ```
 
-5. **Ouvrez le résultat** dans votre [tableau de bord](https://app.molosk.com/dashboard). Pour le partager, publiez le rapport depuis la page du projet : il reçoit une adresse publique, et les bannières du README pointent vers lui.
+5. **Ouvrez le résultat** dans votre [tableau de bord](https://app.molosk.com/dashboard). Pour le partager, ajoutez `--banner vulns` : l'analyse ouvre un rapport public du projet, et la bannière du README y mène.
 
 ### Attente de l'analyse
 
@@ -194,8 +194,8 @@ La [page d'installation](https://app.molosk.com/dashboard/install) du tableau de
 ## Bannières pour le README
 
 ```sh
-molosk scan --banner summary,vulns   # écrit les fichiers SVG dans .molosk/banners
-molosk readme                        # les ajoute ou les met à jour dans README.md
+molosk scan --upload --banner summary,vulns   # envoie les résultats et ouvre le rapport public
+molosk readme                                 # ajoute ou met à jour la bannière dans README.md
 ```
 
 <p align="center">
@@ -209,7 +209,12 @@ molosk readme                        # les ajoute ou les met à jour dans README
   <picture><source media="(prefers-color-scheme: light)" srcset="docs/assets/banners/molosk-vulns-light.svg"><img src="docs/assets/banners/molosk-vulns.svg" alt="Badge des vulnérabilités"></picture>
 </p>
 
-Elles sont dessinées là où s'exécute l'analyse et ne contiennent que des totaux. Sept modèles, en thème sombre et clair, sont présentés dans [Bannières pour le README](docs/banners.md).
+L'image vient de molosk.com, suit chaque nouvelle analyse sans commit et mène au rapport public du projet.
+
+> [!IMPORTANT]
+> Cela ouvre une page que toute personne ayant l'adresse peut lire : notes, totaux et vulnérabilités connues de vos bibliothèques publiques. Pour tout garder en local, ajoutez `--banner-local` : les bannières deviennent des fichiers SVG dans votre dépôt et **aucun rapport n'est ouvert**. Vous pouvez aussi désactiver le rapport dans le tableau de bord à tout moment ; le scanner ne le réactive jamais.
+
+Les deux façons de faire et les sept modèles sont décrits dans [Bannières pour le README](docs/banners.md).
 
 ## Confidentialité et sécurité
 
@@ -218,6 +223,7 @@ Elles sont dessinées là où s'exécute l'analyse et ne contiennent que des tot
 | Nulle part | Avec `--offline` | Rien. |
 | [OSV](https://osv.dev) | Par défaut | Écosystème, nom et version de chaque dépendance publique. Jamais vos bibliothèques privées. |
 | [molosk.com](https://molosk.com/#privacy) | Uniquement avec `--upload` | Nom du projet, adresse du dépôt, branche et commit, notes, métriques, décomptes et liste des dépendances. |
+| Toute personne ayant l'adresse | Uniquement avec `--upload --banner`, sans `--banner-local` | Le [rapport public](docs/banners.md) : nom du projet, adresse du dépôt, notes, totaux et vulnérabilités connues des bibliothèques publiques. |
 | Qui que ce soit | Jamais | Fichiers entiers et chemin local du projet. |
 
 - Vos bibliothèques privées n'apparaissent que dans votre propre tableau de bord et n'entrent jamais dans le catalogue public.

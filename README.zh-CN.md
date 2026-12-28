@@ -37,7 +37,7 @@ Molosk Scanner 是一个用 Rust 编写的单一可执行文件，**在您自己
 - **可疑行为** ：43 条规则，涵盖混淆、动态执行、运行时下载、密钥窃取、安装钩子、持久化和挖矿。
 - **代码质量** ：漏洞、安全热点、Bug 和代码异味。共 84 条规则，汇总为四项从 A 到 E 的评级。
 - **8 个生态系统的依赖** ：npm、PyPI、crates.io、NuGet、Packagist、Go、Maven 和 RubyGems，提供来自 [OSV](https://osv.dev) 的已知漏洞以及各漏洞的修复版本。
-- **为流水线而设计** ：质量门禁、稳定的退出码、JSON、SARIF 2.1.0、运行摘要，以及用于 README 的 SVG 横幅。
+- **为流水线而设计** ：质量门禁、稳定的退出码、JSON、SARIF 2.1.0、运行摘要，以及用于 README 的实时横幅。
 - **以隐私为先** ：您的文件绝不会被上传，问题所在的代码行仅在使用 `--with-code` 时发送，私有库绝不在外部查询，`--offline` 则完全不发起网络请求。
 - **六种语言** ：默认英语，另支持巴西葡萄牙语、西班牙语、德语、法语和简体中文。
 
@@ -136,7 +136,7 @@ flowchart LR
    molosk: 平台分析已完成，用时 42 s · 信誉分 87/100 (需关注) · 库：公共 48 个，私有 2 个 · 3 个存在未修复的漏洞
    ```
 
-5. 在[控制台](https://app.molosk.com/dashboard)中 **查看结果** 。如需分享，可在项目页面发布报告：报告会获得公开地址，README 横幅将链接到该地址。
+5. 在[控制台](https://app.molosk.com/dashboard)中 **查看结果** 。如需分享，请添加 `--banner vulns`：扫描会打开项目的公开报告，README 横幅将链接到该报告。
 
 ### 等待分析
 
@@ -194,8 +194,8 @@ jobs:
 ## README 横幅
 
 ```sh
-molosk scan --banner summary,vulns   # 将 SVG 文件写入 .molosk/banners
-molosk readme                        # 在 README.md 中添加或更新横幅
+molosk scan --upload --banner summary,vulns   # 发送结果并打开公开报告
+molosk readme                                 # 在 README.md 中添加或更新横幅
 ```
 
 <p align="center">
@@ -209,7 +209,12 @@ molosk readme                        # 在 README.md 中添加或更新横幅
   <picture><source media="(prefers-color-scheme: light)" srcset="docs/assets/banners/molosk-vulns-light.svg"><img src="docs/assets/banners/molosk-vulns.svg" alt="漏洞徽章"></picture>
 </p>
 
-横幅在执行扫描的机器上绘制，仅包含汇总数字。七种样式（深色和浅色）见 [README 横幅指南](docs/banners.md)。
+图片来自 molosk.com，每次新扫描后自动更新，无需提交，并链接到项目的公开报告。
+
+> [!IMPORTANT]
+> 这会打开一个任何拥有该地址的人都能阅读的页面：评级、汇总数字以及您的公共库的已知漏洞。要全部保留在本地，请添加 `--banner-local`：横幅会成为仓库中的 SVG 文件，并且**不会打开任何报告**。您也可以随时在控制台中关闭报告，扫描器绝不会再次打开它。
+
+两种方式和七种样式见 [README 横幅指南](docs/banners.md)。
 
 ## 隐私与安全
 
@@ -218,6 +223,7 @@ molosk readme                        # 在 README.md 中添加或更新横幅
 | 无 | 使用 `--offline` 时 | 不发送任何内容。 |
 | [OSV](https://osv.dev) | 默认 | 每个公共依赖的生态系统、名称和版本。绝不包含私有库。 |
 | [molosk.com](https://molosk.com/#privacy) | 仅在使用 `--upload` 时 | 项目名称、仓库地址、分支和提交、评级、指标、各项计数和依赖列表。 |
+| 任何拥有该地址的人 | 仅在使用 `--upload --banner` 且未使用 `--banner-local` 时 | [公开报告](docs/banners.md)：项目名称、仓库地址、评级、汇总数字以及公共库的已知漏洞。 |
 | 任何人 | 绝不 | 完整文件和项目的本地路径。 |
 
 - 私有库只出现在您自己的控制台中，绝不进入公共目录。
