@@ -8,7 +8,7 @@
     <a href="https://github.com/molosk-labs/molosk-scanner/actions/workflows/release.yml"><img alt="Build e release" src="https://github.com/molosk-labs/molosk-scanner/actions/workflows/release.yml/badge.svg?branch=main"></a>
     <a href="https://github.com/molosk-labs/molosk-scanner/releases/latest"><img alt="Versão mais recente" src="https://img.shields.io/github/v/release/molosk-labs/molosk-scanner?label=Release&color=2E9E5B"></a>
     <a href="docs/installation.md#docker"><img alt="Docker" src="https://img.shields.io/badge/Docker-amd64_%7C_arm64-2496ED?logo=docker&logoColor=white"></a>
-    <a href="docs/rules.md"><img alt="Regras" src="https://img.shields.io/badge/Rules-235-5ED6FF"></a>
+    <a href="docs/rules.md"><img alt="Regras" src="https://img.shields.io/badge/Rules-303-5ED6FF"></a>
     <a href="docs/output.md"><img alt="Relatórios" src="https://img.shields.io/badge/Reports-text_%7C_JSON_%7C_SARIF_%7C_HTML-7C3AED"></a>
   </p>
 
@@ -35,7 +35,7 @@ Ele funciona sozinho, sem conta. Conectado ao [molosk.com](https://molosk.com), 
 ## Destaques
 
 - **Comportamento suspeito**: 43 regras para ofuscação, execução dinâmica, downloads em tempo de execução, coleta de segredos, hooks de instalação, persistência e mineração.
-- **Qualidade de código**: vulnerabilidades, pontos sensíveis de segurança, bugs e code smells. São 235 regras no total, resumidas em quatro notas de A a E.
+- **Qualidade de código**: vulnerabilidades, pontos sensíveis de segurança, bugs e code smells. São 303 regras no total, resumidas em quatro notas de A a E.
 - **35 linguagens e tipos de arquivo**: JavaScript, TypeScript, Python, Rust, C#, Java, Kotlin, Go, PHP, Ruby, Swift, C, C++ e outras, além de Dockerfile, Kubernetes, Terraform, CloudFormation e pipelines.
 - **Do seu jeito**: ligue e desligue regras, mude severidades e limites, deixe achados de fora com um motivo e escreva regras próprias no `molosk.toml`. As regras são mapeadas para OWASP, CWE, PCI DSS, CERT e MISRA.
 - **Dependências de 11 ecossistemas**: npm, PyPI, crates.io, NuGet, Packagist, Go, Maven, RubyGems, Pub, Swift e Hex, com as vulnerabilidades conhecidas do [OSV](https://osv.dev), a versão que corrige cada uma, as licenças e a lista de componentes (SBOM).

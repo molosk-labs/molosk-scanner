@@ -8,7 +8,7 @@
     <a href="https://github.com/molosk-labs/molosk-scanner/actions/workflows/release.yml"><img alt="Build and release" src="https://github.com/molosk-labs/molosk-scanner/actions/workflows/release.yml/badge.svg?branch=main"></a>
     <a href="https://github.com/molosk-labs/molosk-scanner/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/molosk-labs/molosk-scanner?label=Release&color=2E9E5B"></a>
     <a href="docs/installation.md#docker"><img alt="Docker" src="https://img.shields.io/badge/Docker-amd64_%7C_arm64-2496ED?logo=docker&logoColor=white"></a>
-    <a href="docs/rules.md"><img alt="Rules" src="https://img.shields.io/badge/Rules-235-5ED6FF"></a>
+    <a href="docs/rules.md"><img alt="Rules" src="https://img.shields.io/badge/Rules-303-5ED6FF"></a>
     <a href="docs/output.md"><img alt="Reports" src="https://img.shields.io/badge/Reports-text_%7C_JSON_%7C_SARIF_%7C_HTML-7C3AED"></a>
   </p>
 
@@ -35,7 +35,7 @@ It works on its own, with no account. Connected to [molosk.com](https://molosk.c
 ## Highlights
 
 - **Suspicious behavior**: 43 rules for obfuscation, dynamic execution, run-time downloads, secret harvesting, install hooks, persistence, and mining.
-- **Code quality**: vulnerabilities, security hotspots, bugs, and code smells. 235 rules in total, summed up in four ratings from A to E.
+- **Code quality**: vulnerabilities, security hotspots, bugs, and code smells. 303 rules in total, summed up in four ratings from A to E.
 - **35 languages and file types**: JavaScript, TypeScript, Python, Rust, C#, Java, Kotlin, Go, PHP, Ruby, Swift, C, C++, and more, plus Dockerfiles, Kubernetes, Terraform, CloudFormation, and pipelines.
 - **Yours to shape**: turn rules on and off, change severities and limits, leave findings out with a reason, and write rules of your own in `molosk.toml`. Rules map to OWASP, CWE, PCI DSS, CERT, and MISRA.
 - **Dependencies from 11 ecosystems**: npm, PyPI, crates.io, NuGet, Packagist, Go, Maven, RubyGems, Pub, Swift, and Hex, with known vulnerabilities from [OSV](https://osv.dev), the version that fixes each one, licenses, and a software bill of materials.

@@ -8,7 +8,7 @@
     <a href="https://github.com/molosk-labs/molosk-scanner/actions/workflows/release.yml"><img alt="构建与发布" src="https://github.com/molosk-labs/molosk-scanner/actions/workflows/release.yml/badge.svg?branch=main"></a>
     <a href="https://github.com/molosk-labs/molosk-scanner/releases/latest"><img alt="最新版本" src="https://img.shields.io/github/v/release/molosk-labs/molosk-scanner?label=Release&color=2E9E5B"></a>
     <a href="docs/installation.md#docker"><img alt="Docker" src="https://img.shields.io/badge/Docker-amd64_%7C_arm64-2496ED?logo=docker&logoColor=white"></a>
-    <a href="docs/rules.md"><img alt="规则" src="https://img.shields.io/badge/Rules-235-5ED6FF"></a>
+    <a href="docs/rules.md"><img alt="规则" src="https://img.shields.io/badge/Rules-303-5ED6FF"></a>
     <a href="docs/output.md"><img alt="报告" src="https://img.shields.io/badge/Reports-text_%7C_JSON_%7C_SARIF_%7C_HTML-7C3AED"></a>
   </p>
 
@@ -35,7 +35,7 @@ Molosk Scanner 是一个用 Rust 编写的单一可执行文件，**在您自己
 ## 功能亮点
 
 - **可疑行为** ：43 条规则，涵盖混淆、动态执行、运行时下载、密钥窃取、安装钩子、持久化和挖矿。
-- **代码质量** ：漏洞、安全热点、Bug 和代码异味。共 235 条规则，汇总为四项从 A 到 E 的评级。
+- **代码质量** ：漏洞、安全热点、Bug 和代码异味。共 303 条规则，汇总为四项从 A 到 E 的评级。
 - **35 种语言和文件类型** ：JavaScript、TypeScript、Python、Rust、C#、Java、Kotlin、Go、PHP、Ruby、Swift、C、C++ 等，以及 Dockerfile、Kubernetes、Terraform、CloudFormation 和流水线。
 - **可按需定制** ：开启或关闭规则、调整严重级别和阈值、附带理由地排除问题，并在 `molosk.toml` 中编写自己的规则。规则对应 OWASP、CWE、PCI DSS、CERT 和 MISRA。
 - **11 个生态系统的依赖** ：npm、PyPI、crates.io、NuGet、Packagist、Go、Maven、RubyGems、Pub、Swift 和 Hex，提供来自 [OSV](https://osv.dev) 的已知漏洞、各漏洞的修复版本、许可证以及软件物料清单（SBOM）。

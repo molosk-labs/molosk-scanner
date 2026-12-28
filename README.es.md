@@ -8,7 +8,7 @@
     <a href="https://github.com/molosk-labs/molosk-scanner/actions/workflows/release.yml"><img alt="Compilación y publicación" src="https://github.com/molosk-labs/molosk-scanner/actions/workflows/release.yml/badge.svg?branch=main"></a>
     <a href="https://github.com/molosk-labs/molosk-scanner/releases/latest"><img alt="Última versión" src="https://img.shields.io/github/v/release/molosk-labs/molosk-scanner?label=Release&color=2E9E5B"></a>
     <a href="docs/installation.md#docker"><img alt="Docker" src="https://img.shields.io/badge/Docker-amd64_%7C_arm64-2496ED?logo=docker&logoColor=white"></a>
-    <a href="docs/rules.md"><img alt="Reglas" src="https://img.shields.io/badge/Rules-235-5ED6FF"></a>
+    <a href="docs/rules.md"><img alt="Reglas" src="https://img.shields.io/badge/Rules-303-5ED6FF"></a>
     <a href="docs/output.md"><img alt="Informes" src="https://img.shields.io/badge/Reports-text_%7C_JSON_%7C_SARIF_%7C_HTML-7C3AED"></a>
   </p>
 
@@ -35,7 +35,7 @@ Funciona por sí solo, sin cuenta. Conectado a [molosk.com](https://molosk.com),
 ## Características principales
 
 - **Comportamiento sospechoso**: 43 reglas sobre ofuscación, ejecución dinámica, descargas en tiempo de ejecución, recolección de secretos, hooks de instalación, persistencia y minería.
-- **Calidad del código**: vulnerabilidades, puntos críticos de seguridad, bugs y code smells. Son 235 reglas en total, resumidas en cuatro notas de la A a la E.
+- **Calidad del código**: vulnerabilidades, puntos críticos de seguridad, bugs y code smells. Son 303 reglas en total, resumidas en cuatro notas de la A a la E.
 - **35 lenguajes y tipos de archivo**: JavaScript, TypeScript, Python, Rust, C#, Java, Kotlin, Go, PHP, Ruby, Swift, C, C++ y otros, además de Dockerfile, Kubernetes, Terraform, CloudFormation y pipelines.
 - **A su medida**: active y desactive reglas, cambie severidades y límites, deje hallazgos fuera con un motivo y escriba reglas propias en `molosk.toml`. Las reglas se corresponden con OWASP, CWE, PCI DSS, CERT y MISRA.
 - **Dependencias de 11 ecosistemas**: npm, PyPI, crates.io, NuGet, Packagist, Go, Maven, RubyGems, Pub, Swift y Hex, con las vulnerabilidades conocidas de [OSV](https://osv.dev), la versión que corrige cada una, las licencias y la lista de componentes (SBOM).

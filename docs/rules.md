@@ -2,19 +2,19 @@
 
 # Rules, severities, and ratings
 
-`molosk rules` prints the catalog: 235 rules, each with its type, severity, what it means, how to fix it, the languages it looks at, and the standards it maps to. The types follow SonarQube and Qodana, plus Molosk's own type:
+`molosk rules` prints the catalog: 303 rules, each with its type, severity, what it means, how to fix it, the languages it looks at, and the standards it maps to. The types follow SonarQube and Qodana, plus Molosk's own type:
 
 | Type | Equivalent to | What it is |
 | --- | --- | --- |
 | `suspeita` (43 rules) | Molosk's own | Suspicious behavior: techniques to hide or trigger malicious code, such as obfuscation, dynamic execution, run-time downloads, hidden addresses, secret harvesting, install hooks, persistence, evasion, sabotage, and mining. |
 | `vuln` (25) | Vulnerability / Security | Code that can be exploited: hardcoded secrets; SQL, NoSQL, command, LDAP, XPath, XML, template, and header injection; request forgery; open redirects; TLS without validation; insecure deserialization. |
 | `hotspot` (77) | Security Hotspot | Code that needs human review: unsanitized HTML, `http://`, weak cryptography and password hashing, cookies, CORS, CSRF, uploads, permissions, data in logs and error pages, containers, clusters, cloud resources, and pipelines. |
-| `bug` (22) | Bug / Probable bugs | Programming mistakes: null dereferences, conditions that are always true, dead and unreachable code, loops that never end, results thrown away, leaks, use after release, locks, and lost updates. |
-| `smell` (68) | Code Smell | Maintenance: size, complexity, nesting, duplication, names, unused code, dead stores, exception handling, performance habits, design, and tests. |
+| `bug` (64) | Bug / Probable bugs | Programming mistakes: null dereferences, conditions that are always true, dead and unreachable code, loops that never end, results thrown away, leaks, use after release, locks, and lost updates. |
+| `smell` (94) | Code Smell | Maintenance: size, complexity, nesting, duplication, names, unused code, dead stores, exception handling, performance habits, design, and tests. |
 
 The type id `suspeita` is a fixed machine value; its English label is "Suspicious behavior".
 
-12 of the rules are optional: they run only with the `strict` profile or when the project turns them on. See [Choosing the rules](configuration.md#choosing-the-rules), and [Rules of your own](configuration.md#rules-of-your-own) to add checks to the catalog.
+16 of the rules are optional: they run only with the `strict` profile or when the project turns them on. See [Choosing the rules](configuration.md#choosing-the-rules), and [Rules of your own](configuration.md#rules-of-your-own) to add checks to the catalog.
 
 ## Languages
 
@@ -22,30 +22,30 @@ The type id `suspeita` is a fixed machine value; its English label is "Suspiciou
 
 | Language or file type | Code | Rules |
 | --- | --- | --- |
-| JavaScript | `js` | 158 |
-| Python | `py` | 149 |
-| Rust | `rs` | 92 |
-| C# | `cs` | 145 |
+| JavaScript | `js` | 201 |
+| Python | `py` | 197 |
+| Rust | `rs` | 116 |
+| C# | `cs` | 199 |
 | Shell | `sh` | 74 |
-| PowerShell | `ps` | 77 |
+| PowerShell | `ps` | 86 |
 | MSBuild | `msbuild` | 21 |
-| Java | `java` | 153 |
-| Kotlin | `kt` | 138 |
-| Scala | `scala` | 135 |
-| Groovy | `groovy` | 141 |
-| Go | `go` | 120 |
-| PHP | `php` | 135 |
+| Java | `java` | 205 |
+| Kotlin | `kt` | 175 |
+| Scala | `scala` | 157 |
+| Groovy | `groovy` | 168 |
+| Go | `go` | 157 |
+| PHP | `php` | 170 |
 | Ruby | `rb` | 124 |
-| Swift | `swift` | 97 |
-| Objective-C | `objc` | 103 |
-| C | `c` | 96 |
-| C++ | `cpp` | 108 |
-| Dart | `dart` | 108 |
+| Swift | `swift` | 116 |
+| Objective-C | `objc` | 136 |
+| C | `c` | 141 |
+| C++ | `cpp` | 154 |
+| Dart | `dart` | 133 |
 | Lua | `lua` | 79 |
 | Perl | `pl` | 81 |
 | R | `r` | 78 |
 | Elixir | `ex` | 82 |
-| Visual Basic | `vb` | 85 |
+| Visual Basic | `vb` | 86 |
 | SQL | `sql` | 73 |
 | HTML | `html` | 11 |
 | Dockerfile | `docker` | 20 |
@@ -78,16 +78,16 @@ Every rule that has an equivalent in a standard carries it as a tag. `molosk rul
 | --- | --- | --- |
 | OWASP Top 10 (2021) | `owasp-a01` to `owasp-a10` | 77 |
 | OWASP Mobile Top 10 | `owasp-m1` to `owasp-m10` | 13 |
-| CWE | `cwe-89`, `cwe-476`... | 127 |
-| CWE Top 25 | `cwe-top25` | 25 |
+| CWE | `cwe-89`, `cwe-476`... | 174 |
+| CWE Top 25 | `cwe-top25` | 33 |
 | PCI DSS 4.0 | `pci-6.2.4`... | 27 |
 | DISA STIG (application security) | `stig-apsc-dv-002540`... | 7 |
-| SEI CERT (C, C++, Java) | `cert-err33-c`... | 25 |
-| MISRA C and C++ | `misra-c2012-17.7`... | 4 |
+| SEI CERT (C, C++, Java) | `cert-err33-c`... | 52 |
+| MISRA C and C++ | `misra-c2012-17.7`... | 17 |
 | AUTOSAR C++14 | `autosar-a15-3-4`... | 1 |
-| ISO/IEC TS 17961 | `iso17961-syscall`... | 4 |
-| SonarQube rule ids | `sonar-s2259`... | 110 |
-| Coverity checkers | `coverity-forward_null`... | 17 |
+| ISO/IEC TS 17961 | `iso17961-syscall`... | 11 |
+| SonarQube rule ids | `sonar-s2259`... | 153 |
+| Coverity checkers | `coverity-forward_null`... | 62 |
 
 The Sonar and Coverity tags name the rule or checker that looks for the same problem; they do not say the two tools find the same cases.
 
