@@ -386,6 +386,14 @@ pub fn mask(text: &str, lang: &Lang) -> Masked {
             i += 1;
             continue;
         }
+        // Perl: the documentation between a `=word` line and `=cut` is not code
+        if lang.id == "pl" && c == b'=' && (i == 0 || b[i - 1] == b'\n') && b.get(i + 1).is_some_and(u8::is_ascii_alphabetic) {
+            let stop = (find(i, b"\n=cut") + 5).min(b.len());
+            blank!(i, stop, true);
+            i = stop;
+            at_bol = false;
+            continue 'outer;
+        }
         // block comments
         for (open, close) in lang.block {
             if starts(b, i, open) {
