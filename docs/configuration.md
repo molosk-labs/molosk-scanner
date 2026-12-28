@@ -165,7 +165,7 @@ exclude = ["src/legacy/**"]
 | `debt` | Minutes to fix one finding, for the technical debt of a `smell` (default 10) |
 | `tags` | Free labels, such as `cwe-89`, usable as `tag:` selectors |
 
-The expressions use the syntax of the Rust [`regex`](https://docs.rs/regex/latest/regex/#syntax) crate: no look-around and no back-references, which is what keeps every scan in linear time. Use single quotes in TOML so that `\` is not an escape.
+The expressions use the syntax of the Rust [`regex`](https://docs.rs/regex/latest/regex/#syntax) crate, which runs in linear time. Look-around (`(?=`, `(?!`, `(?<=`, `(?<!`) and back-references (`\1`) are accepted too: such an expression runs on a backtracking engine with a step limit, and a line that goes over the limit counts as no match, so an expression cannot hang a scan. Use single quotes in TOML so that `\` is not an escape.
 
 ## Languages
 
