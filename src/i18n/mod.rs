@@ -428,6 +428,7 @@ mod tests {
             let live: String = tr_in(lang, "init.template").lines().map(|l| l.strip_prefix("# ").filter(|r| r.starts_with('[') || rx_key(r)).unwrap_or(l)).collect::<Vec<_>>().join("\n");
             let cfg: crate::config::ProjectConfig = toml::from_str(&live).unwrap_or_else(|e| panic!("{}, with the examples: {e}", lang.code()));
             assert_eq!((cfg.ignore.len(), cfg.rule.len(), cfg.architecture.forbid.len()), (1, 1, 1), "{}", lang.code());
+            assert_eq!((cfg.flow.sources.len(), cfg.flow.sanitizers.len()), (2, 2), "{}", lang.code());
             crate::profile::Profile::build(&cfg, &crate::profile::Overrides::default()).unwrap_or_else(|e| panic!("{}, with the examples: {e}", lang.code()));
             assert!(tr_in(lang, "init.template").contains(&format!("# lang = \"{}\"", lang.code())));
         }

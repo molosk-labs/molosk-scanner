@@ -30,6 +30,7 @@ Command-line options take priority over the file. The file does not accept a tok
 | [`[[ignore]]`, `[suppress]`](#leaving-findings-out) | Findings left out by rule, path, text, or a comment in the code |
 | [`[thresholds]`](#limits-of-the-measurements) | Limits of size, complexity, nesting, and duplication |
 | [`[[rule]]`](#rules-of-your-own) | Checks written by the project |
+| [`[flow]`](#request-data-of-the-project) | Where the project reads request data, and the functions that make it safe |
 | [`[languages]`](#languages) | Languages left out of the analysis |
 | [`[gate]`](#quality-gate) | What makes the command fail in a pipeline |
 | [`[coverage]`](#test-coverage) | Coverage reports to read |
@@ -166,6 +167,21 @@ exclude = ["src/legacy/**"]
 | `tags` | Free labels, such as `cwe-89`, usable as `tag:` selectors |
 
 The expressions use the syntax of the Rust [`regex`](https://docs.rs/regex/latest/regex/#syntax) crate, which runs in linear time. Look-around (`(?=`, `(?!`, `(?<=`, `(?<!`) and back-references (`\1`) are accepted too: such an expression runs on a backtracking engine with a step limit, and a line that goes over the limit counts as no match, so an expression cannot hang a scan. Use single quotes in TOML so that `\` is not an escape.
+
+## Request data of the project
+
+The rules about injection, redirects, paths, and requests follow request data through the variables of a function (see [How a finding is found](rules.md#how-a-finding-is-found)). The scanner knows the request objects of the common frameworks and the usual conversions and escapes. What is particular to the project is said here:
+
+```toml
+[flow]
+sources = ['ctx\.input\(', 'getParam\(']
+sanitizers = ["safeUrl", "Acme.Security.Clean"]
+```
+
+- **`sources`** are regular expressions that read request data, tested on the code with comments and the contents of strings blanked. A variable assigned from one of them is followed like any other request data, and so is the expression used right where the data must not arrive. End a call at its opening parenthesis: the arguments are taken with it.
+- **`sanitizers`** are names of functions, with or without what comes before the last dot. What one of them gives back is safe (`const url = safeUrl(input)`), a value wrapped by one where it is used is safe, and a call for its effect alone (`onlyLocal(target);`) ends the trail of the values it receives.
+
+The findings found this way say where the data came from. A rule that reads the request object in the same line it is used (`res.redirect(req.query.next)`) is not about flow, and is left out with a `molosk-ignore` comment when it does not apply.
 
 ## Languages
 

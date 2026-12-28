@@ -36,6 +36,8 @@ pub struct ProjectConfig {
     pub licenses: LicensesConfig,
     /// How the parts of the project may depend on each other.
     pub architecture: ArchitectureConfig,
+    /// `[flow]`: request data and sanitizers of the project.
+    pub flow: FlowConfig,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -185,6 +187,16 @@ pub struct SuppressConfig {
 pub struct LanguagesConfig {
     /// Languages left out of the analysis.
     pub disable: Vec<String>,
+}
+
+/// What the project teaches the scanner about its own request data.
+#[derive(Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct FlowConfig {
+    /// Names of functions that clean a value: what they give back is no longer request data.
+    pub sanitizers: Vec<String>,
+    /// Regular expressions that read request data, on top of the ones the scanner knows.
+    pub sources: Vec<String>,
 }
 
 #[derive(Debug, Default, Deserialize)]

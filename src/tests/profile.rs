@@ -390,3 +390,41 @@ fn the_measures_of_one_function_are_one_debt() {
     let others: u64 = got.iter().filter(|id| !["C020", "C021", "C022", "C023"].contains(id) && crate::rules::by_id(id).def.kind == "smell").map(|id| per(id)).sum();
     assert_eq!(r.metrics.debt_minutes, shape + others, "{got:?}");
 }
+
+#[test]
+fn the_project_names_its_request_data_and_its_sanitizers() {
+    let on = "[flow]\nsources = ['ctx\\.input\\(']\nsanitizers = [\"safeUrl\", \"onlyLocal\"]\n";
+    let detail = |cfg: &str, text: &str, rule: &str| -> Option<(u32, Option<String>)> { scan(cfg, &[("src/a.js", text)]).findings.iter().find(|f| f.rule == rule).map(|f| (f.line, f.detail.clone())) };
+
+    // a source of the project, through a variable: unknown without the setting
+    let var = "export async function handler(ctx, res) {\n  const target = ctx.input('next');\n  res.redirect(target);\n}\n";
+    assert_eq!(detail("", var, "V015"), None);
+    assert_eq!(detail(on, var, "V015"), Some((3, Some("target holds request data read on line 2".into()))));
+    // and read right where it must not arrive
+    let direct = "export async function handler(ctx, res) {\n  res.redirect(ctx.input('next'));\n}\n";
+    assert_eq!(detail("", direct, "V015"), None);
+    assert_eq!(detail(on, direct, "V015"), Some((2, Some("request data, as the project defines it in [flow] sources".into()))));
+
+    // a sanitizer of the project around the value, where it is used
+    let wrapped = "<?php\n$page = $_GET['page'];\n$xml = simplexml_load_file('u.xml');\n$r = $xml->xpath(\"//u[@n='\" . xpathText($page) . \"']\");\n";
+    let php = |cfg: &str| scan(cfg, &[("src/a.php", wrapped)]).findings.iter().any(|f| f.rule == "V012");
+    assert!(php(""), "the default must find it for this test to mean something");
+    assert!(!php("[flow]\nsanitizers = [\"xpathText\"]\n"));
+    // called for its effect, before the value is used
+    let checked = "app.get('/go', (req, res) => {\n  const target = req.query.next;\n  onlyLocal(target);\n  res.redirect(target);\n});\n";
+    assert!(detail("", checked, "V015").is_some());
+    assert_eq!(detail(on, checked, "V015"), None);
+    // another function with a similar name is not the sanitizer
+    let other = "app.get('/go', (req, res) => {\n  const target = req.query.next;\n  unsafeUrl(target);\n  res.redirect(target);\n});\n";
+    assert!(detail(on, other, "V015").is_some());
+    // what the sanitizer gives back is clean, and so is the variable that receives it
+    let assigned = "export async function handler(ctx, res) {\n  const target = safeUrl(ctx.input('next'));\n  res.redirect(target);\n}\n";
+    assert_eq!(detail(on, assigned, "V015"), None);
+
+    // settings that cannot work are refused, with the reason
+    assert!(error("[flow]\nsanitizers = [\"clean(\"]\n").contains("clean("));
+    assert!(error("[flow]\nsources = ['(']\n").contains("[flow] sources"));
+    assert!(error("[flow]\nsources = ['x*']\n").contains("empty"));
+    // a key that does not exist is a mistake in the file, not a setting that is silently ignored
+    assert!(toml::from_str::<ProjectConfig>("[flow]\nsource = ['x']\n").is_err());
+}

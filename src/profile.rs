@@ -115,6 +115,15 @@ pub enum By {
     Config,
 }
 
+/// Request data and the calls that clean it, as the project declares them in `[flow]`.
+#[derive(Debug, Default)]
+pub struct Flow {
+    /// A call of one of the sanitizers, up to its opening parenthesis.
+    pub sanitizers: Option<Regex>,
+    /// Any of the expressions that read request data.
+    pub sources: Option<Regex>,
+}
+
 pub struct Profile {
     off: Vec<bool>,
     severity: Vec<Option<&'static str>>,
@@ -137,6 +146,8 @@ pub struct Profile {
     pub customized: bool,
     /// Dependencies the project forbids between its parts (`[[architecture.forbid]]`).
     pub layers: Vec<Layer>,
+    /// `[flow]`: request data and sanitizers of the project.
+    pub flow: Flow,
 }
 
 /// Files matching `from` must not import what matches `to`.
@@ -166,6 +177,7 @@ impl Default for Profile {
             expired: Vec::new(),
             customized: false,
             layers: Vec::new(),
+            flow: Flow::default(),
         }
     }
 }
@@ -380,7 +392,33 @@ impl Profile {
             p.layers.push(Layer { from, to, to_names, reason: entry.reason.as_deref().map(str::trim).filter(|r| !r.is_empty()).map(str::to_string) });
         }
 
+        // ----- request data of the project -----
+        let mut names = Vec::new();
+        for name in cfg.flow.sanitizers.iter().map(|n| n.trim()) {
+            let ok = !name.is_empty() && name.len() <= 100 && name.chars().next().is_some_and(|c| c.is_alphabetic() || c == '_' || c == '$') && name.chars().all(|c| c.is_alphanumeric() || "_$.:\\".contains(c));
+            if !ok {
+                return Err(t!("config.bad_sanitizer", value = name));
+            }
+            names.push(regex::escape(name));
+        }
+        if !names.is_empty() {
+            p.flow.sanitizers = Some(Regex::new(&format!(r"(?:^|[^\w$])(?:{})\s*\(", names.join("|"))).map_err(|e| t!("config.bad_pattern", err = e))?);
+        }
+        let mut sources = Vec::new();
+        for source in &cfg.flow.sources {
+            match Regex::new(source) {
+                Ok(re) if !re.is_match("") => sources.push(format!("(?:{source})")),
+                Ok(_) => return Err(t!("config.bad_source", value = source.as_str(), err = t!("config.source.empty"))),
+                Err(e) => return Err(t!("config.bad_source", value = source.as_str(), err = e)),
+            }
+        }
+        if !sources.is_empty() {
+            p.flow.sources = Some(Regex::new(&sources.join("|")).map_err(|e| t!("config.bad_pattern", err = e))?);
+        }
+
         p.customized = !p.layers.is_empty()
+            || p.flow.sanitizers.is_some()
+            || p.flow.sources.is_some()
             || !p.custom.is_empty()
             || !p.ignores.is_empty()
             || !p.skip_langs.is_empty()

@@ -133,6 +133,12 @@ private = [
 # deny = ["AGPL-3.0-only", "GPL-3.0-only"]
 # allow = ["MIT", "Apache-2.0", "BSD-3-Clause", "ISC"]
 
+# Request data of the project. `sources`: expressions that read it, on top of the ones the
+# scanner knows. `sanitizers`: functions whose result is safe, or that check the value.
+[flow]
+# sources = ['ctx\.input\(', 'getParam\(']
+# sanitizers = ["safeUrl", "Acme.Security.Clean"]
+
 # Dependencies that must not exist between the parts of the project. `to` takes paths
 # of files and names as written in an import (with *).
 # [[architecture.forbid]]
@@ -375,6 +381,10 @@ pub static MESSAGES: &[(&str, &str)] = &[
     ("detail.flow_param", "{name} is filled by the framework with request data"),
     ("detail.flow_call", "{name} receives request data in the call on line {line}"),
     ("config.bad_layer", "an [[architecture.forbid]] entry needs `from` and `to`"),
+    ("config.bad_sanitizer", "invalid name in [flow] sanitizers: \"{value}\" (use the name of a function, such as clean or Acme.Security.Clean)"),
+    ("config.bad_source", "invalid expression in [flow] sources: \"{value}\": {err}"),
+    ("config.source.empty", "it matches an empty text, so every line would be request data"),
+    ("detail.flow_own", "request data, as the project defines it in [flow] sources"),
     ("detail.long_lines", "{n} lines longer than 300 characters"),
     ("detail.dense", "{decisions} decisions in {lines} lines, {depth} nesting levels"),
     ("detail.fingerprint", "{n} kinds of machine data collected in a file with network access"),

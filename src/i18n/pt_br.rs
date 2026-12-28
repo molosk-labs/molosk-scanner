@@ -134,6 +134,12 @@ private = [
 # deny = ["AGPL-3.0-only", "GPL-3.0-only"]
 # allow = ["MIT", "Apache-2.0", "BSD-3-Clause", "ISC"]
 
+# Dados da requisição do projeto. `sources`: expressões que os leem, além das que o scanner
+# já conhece. `sanitizers`: funções cujo resultado é seguro, ou que conferem o valor.
+[flow]
+# sources = ['ctx\.input\(', 'getParam\(']
+# sanitizers = ["safeUrl", "Acme.Security.Clean"]
+
 # Dependências que não podem existir entre as partes do projeto. `to` aceita caminhos
 # de arquivos e nomes como escritos na importação (com *).
 # [[architecture.forbid]]
@@ -376,6 +382,10 @@ pub static MESSAGES: &[(&str, &str)] = &[
     ("detail.flow_param", "{name} é preenchido pelo framework com dado da requisição"),
     ("detail.flow_call", "{name} recebe dado da requisição na chamada da linha {line}"),
     ("config.bad_layer", "uma entrada [[architecture.forbid]] precisa de `from` e `to`"),
+    ("config.bad_sanitizer", "nome inválido em [flow] sanitizers: \"{value}\" (use o nome de uma função, como clean ou Acme.Security.Clean)"),
+    ("config.bad_source", "expressão inválida em [flow] sources: \"{value}\": {err}"),
+    ("config.source.empty", "ela casa com um texto vazio, então toda linha seria dado da requisição"),
+    ("detail.flow_own", "dado da requisição, como o projeto define em [flow] sources"),
     ("detail.long_lines", "{n} linhas com mais de 300 caracteres"),
     ("detail.dense", "{decisions} decisões em {lines} linhas, {depth} níveis de aninhamento"),
     ("detail.fingerprint", "{n} tipos de dado da máquina coletados em arquivo com acesso à rede"),

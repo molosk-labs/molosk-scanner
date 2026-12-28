@@ -133,6 +133,12 @@ private = [
 # deny = ["AGPL-3.0-only", "GPL-3.0-only"]
 # allow = ["MIT", "Apache-2.0", "BSD-3-Clause", "ISC"]
 
+# 项目自己的请求数据。`sources`：读取请求数据的表达式，作为扫描器已知来源的补充。
+# `sanitizers`：结果安全的函数，或用于检查该值的函数。
+[flow]
+# sources = ['ctx\.input\(', 'getParam\(']
+# sanitizers = ["safeUrl", "Acme.Security.Clean"]
+
 # 项目各部分之间不允许存在的依赖。`to` 可以是文件路径，
 # 也可以是导入语句中写的名称（可带 *）。
 # [[architecture.forbid]]
@@ -375,6 +381,10 @@ pub static MESSAGES: &[(&str, &str)] = &[
     ("detail.flow_param", "{name} 由框架用请求数据填充"),
     ("detail.flow_call", "{name} 在第 {line} 行的调用中收到请求数据"),
     ("config.bad_layer", "[[architecture.forbid]] 条目需要 `from` 和 `to`"),
+    ("config.bad_sanitizer", "[flow] sanitizers 中的名称无效：\"{value}\"（请使用函数名，例如 clean 或 Acme.Security.Clean）"),
+    ("config.bad_source", "[flow] sources 中的表达式无效：\"{value}\"：{err}"),
+    ("config.source.empty", "它能匹配空文本，这样每一行都会被当作请求数据"),
+    ("detail.flow_own", "请求数据，由项目在 [flow] sources 中定义"),
     ("detail.long_lines", "{n} 行超过 300 个字符"),
     ("detail.dense", "{lines} 行中有 {decisions} 个判断，{depth} 层嵌套"),
     ("detail.fingerprint", "在具有网络访问的文件中收集了 {n} 类机器数据"),

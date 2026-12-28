@@ -133,6 +133,12 @@ private = [
 # deny = ["AGPL-3.0-only", "GPL-3.0-only"]
 # allow = ["MIT", "Apache-2.0", "BSD-3-Clause", "ISC"]
 
+# Anfragedaten des Projekts. `sources`: Ausdrücke, die sie lesen, zusätzlich zu denen, die der
+# Scanner kennt. `sanitizers`: Funktionen, deren Ergebnis sicher ist oder die den Wert prüfen.
+[flow]
+# sources = ['ctx\.input\(', 'getParam\(']
+# sanitizers = ["safeUrl", "Acme.Security.Clean"]
+
 # Abhängigkeiten, die es zwischen den Teilen des Projekts nicht geben darf. `to` nimmt Dateipfade
 # und Namen, wie sie im Import stehen (mit *).
 # [[architecture.forbid]]
@@ -375,6 +381,10 @@ pub static MESSAGES: &[(&str, &str)] = &[
     ("detail.flow_param", "{name} wird vom Framework mit Anfragedaten gefüllt"),
     ("detail.flow_call", "{name} erhält Anfragedaten im Aufruf in Zeile {line}"),
     ("config.bad_layer", "ein [[architecture.forbid]]-Eintrag braucht `from` und `to`"),
+    ("config.bad_sanitizer", "ungültiger Name in [flow] sanitizers: \"{value}\" (verwenden Sie den Namen einer Funktion, etwa clean oder Acme.Security.Clean)"),
+    ("config.bad_source", "ungültiger Ausdruck in [flow] sources: \"{value}\": {err}"),
+    ("config.source.empty", "er passt auf einen leeren Text, sodass jede Zeile als Anfragedaten gälte"),
+    ("detail.flow_own", "Anfragedaten, wie das Projekt sie in [flow] sources festlegt"),
     ("detail.long_lines", "{n} Zeilen mit mehr als 300 Zeichen"),
     ("detail.dense", "{decisions} Entscheidungen in {lines} Zeilen, {depth} Verschachtelungsebenen"),
     ("detail.fingerprint", "{n} Arten von Rechnerdaten werden in einer Datei mit Netzwerkzugriff gesammelt"),

@@ -462,12 +462,15 @@ fn walk(tree: &Tree, sinks: &[Sink], lines: &[usize], mut vars: Vec<Var>, mut ca
     let ctx = tree.ctx;
     let lang = ctx.lang.id;
     let src = rules::request_data();
+    // what the project says about its own request data, in `[flow]` of molosk.toml
+    let own = &ctx.profile.flow;
+    let from_project = |text: &str| own.sources.as_ref().is_some_and(|s| s.is_match(text));
     for &i in lines {
         let (code, raw) = (tree.code(i), ctx.lines[i]);
         if code.trim().is_empty() || raw.len() > MAX_LINE || raw.len() != code.len() {
             continue;
         }
-        let direct = src.is_match(code);
+        let direct = src.is_match(code) || from_project(code);
         if vars.is_empty() && !direct {
             continue;
         }
@@ -487,13 +490,44 @@ fn walk(tree: &Tree, sinks: &[Sink], lines: &[usize], mut vars: Vec<Var>, mut ca
         in_code.sort_by_key(|(r, _)| r.start);
         in_text.retain(|(r, _)| !in_code.iter().any(|(c, _)| c.start < r.end && r.start < c.end));
 
+        // ----- what a sanitizer of the project wraps is clean -----
+        let mut wrapped: Vec<Range<usize>> = Vec::new();
+        if let Some(clean) = &own.sanitizers {
+            for m in clean.find_iter(code) {
+                let open = m.end() - 1;
+                wrapped.push(open..closing(code, open).unwrap_or(code.len()));
+            }
+        }
+        let in_wrapped = |r: &Range<usize>| wrapped.iter().any(|w| r.start > w.start && r.end <= w.end);
+        let mut cleaned_here: Vec<usize> = in_code.iter().filter(|(r, _)| in_wrapped(r)).map(|(_, vi)| *vi).collect();
+        in_code.retain(|(r, _)| !in_wrapped(r));
+        in_text.retain(|(r, _)| !in_wrapped(r));
+
+        // ----- request data of the project read in this line, outside any variable -----
+        let mut own_spots: Vec<Range<usize>> = Vec::new();
+        if let Some(sources) = &own.sources {
+            for m in sources.find_iter(code).filter(|m| !m.is_empty()) {
+                // a call is taken whole, with its arguments
+                let end = if code.as_bytes()[m.end() - 1] == b'(' { closing(code, m.end() - 1).map_or(m.end(), |c| c + 1) } else { m.end() };
+                let r = m.start()..end;
+                let overlaps = |o: &Range<usize>| o.start < r.end && r.start < o.end;
+                if !in_wrapped(&r) && !in_code.iter().any(|(c, _)| overlaps(c)) && !own_spots.iter().any(overlaps) {
+                    own_spots.push(r);
+                }
+            }
+            in_text.retain(|(r, _)| !own_spots.iter().any(|o| o.start < r.end && r.start < o.end));
+        }
+
         // ----- request data that arrives where it must not -----
-        if !in_code.is_empty() || !in_text.is_empty() {
-            let code_spots: Vec<(Range<usize>, &str)> = in_code.iter().map(|(r, vi)| (r.clone(), vars[*vi].name.as_str())).collect();
+        if !in_code.is_empty() || !in_text.is_empty() || !own_spots.is_empty() {
+            let mut code_spots: Vec<(Range<usize>, &str)> = in_code.iter().map(|(r, vi)| (r.clone(), vars[*vi].name.as_str())).collect();
+            code_spots.extend(own_spots.iter().map(|r| (r.clone(), "input")));
+            code_spots.sort_by_key(|(r, _)| r.start);
             let mut raw_spots: Vec<(Range<usize>, &str)> = code_spots.iter().cloned().chain(in_text.iter().map(|(r, vi)| (r.clone(), vars[*vi].name.as_str()))).collect();
             raw_spots.sort_by_key(|(r, _)| r.start);
             let (new_code, new_raw) = (rewrite(code, &code_spots), rewrite(raw, &raw_spots));
             let first = in_code.iter().chain(in_text.iter()).min_by_key(|(r, _)| r.start).map(|(r, vi)| (r.start, *vi));
+            let first_own = own_spots.iter().map(|r| r.start).min();
             for s in sinks {
                 if seen.contains(&(s.rule.index, i)) {
                     continue;
@@ -512,8 +546,10 @@ fn walk(tree: &Tree, sinks: &[Sink], lines: &[usize], mut vars: Vec<Var>, mut ca
                 if sinks.iter().filter(|o| o.rule.index == s.rule.index).any(|o| o.pat.find(view(o.pat, true)).is_some()) {
                     continue;
                 }
-                if let Some((col, vi)) = first {
-                    hits.push(Hit::with(s.rule.def.id, i, col, detail(&vars[vi])));
+                match (first, first_own) {
+                    (Some((col, vi)), own_col) if own_col.is_none_or(|o| col <= o) => hits.push(Hit::with(s.rule.def.id, i, col, detail(&vars[vi]))),
+                    (_, Some(col)) => hits.push(Hit::with(s.rule.def.id, i, col, t!("detail.flow_own").to_string())),
+                    _ => {}
                 }
             }
         }
@@ -542,6 +578,16 @@ fn walk(tree: &Tree, sinks: &[Sink], lines: &[usize], mut vars: Vec<Var>, mut ca
             }
         }
 
+        // ----- a sanitizer of the project called for its effect: `assertSafe(id);` -----
+        if !cleaned_here.is_empty() && assignment(code).is_none() {
+            cleaned_here.sort_unstable();
+            cleaned_here.dedup();
+            for vi in cleaned_here.into_iter().rev() {
+                vars.remove(vi);
+            }
+            continue;
+        }
+
         // ----- a check on the value ends the trail -----
         if !in_code.is_empty() && rx!(GUARD).is_match(code) {
             let mut checked: Vec<usize> = in_code.iter().map(|(_, vi)| *vi).collect();
@@ -555,12 +601,12 @@ fn walk(tree: &Tree, sinks: &[Sink], lines: &[usize], mut vars: Vec<Var>, mut ca
 
         // ----- what this line assigns -----
         let carries = |range: Range<usize>, vars: &[Var]| -> Option<(usize, How)> {
-            if cleaned(&code[range.clone()]) {
+            if cleaned(&code[range.clone()]) || own.sanitizers.as_ref().is_some_and(|c| c.is_match(&code[range.clone()])) {
                 return None;
             }
             let parts = kept(&code[..range.end], range.start);
             let left: String = parts.iter().map(|p| &code[p.clone()]).collect();
-            if src.is_match(&left) {
+            if src.is_match(&left) || from_project(&left) {
                 return Some((i, How::Source));
             }
             let inside = |r: &Range<usize>| parts.iter().any(|p| r.start >= p.start && r.end <= p.end);
@@ -596,7 +642,8 @@ fn walk(tree: &Tree, sinks: &[Sink], lines: &[usize], mut vars: Vec<Var>, mut ca
 
 pub fn check(tree: &Tree, hits: &mut Vec<Hit>) {
     let ctx = tree.ctx;
-    if !rules::request_data().is_match(ctx.text) && !rx!(ROUTE).is_match(ctx.text) && !rx!(PARAM).is_match(ctx.text) {
+    let own_source = ctx.profile.flow.sources.as_ref().is_some_and(|s| ctx.code.iter().any(|l| s.is_match(l)));
+    if !own_source && !rules::request_data().is_match(ctx.text) && !rx!(ROUTE).is_match(ctx.text) && !rx!(PARAM).is_match(ctx.text) {
         return;
     }
     let sinks = sinks(ctx);
