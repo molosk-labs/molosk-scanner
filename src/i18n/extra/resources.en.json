@@ -7,7 +7,7 @@
   "rules": {
     "B050": {
       "title": "Resource opened and never released",
-      "why": "The function opens a file, a connection, a socket or a block of memory, keeps it in a local variable and ends without closing or freeing it. Each call leaks one more, until the process runs out of handles, connections or memory.",
+      "why": "The function opens a file, a connection or a socket, or allocates a block of memory, keeps it in a local variable and ends without closing or freeing it. Each call leaks one more, until the process runs out of handles, connections or memory.",
       "fix": "Release it on every way out of the function: `using` in C#, try-with-resources in Java, `use { }` in Kotlin, `with` in Python, `defer x.Close()` in Go, and in C a single exit that calls `fclose`, `close` or `free`."
     },
     "B051": {
@@ -71,7 +71,7 @@
       "fix": "Take the lock named in the declaration around this use, or move the code to a method that already holds it."
     },
     "B069": {
-      "title": "Value read, changed and written back with nothing against a second writer",
+      "title": "Value read, changed and written back with no protection against a second writer",
       "why": "The code reads a shared value, computes a new one from it and stores it. Two requests or two threads doing that at the same time both start from the same value, and one of the updates is lost.",
       "fix": "For data in a database, use an atomic update (`SET n = n + 1`, `$inc`), a version column with optimistic concurrency, or a transaction that locks the row; for a counter in memory, use `Interlocked`, an atomic type or a lock."
     },
@@ -136,8 +136,8 @@
       "fix": "Create it once, before the loop or as a static field, and reuse it."
     },
     "C093": {
-      "title": "Slow list operation inside a loop",
-      "why": "Looking for a value in a list, or removing or inserting at its start, goes through the whole list each time. Inside a loop the cost is the size of one collection times the size of the other.",
+      "title": "Slow collection operation inside a loop",
+      "why": "Looking for a value in a list, or removing or inserting at its start, goes through the whole list each time: inside a loop the cost is the size of one collection times the size of the other. Going through the keys of a map and fetching each value pays for a lookup that the entries already give.",
       "fix": "Use a set or a dictionary for lookups (`HashSet`, `Set`, `set()`), a queue for removals at the front (`Queue`, `ArrayDeque`, `collections.deque`), and iterate over the entries of a map instead of its keys."
     },
     "C098": {

@@ -387,7 +387,11 @@ fn the_measures_of_one_function_are_one_debt() {
     }
     let per = |id: &str| u64::from(crate::rules::by_id(id).def.min);
     let shape = ["C020", "C021", "C022", "C023"].iter().map(|id| per(id)).max().unwrap();
-    let others: u64 = got.iter().filter(|id| !["C020", "C021", "C022", "C023"].contains(id) && crate::rules::by_id(id).def.kind == "smell").map(|id| per(id)).sum();
+    // any other smell counts once for the file, however many times it is found
+    let mut other_ids: Vec<&str> = got.iter().copied().filter(|id| !["C020", "C021", "C022", "C023"].contains(id) && crate::rules::by_id(id).def.kind == "smell").collect();
+    other_ids.sort_unstable();
+    other_ids.dedup();
+    let others: u64 = other_ids.iter().map(|id| per(id)).sum();
     assert_eq!(r.metrics.debt_minutes, shape + others, "{got:?}");
 }
 

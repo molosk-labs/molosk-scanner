@@ -6,7 +6,7 @@
     "B025": {
       "title": "Loop that never ends",
       "why": "Nothing inside the loop changes what its condition reads, or its counter moves away from the limit instead of toward it. Once the loop starts it never stops by itself: the program hangs, or runs until memory or the counter gives out.",
-      "fix": "Change the variable of the condition inside the loop, make the step go toward the limit, or leave the loop with a break or a return."
+      "fix": "Change the variable of the condition inside the loop, make the step go toward the limit, or leave the loop with a `break` or a `return`."
     },
     "B026": {
       "title": "Function that calls itself without end",
@@ -15,7 +15,7 @@
     },
     "B027": {
       "title": "Code that can never run",
-      "why": "The statement comes right after a return, throw, break, continue or exit that always leaves the block, so execution never reaches it. Either it is dead code, or the line before it was not meant to be there.",
+      "why": "The statement comes right after a `return`, `throw`, `break`, `continue` or `exit` that always leaves the block, so execution never reaches it. Either it is dead code, or the line before it was not meant to be there.",
       "fix": "Remove the statement, or move it before the line that leaves the block."
     },
     "B028": {
@@ -24,29 +24,29 @@
       "fix": "Correct the condition (a wrong operator or variable is the usual cause), or remove the check and the code that cannot run."
     },
     "B031": {
-      "title": "Same condition twice in an if / else if chain",
+      "title": "Same condition twice in an `if` / `else if` chain",
       "why": "A later branch repeats the condition of an earlier one. The first one always wins, so the code of the second never runs. It is usually a copy that was not edited.",
       "fix": "Change the repeated condition to the one that was meant, or remove the branch."
     },
     "B032": {
-      "title": "Same value in two cases of a switch",
+      "title": "Same value in two cases of a `switch`",
       "why": "Two cases test the same value. Only the first one runs: the code of the second is never reached, and in this language nothing warns about it.",
       "fix": "Change the repeated case to the value that was meant, or remove it."
     },
     "B033": {
       "title": "Case that runs into the next one",
       "why": "The case has statements and nothing that ends it, so execution continues into the next case. When that is not intended, the wrong code runs for this value.",
-      "fix": "End the case with break or return. If running into the next case is intended, say so with a comment such as `// falls through`."
+      "fix": "End the case with `break` or `return`. If running into the next case is intended, say so with a comment such as `// falls through`."
     },
     "B042": {
       "title": "Indentation suggests a block that is not there",
-      "why": "The statement is indented like the body of the if or loop above it, but without braces only the first statement belongs to it. This one runs every time, whatever the condition. This is how the `goto fail` bug happened.",
+      "why": "The statement is indented like the body of the `if` or loop above it, but without braces only the first statement belongs to it. This one runs every time, whatever the condition. This is how the `goto fail` bug happened.",
       "fix": "Put braces around the statements that belong to the condition, or move this one back to the indentation of the code it runs with."
     },
     "B043": {
-      "title": "else lined up with the wrong if",
-      "why": "Without braces, an else belongs to the nearest if. This one is indented like an outer if, but the compiler attaches it to the inner one, so it runs in a different situation from the one the layout shows.",
-      "fix": "Add braces to the outer if, so that the else belongs to the if it is lined up with."
+      "title": "`else` lined up with the wrong `if`",
+      "why": "Without braces, an `else` belongs to the nearest `if`. This one is indented like an outer `if`, but the compiler attaches it to the inner one, so it runs in a different situation from the one the layout shows.",
+      "fix": "Add braces to the outer `if`, so that the `else` belongs to the `if` it is lined up with."
     },
     "C027": {
       "title": "Empty block",
@@ -59,14 +59,14 @@
       "fix": "If the branches should differ, fix the one that was copied. Otherwise remove the condition or merge the branches."
     },
     "C040": {
-      "title": "switch without a default case",
-      "why": "When a value arrives that no case handles, the switch does nothing and says nothing. Values added later are silently ignored.",
-      "fix": "Add a default case that handles the unexpected value, or that fails loudly when it should never happen."
+      "title": "`switch` without a `default` case",
+      "why": "When a value arrives that no case handles, the `switch` does nothing and says nothing. Values added later are silently ignored.",
+      "fix": "Add a `default` case that handles the unexpected value, or that fails loudly when it should never happen."
     },
     "C066": {
-      "title": "Nested if that can be merged with the one around it",
-      "why": "An if whose only content is another if adds a level of nesting without adding a decision: both conditions must be true to reach the code.",
-      "fix": "Join the two conditions with a logical AND in a single if."
+      "title": "Nested `if` that can be merged with the one around it",
+      "why": "An `if` whose only content is another `if` adds a level of nesting without adding a decision: both conditions must be true to reach the code.",
+      "fix": "Join the two conditions with a logical AND in a single `if`."
     },
     "C068": {
       "title": "Branch or loop without braces",
@@ -75,23 +75,23 @@
     },
     "C084": {
       "title": "Condition that is a constant",
-      "why": "A condition written as true, false or a comparison between two numbers never changes: one side of the branch always runs and the other is dead code, usually left over from a test or from switching something off.",
+      "why": "A condition written as `true`, `false` or a comparison between two numbers never changes: one side of the branch always runs and the other is dead code, usually left over from a test or from switching something off.",
       "fix": "Remove the condition and keep only the code that runs, or use a named setting if the choice is meant to be configurable."
     },
     "C085": {
-      "title": "switch with a single case",
-      "why": "A switch is meant for choosing between several values. With one case it is an if written in a longer and less clear way.",
-      "fix": "Replace the switch with an if."
+      "title": "`switch` with a single case",
+      "why": "A `switch` is meant for choosing between several values. With one case it is an `if` written in a longer and less clear way.",
+      "fix": "Replace the `switch` with an `if`."
     },
     "C086": {
       "title": "Jump that changes nothing",
-      "why": "A continue at the end of a loop body, or a return at the end of a function that returns nothing, does what would happen anyway. It adds noise and suggests the code once did something else.",
+      "why": "A `continue` at the end of a loop body, or a `return` at the end of a function that returns nothing, does what would happen anyway. It adds noise and suggests the code once did something else.",
       "fix": "Remove the statement."
     },
     "C087": {
       "title": "Loop that never runs twice",
-      "why": "The body always ends with break, return or throw, so the loop stops during its first pass. It behaves like an if. When a real loop was intended, the jump is in the wrong place.",
-      "fix": "Replace the loop with an if, or make the jump conditional so that the loop can go on."
+      "why": "The body always ends with `break`, `return` or `throw`, so the loop stops during its first pass. It behaves like an `if`. When a real loop was intended, the jump is in the wrong place.",
+      "fix": "Replace the loop with an `if`, or make the jump conditional so that the loop can go on."
     }
   }
 }
