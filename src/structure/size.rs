@@ -66,7 +66,7 @@ fn measure(tree: &Tree, block: usize, nesting_limit: u32) -> Measure {
         m.lines += 1;
         m.complexity += decisions(lang, code);
         // how hard it is to follow: each branch costs 1, plus 1 for each level it is nested in
-        let nest = tree.block_at(*i).filter(|b| *b != block).map_or(0, &level);
+        let nest = tree.block_at(*i).filter(|b| *b != block).map_or(0, level);
         let after_brace = t.trim_start_matches('}').trim_start();
         let continues = rx!(r"^(?:else\s+if|elif|elsif|elseif|else|catch|except|rescue|finally|ensure)\b").is_match(after_brace);
         let mut n = words.find_iter(code).count();

@@ -575,8 +575,7 @@ impl<'a> Yaml<'a> {
     fn kids(&self, i: usize) -> Range<usize> {
         let col = self.ls[i].kcol;
         let mut end = i + 1;
-        for j in i + 1..self.ls.len() {
-            let l = &self.ls[j];
+        for (j, l) in self.ls.iter().enumerate().skip(i + 1) {
             if l.doc {
                 break;
             }

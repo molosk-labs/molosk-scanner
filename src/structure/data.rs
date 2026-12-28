@@ -339,10 +339,7 @@ impl<'t, 'a> Src<'t, 'a> {
         // `if (c)` and `else` without braces: the next line is theirs
         let head = prev.trim_start_matches('}').trim_start();
         let word = leading_word(head);
-        if matches!(head, "else" | "do") || (last == ')' && matches!(word, "if" | "for" | "while" | "foreach" | "else" | "catch" | "switch" | "when" | "with")) {
-            return false;
-        }
-        true
+        !(matches!(head, "else" | "do") || (last == ')' && matches!(word, "if" | "for" | "while" | "foreach" | "else" | "catch" | "switch" | "when" | "with")))
     }
 
     /// Does the statement that starts on line `i` also end on it?
