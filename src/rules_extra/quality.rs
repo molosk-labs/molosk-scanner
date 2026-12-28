@@ -1,9 +1,7 @@
-//! Rules of the `quality` area. See `mod.rs`.
+//! Bugs, code smells, performance and test rules found by an expression.
 
-#[allow(unused_imports)]
-use super::*;
+use super::{ExtraDef, Variant};
 
 pub const RULES: &[ExtraDef] = &[];
 
-#[allow(dead_code)]
 pub const VARIANTS: &[Variant] = &[];

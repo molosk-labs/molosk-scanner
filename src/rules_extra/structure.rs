@@ -1,6 +1,7 @@
-//! Rules of the `structure` area. See `mod.rs`.
+//! Rules that need the shape of the code. The checks are in `structure.rs` and `flow.rs`.
 
-#[allow(unused_imports)]
-use super::*;
+use super::{ExtraDef, Variant};
 
 pub const RULES: &[ExtraDef] = &[];
+
+pub const VARIANTS: &[Variant] = &[];

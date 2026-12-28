@@ -1,6 +1,7 @@
-//! Rules of the `iac` area. See `mod.rs`.
+//! Rules for infrastructure files. The checks written in code are in `iac.rs`.
 
-#[allow(unused_imports)]
-use super::*;
+use super::{ExtraDef, Variant};
 
 pub const RULES: &[ExtraDef] = &[];
+
+pub const VARIANTS: &[Variant] = &[];

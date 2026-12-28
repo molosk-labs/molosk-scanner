@@ -918,4 +918,9 @@ fn readme_points_to_the_banner_folder_with_a_relative_path() {
     assert!(check_link("javascript:alert(1)").is_err() && check_link("https://a b").is_err());
 }
 
+mod iac;
 mod profile;
+mod quality;
+mod security;
+mod structure;
+mod variants;

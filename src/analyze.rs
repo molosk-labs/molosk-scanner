@@ -714,7 +714,7 @@ pub fn analyze_file(file: &str, text: &str, install: bool, profile: &Profile) ->
                 if masked.as_ref().is_some_and(|m| m.comment_only[i]) && !a.rule.def.keep_comments {
                     continue;
                 }
-                let last = starts.partition_point(|s| *s <= end.max(start + 1) - 1) - 1;
+                let last = starts.partition_point(|s| *s < end.max(start + 1)) - 1;
                 let block_end = starts.get(last + 1).map_or(hay.len(), |s| s - 1);
                 if pat.not_matcher().is_some_and(|not| not.is_match(&hay[starts[i]..block_end])) {
                     continue;

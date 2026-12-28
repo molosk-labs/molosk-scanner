@@ -1,9 +1,7 @@
-//! Rules of the `security` area. See `mod.rs`.
+//! Security rules of the scanner: injection, cryptography, configuration.
 
-#[allow(unused_imports)]
-use super::*;
+use super::{ExtraDef, Variant};
 
 pub const RULES: &[ExtraDef] = &[];
 
-#[allow(dead_code)]
 pub const VARIANTS: &[Variant] = &[];

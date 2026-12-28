@@ -8,6 +8,8 @@
 //! - `quality`: bugs, code smells, performance and tests found by an expression;
 //! - `structure`: checks that need the shape of the code (functions, blocks, loops),
 //!   implemented in `structure.rs` and `flow.rs`;
+//! - `variants`: more expressions for the rules of the platform catalog, which take
+//!   them to the languages added later;
 //! - `iac`: Dockerfile, Compose, Kubernetes, Terraform, CloudFormation and CI files,
 //!   implemented in `iac.rs`.
 //!
@@ -22,6 +24,7 @@ mod iac;
 mod quality;
 mod security;
 mod structure;
+mod variants;
 
 /// A rule of the scanner. Create with `ExtraDef { id: "...", ..DEF }`.
 #[derive(Debug, Clone, Copy)]
@@ -163,7 +166,7 @@ pub fn rules() -> &'static [ExtraDef] {
 
 pub fn variants() -> &'static [Variant] {
     static CELL: OnceLock<Vec<Variant>> = OnceLock::new();
-    CELL.get_or_init(|| [security::VARIANTS, quality::VARIANTS].concat())
+    CELL.get_or_init(|| [variants::VARIANTS, security::VARIANTS, quality::VARIANTS, structure::VARIANTS, iac::VARIANTS].concat())
 }
 
 /// Area of a rule, which is also the name of the file with its texts.

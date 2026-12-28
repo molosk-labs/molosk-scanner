@@ -279,7 +279,17 @@ mod tests {
     }
 
     #[test]
-    fn the_scanner_rules_have_texts_in_every_language() {
+    fn the_scanner_rules_have_texts() {
+        texts_are_complete(&[Lang::En]);
+    }
+
+    /// The texts of the other languages follow the English ones, rule by rule.
+    #[test]
+    fn the_scanner_rules_are_translated() {
+        texts_are_complete(&ALL);
+    }
+
+    fn texts_are_complete(langs: &[Lang]) {
         let own = crate::rules_extra::rules();
         let ids: BTreeSet<&str> = own.iter().map(|r| r.id).collect();
         assert_eq!(ids.len(), own.len(), "repeated rule id");
@@ -289,7 +299,7 @@ mod tests {
         // the groups the scanner adds: every one that is not a pt-BR name of the platform catalog
         let platform: BTreeSet<&str> = RULES.iter().map(|r| r.group).collect();
         let groups: BTreeSet<&str> = own.iter().map(|r| r.group).filter(|g| !platform.contains(g)).chain(["Custom"]).collect();
-        for lang in ALL {
+        for &lang in langs {
             let code = lang.code();
             let t = extra(lang);
             let got: BTreeSet<&str> = t.rules.keys().map(String::as_str).collect();
