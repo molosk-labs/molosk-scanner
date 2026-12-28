@@ -1,4 +1,89 @@
 {
-  "groups": {},
-  "rules": {}
+  "groups": {
+    "Design": "Design",
+    "Dead code": "Código morto",
+    "Tests": "Testes"
+  },
+  "rules": {
+    "C020": {
+      "title": "Função longa demais",
+      "why": "Uma função com tantas linhas faz várias coisas ao mesmo tempo: é difícil dar um nome a ela, testá-la e alterá-la sem quebrar outra coisa.",
+      "fix": "Divida-a em funções menores, cada uma com uma única tarefa e um nome que diga o que ela faz."
+    },
+    "C021": {
+      "title": "Função com caminhos demais",
+      "why": "Cada ramo, laço e operador booleano acrescenta um caminho pela função, e cada caminho precisa de um teste. Acima do limite, alguns deles com certeza não são testados.",
+      "fix": "Mova grupos de condições para funções próprias, retorne cedo em vez de aninhar e troque cadeias longas de condições por uma tabela ou por polimorfismo."
+    },
+    "C022": {
+      "title": "Função difícil de acompanhar",
+      "why": "A complexidade cognitiva conta os ramos e os laços de uma função e pesa cada um conforme a profundidade em que está aninhado. Um valor alto significa que o leitor precisa manter muitas condições na cabeça ao mesmo tempo.",
+      "fix": "Retorne cedo para eliminar o aninhamento, dê nomes às condições complexas e extraia os blocos aninhados para funções."
+    },
+    "C023": {
+      "title": "Ramos e laços aninhados fundo demais",
+      "why": "Código dentro de vários níveis de if, for, while e try é difícil de ler, e é fácil errar as condições que levam até ele.",
+      "fix": "Inverta as condições e retorne cedo, ou mova o bloco interno para uma função própria."
+    },
+    "C024": {
+      "title": "Classe grande demais",
+      "why": "Uma classe com tantos métodos ou linhas assumiu várias responsabilidades (uma classe-deus, God class): toda mudança mexe nela e não dá para testá-la isoladamente.",
+      "fix": "Agrupe os métodos pelo que eles manipulam e mova cada grupo para uma classe própria."
+    },
+    "C025": {
+      "title": "Arquivo depende de módulos demais",
+      "why": "Um arquivo que importa tantos módulos está acoplado a uma grande parte do sistema: uma mudança em qualquer um deles pode quebrá-lo, e é difícil reutilizá-lo ou testá-lo sozinho.",
+      "fix": "Divida o arquivo por responsabilidade, ou coloque uma interface menor na frente dos módulos que ele usa."
+    },
+    "C026": {
+      "title": "Função vazia",
+      "why": "Uma função com o corpo vazio e sem comentário pode ser um trabalho que nunca foi terminado, e quem a chama não tem como saber que nada acontece.",
+      "fix": "Implemente-a, remova-a ou deixe no corpo um comentário dizendo por que ela está vazia de propósito."
+    },
+    "C047": {
+      "title": "Duas funções com o mesmo corpo",
+      "why": "O mesmo código escrito duas vezes precisa ser corrigido duas vezes, e mais cedo ou mais tarde só uma das cópias é corrigida.",
+      "fix": "Mantenha uma delas e faça a outra chamá-la, ou remova a cópia."
+    },
+    "C050": {
+      "title": "Nome de função não segue a convenção da linguagem",
+      "why": "Nomes que seguem a convenção da linguagem são lidos sem esforço; os que não seguem fazem o código parecer escrito por outra pessoa e escondem o que é função, tipo ou constante.",
+      "fix": "Renomeie-a: PascalCase em C#, camelCase em Java, snake_case em Python e Ruby."
+    },
+    "C051": {
+      "title": "Nome de tipo não segue a convenção da linguagem",
+      "why": "Na maioria das linguagens os tipos são escritos em PascalCase; um tipo com nome de variável ou de função é lido errado a cada uso.",
+      "fix": "Renomeie o tipo em PascalCase."
+    },
+    "C110": {
+      "title": "Teste sem asserções",
+      "why": "Um teste que não verifica nada só falha quando o código lança uma exceção: ele aumenta os números de cobertura sem proteger nenhum comportamento.",
+      "fix": "Faça asserções sobre o resultado ou sobre o efeito da chamada, ou declare a exceção esperada."
+    },
+    "C115": {
+      "title": "Dois testes com o mesmo corpo",
+      "why": "Dois testes com o mesmo corpo verificam a mesma coisa duas vezes; normalmente um deles foi copiado e nunca alterado para testar o outro caso.",
+      "fix": "Altere a cópia para cobrir o caso a que ela se destinava, use um teste parametrizado ou remova-a."
+    },
+    "C100": {
+      "title": "Arquivos que importam uns aos outros em círculo",
+      "why": "Quando arquivos dependem uns dos outros em círculo, nenhum deles pode ser entendido, testado ou reutilizado sem os outros, e a ordem em que são carregados passa a importar: um valor pode ainda estar indefinido quando é usado pela primeira vez.",
+      "fix": "Mova o que os dois lados precisam para um terceiro arquivo que não dependa de nenhum deles, ou inverta a dependência com uma interface ou um callback."
+    },
+    "C107": {
+      "title": "Dependência que o projeto proíbe",
+      "why": "O projeto diz no molosk.toml que esta parte do código não pode depender daquela. Um import que cruza essa linha amarra camadas que deveriam mudar separadamente.",
+      "fix": "Dependa de uma abstração que pertença à camada que importa e deixe o outro lado implementá-la, ou mova o código para a camada a que ele pertence."
+    },
+    "C106": {
+      "title": "Classe com grupos de métodos que não compartilham nada",
+      "why": "Os métodos desta classe se dividem em grupos que usam campos diferentes e nunca chamam uns aos outros. A classe está fazendo mais de um trabalho, e cada um deles fica mais difícil de encontrar, de testar e de alterar.",
+      "fix": "Divida a classe seguindo esses grupos, cada um com os campos que usa."
+    },
+    "B029": {
+      "title": "Resultado de uma chamada é descartado",
+      "why": "Esta chamada não altera nada sozinha: ela devolve um valor novo, ou um valor que diz se deu certo. Com o resultado descartado, a linha não faz nada, ou uma falha passa despercebida.",
+      "fix": "Use o valor que a chamada devolve: atribua-o, ou verifique-o e trate a falha."
+    }
+  }
 }

@@ -1,6 +1,241 @@
 {
   "groups": {
-    "Custom": "Projektregeln"
+    "Custom": "Eigene Regeln",
+    "Arithmetic": "Arithmetik",
+    "Concurrency": "Nebenläufigkeit",
+    "Database": "Datenbank",
+    "Design": "Entwurf",
+    "Deprecated": "Veraltet",
+    "Dead code": "Toter Code",
+    "Resources": "Ressourcen",
+    "Performance": "Performance",
+    "Tests": "Tests"
   },
-  "rules": {}
+  "rules": {
+    "B024": {
+      "title": "Division oder Rest durch ein Null-Literal",
+      "why": "Die Division einer ganzen Zahl durch null bricht das Programm mit einem Fehler ab und ist in C und C++ undefiniertes Verhalten. In JavaScript ist das Ergebnis Infinity oder NaN, das sich dann durch jede Berechnung zieht, die es verwendet.",
+      "fix": "Verwenden Sie den Divisor, der gemeint war, oder behandeln Sie den Fall null vor der Division."
+    },
+    "B030": {
+      "title": "Vergleich, der nicht das vergleicht, was er zu vergleichen scheint",
+      "why": "Auf beiden Seiten steht derselbe Wert, zwei Zeichenketten werden nach ihrem Speicherort statt nach ihrem Text verglichen, der Operator wurde in der falschen Reihenfolge getippt (`=+` statt `+=`), oder `&` wird erst nach dem danebenstehenden Vergleich angewendet. Das Ergebnis ist immer dasselbe oder hängt von etwas anderem als den Werten ab.",
+      "fix": "Vergleichen Sie die beiden Werte, die gemeint waren, verwenden Sie die Methode, die den Inhalt vergleicht (`equals`, `strcmp`), und setzen Sie die Bitoperation in Klammern."
+    },
+    "B037": {
+      "title": "Umwandlung, die den Wert verliert, bevor er verwendet wird",
+      "why": "Die Division wird mit ganzen Zahlen ausgeführt und erst ihr Ergebnis wird zur Dezimalzahl, ein Dezimalliteral wird an einen Typ übergeben, der jede Stelle seiner binären Näherung behält, oder eine Zahl zwischen 0 und 1 wird auf 0 abgeschnitten.",
+      "fix": "Wandeln Sie einen Operanden vor der Division um, erzeugen Sie exakte Dezimalzahlen aus einer Zeichenkette und multiplizieren Sie die Zufallszahl, bevor Sie sie abschneiden."
+    },
+    "B040": {
+      "title": "`[Flags]`-Enum ohne explizite Werte",
+      "why": "Member ohne Wert werden mit 0, 1, 2, 3 nummeriert. Die Kombination von zweien ergibt deshalb den Wert eines dritten, und der erste lässt sich nie abfragen.",
+      "fix": "Geben Sie jedem Member eine Zweierpotenz (1, 2, 4, 8) und reservieren Sie 0 für `None`."
+    },
+    "B041": {
+      "title": "`return` in `finally`",
+      "why": "Ein `return` in `finally` ersetzt, was der `try`-Block zurückgeben wollte, und verwirft stillschweigend eine Ausnahme, die gerade nach außen unterwegs war.",
+      "fix": "Verschieben Sie das `return` hinter die `try`-Anweisung und lassen Sie in `finally` nur Aufräumarbeiten."
+    },
+    "B062": {
+      "title": "Doppelt überprüfte Sperrung, die nicht sicher ist",
+      "why": "Die erste Prüfung liest das Feld ohne die Sperre. Ein anderer Thread kann es deshalb schon zugewiesen sehen, während das Objekt noch aufgebaut wird, und es halb initialisiert verwenden.",
+      "fix": "Deklarieren Sie das Feld als `volatile` (Java, Kotlin) oder verwenden Sie die Initialisierung, die die Sprache anbietet: eine Holder-Klasse, `by lazy`, `sync.Once`."
+    },
+    "B065": {
+      "title": "Sperre auf einem Objekt, das nichts schützt",
+      "why": "Ein neues Objekt sperrt sonst niemand, der Block ist also überhaupt nicht exklusiv. Ein Zeichenkettenliteral oder ein geboxter Wert wird mit fremdem Code geteilt, der dann blockiert oder mit diesem Code in einen Deadlock gerät. Ein Lock-Guard ohne Namen wird noch in derselben Zeile wieder freigegeben.",
+      "fix": "Sperren Sie auf einem privaten Feld, das einmal für diesen Zweck angelegt und nie nach außen gegeben wird, und geben Sie dem Guard einen Namen, damit er bis zum Ende des Blocks lebt."
+    },
+    "B066": {
+      "title": "Thread-Verwendung, die nicht tut, was sie vorgibt",
+      "why": "`run()` führt den Code im aktuellen Thread aus, statt einen neuen zu starten. `stop`, `suspend`, `resume` und `Abort` unterbrechen einen Thread an beliebiger Stelle und hinterlassen gehaltene Sperren und halb geschriebene Daten. `wait()` unter einem `if` läuft nach einem unechten Aufwachen weiter, obwohl die Bedingung noch falsch ist.",
+      "fix": "Rufen Sie `start()` auf, bitten Sie den Thread über ein Flag oder eine Unterbrechung, sich zu beenden, und rufen Sie `wait()` in einer Schleife auf, die die Bedingung erneut prüft."
+    },
+    "B070": {
+      "title": "`UPDATE` oder `DELETE` ohne `WHERE`",
+      "why": "Die Anweisung ändert oder löscht jede Zeile der Tabelle. Ist das nicht beabsichtigt, fällt der Fehler erst auf, wenn die Daten weg sind.",
+      "fix": "Ergänzen Sie die `WHERE`-Klausel. Um eine Tabelle absichtlich zu leeren, verwenden Sie `TRUNCATE` oder unterdrücken Sie diesen Befund mit einer Begründung."
+    },
+    "B071": {
+      "title": "Gleichheit überschrieben, aber nicht der Hashcode, oder umgekehrt",
+      "why": "Zwei gleiche Objekte müssen denselben Hashcode haben. Wird nur eine der beiden Methoden überschrieben, verlieren Hash-Mengen und Dictionaries Objekte oder behalten Duplikate.",
+      "fix": "Überschreiben Sie beide Methoden und berechnen Sie sie aus denselben Feldern."
+    },
+    "B072": {
+      "title": "Serialisierung falsch implementiert",
+      "why": "Die Laufzeitumgebung sucht nach Membern mit einer exakten Form: in .NET nach dem Attribut `[Serializable]` und dem Konstruktor, der `SerializationInfo` entgegennimmt, in Java nach den privaten Methoden `writeObject` und `readObject` und einem `static final long serialVersionUID`. Member mit einer anderen Form werden ohne jede Warnung ignoriert.",
+      "fix": "Geben Sie den Membern genau die Signatur, die die Plattform erwartet."
+    },
+    "C054": {
+      "title": "Veraltete API in Verwendung",
+      "why": "Die API wurde wegen eines Fehlers, eines Sicherheitsproblems oder eines besseren Entwurfs ersetzt, und neuere Versionen der Sprache oder Bibliothek entfernen sie. Nach einem Upgrade lässt sich der Code dann nicht mehr bauen oder ausführen.",
+      "fix": "Verwenden Sie den Ersatz, auf den die Dokumentation der API verweist."
+    },
+    "C055": {
+      "title": "Gleitkommawert mit `==` verglichen",
+      "why": "Dezimalbrüche werden als Näherungen gespeichert. Zwei Ergebnisse, die gleich sein sollten, unterscheiden sich deshalb oft in den letzten Stellen, und der Vergleich schlägt fehl.",
+      "fix": "Vergleichen Sie die Differenz mit einer kleinen Toleranz oder verwenden Sie für Geldbeträge einen Dezimaltyp."
+    },
+    "C056": {
+      "title": "Öffentliches Feld, das jeder ändern kann",
+      "why": "Jeder Teil des Programms kann in das Feld schreiben. Die Klasse kann ihre eigenen Daten deshalb nicht konsistent halten, und eine spätere Änderung an der Art, wie der Wert gespeichert wird, macht all diese Stellen kaputt.",
+      "fix": "Machen Sie das Feld privat und bieten Sie eine Eigenschaft oder Methoden an, oder machen Sie es schreibgeschützt."
+    },
+    "C057": {
+      "title": "Generische Ausnahme geworfen",
+      "why": "Wer diesen Code aufruft, kann den Fehler nur behandeln, indem jede Ausnahme abgefangen wird, auch die, die Bugs sind. Der Typ sagt nichts darüber, was schiefgegangen ist.",
+      "fix": "Werfen Sie einen spezifischen Ausnahmetyp: einen passenden aus der Standardbibliothek oder einen eigenen der Anwendung."
+    },
+    "C058": {
+      "title": "`parseInt` ohne Basis",
+      "why": "Ohne das zweite Argument wird die Basis aus dem Text erraten: Ein führendes `0x` wird als hexadezimal gelesen, und alte Engines lesen eine führende Null als oktal.",
+      "fix": "Übergeben Sie die Basis: `parseInt(text, 10)`."
+    },
+    "C059": {
+      "title": "Serialisierbare Klasse ohne `serialVersionUID`",
+      "why": "Ohne sie wird die Version aus der Form der Klasse berechnet. Jede Änderung an der Klasse macht dann die zuvor geschriebenen Daten unlesbar.",
+      "fix": "Deklarieren Sie `private static final long serialVersionUID`."
+    },
+    "C060": {
+      "title": "`catch`, das nur erneut wirft",
+      "why": "Der Block fängt die Ausnahme ab und wirft sie unverändert erneut. Das bewirkt dasselbe wie gar kein `catch`.",
+      "fix": "Entfernen Sie das `catch` oder tun Sie etwas mit der Ausnahme: Kontext ergänzen, sie protokollieren, eine Ressource freigeben."
+    },
+    "C061": {
+      "title": "Ausnahme ohne ihren Ursprung erneut geworfen",
+      "why": "`throw ex;` lässt den Stacktrace in dieser Zeile neu beginnen, und eine neue Ausnahme, die nur aus der Meldung gebaut wird, verliert Typ und Stack der ersten. Wer das Log liest, sieht nicht mehr, woher der Fehler kam.",
+      "fix": "Werfen Sie mit `throw;` erneut oder übergeben Sie die abgefangene Ausnahme als innere Ausnahme (die Ursache) der neuen."
+    },
+    "C062": {
+      "title": "Auskommentierter Code",
+      "why": "Niemand weiß, ob er noch funktioniert oder warum er aufbewahrt wurde, und er stört beim Lesen des Codes, der tatsächlich läuft. Die alte Version steht ohnehin in der Versionsverwaltung.",
+      "fix": "Löschen Sie ihn."
+    },
+    "C063": {
+      "title": "Verschachtelter Bedingungsausdruck",
+      "why": "Ein Bedingungsausdruck in einem anderen muss mehrmals gelesen werden, um herauszufinden, welche Bedingung zu welchem Wert führt, und ein falsch gesetztes `:` ändert das Ergebnis ohne jede Fehlermeldung.",
+      "fix": "Verwenden Sie `if`/`else`, eine Nachschlagetabelle oder eine kleine Funktion mit frühen Rücksprüngen."
+    },
+    "C064": {
+      "title": "Vergleich mit einem booleschen Literal",
+      "why": "Einen booleschen Wert mit `true` oder `false` zu vergleichen, fügt der Bedingung nichts hinzu und macht sie nur länger. In C, wo jeder Wert ungleich null wahr ist, ist `x == true` außerdem für jeden anderen Wert als 1 falsch.",
+      "fix": "Verwenden Sie den Wert selbst oder seine Negation als Bedingung."
+    },
+    "C065": {
+      "title": "`if`, das `true` oder `false` zurückgibt",
+      "why": "Die Bedingung ist bereits der Wert, der zurückgegeben wird. Das `if` bringt zusätzliche Zeilen und die Gelegenheit, die beiden Ergebnisse zu vertauschen.",
+      "fix": "Geben Sie die Bedingung selbst zurück, bei Bedarf negiert."
+    },
+    "C069": {
+      "title": "`goto`-Anweisung",
+      "why": "Sprünge machen die Ausführungsreihenfolge schwer nachvollziehbar und überspringen leicht eine Initialisierung oder Aufräumarbeiten.",
+      "fix": "Verwenden Sie eine Schleife, eine Funktion mit frühem Rücksprung oder strukturierte Fehlerbehandlung."
+    },
+    "C070": {
+      "title": "Sperre auf `this` oder auf einem Typ",
+      "why": "Jeder Code, der eine Referenz auf das Objekt oder den Typ hat, kann dieselbe Sperre anfordern und dann diesen Code blockieren oder mit ihm in einen Deadlock geraten, ohne es zu wissen.",
+      "fix": "Sperren Sie auf einem privaten, schreibgeschützten Objekt, das nur dafür da ist."
+    },
+    "C071": {
+      "title": "Oktalliteral",
+      "why": "Eine Zahl mit führender Null wird zur Basis 8 gelesen: `010` ist acht, nicht zehn. Die meisten Leser rechnen nicht damit, und oft steht die Null nur da, um eine Spalte auszurichten.",
+      "fix": "Schreiben Sie die Zahl dezimal oder verwenden Sie das ausdrückliche Präfix `0o`, wo die Sprache eines hat."
+    },
+    "C073": {
+      "title": "Import mit Platzhalter",
+      "why": "Es ist nicht erkennbar, welche Namen woher kommen, und eine neue Version des Pakets kann einen Namen hinzufügen, der mit einem bereits verwendeten kollidiert.",
+      "fix": "Importieren Sie die Namen, die verwendet werden."
+    },
+    "C074": {
+      "title": "Eingebauter Name ersetzt",
+      "why": "Nach der Zuweisung ist das eingebaute Element in diesem Gültigkeitsbereich nicht mehr unter seinem Namen erreichbar, und Code weiter unten, der es aufruft, schlägt fehl oder tut etwas anderes.",
+      "fix": "Wählen Sie einen anderen Namen für die Variable."
+    },
+    "C075": {
+      "title": "Test, der vom aktuellen Datum abhängt",
+      "why": "Das Ergebnis ändert sich mit dem Tag, der Zeitzone und dem Zeitpunkt, zu dem der Test läuft: Heute besteht er, und um Mitternacht, am Monatsende oder auf einem anderen Rechner schlägt er fehl.",
+      "fix": "Übergeben Sie das Datum von außen oder verwenden Sie eine Uhr, die der Test kontrolliert."
+    },
+    "C077": {
+      "title": "Vergleich mit `None` über `==`",
+      "why": "`==` ruft das `__eq__` des Objekts auf, das beliebig antworten kann. `None` ist ein einziges Objekt, und geprüft wird darauf per Identität.",
+      "fix": "Verwenden Sie `is None` oder `is not None`."
+    },
+    "C080": {
+      "title": "Listener, Receiver oder Timer, der nie freigegeben wird",
+      "why": "Das Abonnement hält die Komponente am Leben, nachdem sie den Bildschirm verlassen hat, und ihr Handler läuft weiter. Jedes Mal, wenn die Komponente neu erzeugt wird, bleibt ein weiterer zurück.",
+      "fix": "Entfernen Sie den Listener, stoppen Sie den Timer oder geben Sie den Controller frei, wenn die Komponente zerstört wird."
+    },
+    "C081": {
+      "title": "Klasse, die eine Ressource besitzt, sie aber nicht freigeben kann",
+      "why": "Das Feld hält eine Datei, eine Verbindung oder ein System-Handle, das diese Klasse erzeugt hat, und die Klasse bietet keine Möglichkeit, es freizugeben. Es bleibt offen, bis der Garbage Collector es erreicht, falls überhaupt.",
+      "fix": "Implementieren Sie `IDisposable` (`AutoCloseable` in Java) und geben Sie das Feld dort frei."
+    },
+    "C082": {
+      "title": "Objekt, das bei jedem Aufruf neu gebaut wird, statt wiederverwendet zu werden",
+      "why": "Jeder neue HTTP-Client öffnet eigene Verbindungen und überlässt sie dem Timeout, was unter Last die Sockets des Rechners aufbraucht. Serialisierungsoptionen, die bei jedem Aufruf neu gebaut werden, werfen den Cache weg, der die Serialisierung schnell macht.",
+      "fix": "Erzeugen Sie es einmal und teilen Sie es: über ein statisches Feld, eine Client-Factory oder Dependency Injection."
+    },
+    "C094": {
+      "title": "Verkettete Collection-Operationen, die mehr Arbeit machen als nötig",
+      "why": "Die gesamte Collection wird gefiltert, sortiert oder kopiert, um ein einzelnes Element zu erhalten oder zu erfahren, ob es überhaupt eines gibt. Ein einziger Aufruf, der beim ersten Treffer aufhört, leistet dasselbe.",
+      "fix": "Verwenden Sie die direkte Operation: Übergeben Sie die Bedingung an `First` oder `Any`, verwenden Sie `find` oder `some`, `min` oder `max`, `flatMap`."
+    },
+    "C095": {
+      "title": "Umwandlung oder Kopie, die nichts ändert",
+      "why": "Der Wert hat bereits den Typ, in den er umgewandelt wird, oder er wird nur kopiert, um gleich wieder kopiert zu werden. Das kostet Zeit und Speicher und legt nahe, dass der Typ des Werts nicht bekannt ist.",
+      "fix": "Entfernen Sie den überflüssigen Aufruf."
+    },
+    "C096": {
+      "title": "Ausdruck, der nichts bewirkt",
+      "why": "Auf beiden Seiten des Operators steht derselbe Operand, ein Wert wird zweimal negiert, es wird null addiert, oder eine Bedingung wird in das `true` und `false` umgewandelt, das sie ohnehin ist. Meist sollte einer der Operanden etwas anderes sein.",
+      "fix": "Entfernen Sie den überflüssigen Teil oder setzen Sie den Operanden ein, der gemeint war."
+    },
+    "C101": {
+      "title": "Überschreibung, die nur die Elternklasse aufruft",
+      "why": "Die Methode tut genau das, was die geerbte bereits tut. Sie ist nur zusätzlicher Code, der gelesen und mit der Signatur der Elternklasse synchron gehalten werden muss.",
+      "fix": "Entfernen Sie die Überschreibung."
+    },
+    "C102": {
+      "title": "Leere Klasse oder Schnittstelle",
+      "why": "Ein Typ ohne Member sagt nichts darüber, was seine Instanzen können. Als Marker verwendet, versteckt er eine Entscheidung, die ein Attribut oder eine Annotation offen aussprechen würde.",
+      "fix": "Ergänzen Sie die Member, die er haben sollte, ersetzen Sie den Marker durch ein Attribut oder eine Annotation, oder entfernen Sie ihn."
+    },
+    "C103": {
+      "title": "Kette von Typprüfungen",
+      "why": "Für jeden neuen Typ muss jede Kette dieser Art gefunden und geändert werden, und eine vergessene schlägt stillschweigend fehl. Die Entscheidung gehört in die Typen selbst.",
+      "fix": "Verlagern Sie das Verhalten in eine Methode, die jeder Typ implementiert, oder verwenden Sie einen Musterabgleich (Pattern Matching), den der Compiler auf Vollständigkeit prüft."
+    },
+    "C104": {
+      "title": "Nicht implementierter Member",
+      "why": "Der Member existiert, wirft aber nur eine Ausnahme: Der Code kompiliert, und der Fehler zeigt sich erst, wenn jemand ihn aufruft.",
+      "fix": "Implementieren Sie ihn oder entfernen Sie ihn aus dem Typ, bis er gebraucht wird."
+    },
+    "C108": {
+      "title": "Veränderlicher globaler Zustand",
+      "why": "Jeder Code kann den Wert jederzeit ändern. Funktionen, die ihn lesen, liefern deshalb für dieselben Argumente unterschiedliche Ergebnisse, Tests beeinflussen sich gegenseitig, und Threads geraten in Wettlaufsituationen.",
+      "fix": "Übergeben Sie den Wert als Parameter oder halten Sie ihn in einem Objekt mit klarem Besitzer. Machen Sie ihn zur Konstante, wenn er sich nie ändert."
+    },
+    "C111": {
+      "title": "Test ohne Begründung übersprungen",
+      "why": "Ein übersprungener Test schützt nichts, und ohne Begründung weiß niemand, wann er wieder eingeschaltet werden kann. Meist bleibt er für immer aus.",
+      "fix": "Korrigieren oder löschen Sie den Test, oder nennen Sie den Grund und das Issue, in dem er verfolgt wird."
+    },
+    "C112": {
+      "title": "Nur dieser Test wird ausgeführt",
+      "why": "Ein fokussierter Test lässt den Test-Runner alle anderen Tests der Datei oder der Suite überspringen, und der Build läuft trotzdem erfolgreich durch.",
+      "fix": "Entfernen Sie den Fokus (`fit`, `fdescribe`, `.only`) vor dem Commit."
+    },
+    "C113": {
+      "title": "Assertion, die nichts prüft oder weniger aussagt, als sie könnte",
+      "why": "Sie vergleicht eine Konstante oder einen Wert mit sich selbst und kann deshalb nie fehlschlagen. Oder sie verpackt einen Vergleich in eine Wahr/Falsch-Assertion oder hat erwarteten und tatsächlichen Wert vertauscht, sodass die Meldung bei einem Fehlschlag nutzlos oder irreführend ist.",
+      "fix": "Prüfen Sie das Ergebnis des getesteten Codes, mit der Assertion, die für diesen Vergleich gedacht ist, und dem erwarteten Wert an seinem Platz."
+    },
+    "C114": {
+      "title": "Testgewohnheit, die Fehler verbirgt oder den Test instabil macht",
+      "why": "Eine feste Wartezeit ist auf einem schnellen Rechner zu lang und auf einem langsamen zu kurz. Eine abgefangene Ausnahme oder eine, die unabhängig von ihrem Typ akzeptiert wird, lässt den Test bestehen, obwohl der Code kaputt ist. Ein Pfad auf dem Rechner des Autors schlägt überall sonst fehl.",
+      "fix": "Warten Sie auf die Bedingung, lassen Sie unerwartete Ausnahmen den Test fehlschlagen, prüfen Sie auf die konkrete Ausnahme und verwenden Sie temporäre Verzeichnisse."
+    }
+  }
 }

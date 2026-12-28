@@ -1,4 +1,89 @@
 {
-  "groups": {},
-  "rules": {}
+  "groups": {
+    "Design": "Entwurf",
+    "Dead code": "Toter Code",
+    "Tests": "Tests"
+  },
+  "rules": {
+    "C020": {
+      "title": "Zu lange Funktion",
+      "why": "Eine Funktion mit so vielen Zeilen erledigt mehrere Dinge auf einmal: Sie ist schwer zu benennen, zu testen und zu ändern, ohne etwas anderes kaputt zu machen.",
+      "fix": "Teilen Sie sie in kleinere Funktionen auf, jede mit einer einzigen Aufgabe und einem Namen, der sagt, was sie tut."
+    },
+    "C021": {
+      "title": "Funktion mit zu vielen Pfaden",
+      "why": "Jede Verzweigung, jede Schleife und jeder boolesche Operator fügt einen Pfad durch die Funktion hinzu, und jeder Pfad braucht einen Test. Oberhalb der Grenze sind einige davon mit Sicherheit ungetestet.",
+      "fix": "Verlagern Sie Gruppen von Bedingungen in eigene Funktionen, verlassen Sie die Funktion früh, statt zu verschachteln, und ersetzen Sie lange Ketten von Bedingungen durch eine Tabelle oder durch Polymorphie."
+    },
+    "C022": {
+      "title": "Schwer nachvollziehbare Funktion",
+      "why": "Die kognitive Komplexität zählt die Verzweigungen und Schleifen einer Funktion und gewichtet jede danach, wie tief sie verschachtelt ist. Ein hoher Wert bedeutet, dass man beim Lesen viele Bedingungen gleichzeitig im Kopf behalten muss.",
+      "fix": "Verlassen Sie die Funktion früh, um Verschachtelung abzubauen, geben Sie komplexen Bedingungen Namen und lagern Sie die verschachtelten Blöcke in Funktionen aus."
+    },
+    "C023": {
+      "title": "Verzweigungen und Schleifen zu tief verschachtelt",
+      "why": "Code innerhalb mehrerer Ebenen von if, for, while und try ist schwer zu lesen, und bei den Bedingungen, die zu ihm führen, unterlaufen leicht Fehler.",
+      "fix": "Kehren Sie Bedingungen um und verlassen Sie die Funktion früh, oder verschieben Sie den inneren Block in eine eigene Funktion."
+    },
+    "C024": {
+      "title": "Zu große Klasse",
+      "why": "Eine Klasse mit so vielen Methoden oder Zeilen hat mehrere Verantwortlichkeiten übernommen (eine Gottklasse, God class): Jede Änderung berührt sie, und sie lässt sich nicht isoliert testen.",
+      "fix": "Gruppieren Sie die Methoden danach, womit sie arbeiten, und verschieben Sie jede Gruppe in eine eigene Klasse."
+    },
+    "C025": {
+      "title": "Datei hängt von zu vielen Modulen ab",
+      "why": "Eine Datei, die so viele Module importiert, ist an einen großen Teil des Systems gekoppelt: Eine Änderung in einem davon kann sie kaputt machen, und sie lässt sich schwer wiederverwenden oder allein testen.",
+      "fix": "Teilen Sie die Datei nach Verantwortlichkeiten auf oder setzen Sie eine schmalere Schnittstelle vor die Module, die sie verwendet."
+    },
+    "C026": {
+      "title": "Leere Funktion",
+      "why": "Eine Funktion mit leerem Rumpf und ohne Kommentar kann Arbeit sein, die nie abgeschlossen wurde, und wer sie aufruft, kann nicht erkennen, dass nichts passiert.",
+      "fix": "Implementieren Sie sie, entfernen Sie sie oder hinterlassen Sie im Rumpf einen Kommentar, der sagt, warum sie absichtlich leer ist."
+    },
+    "C047": {
+      "title": "Zwei Funktionen mit gleichem Rumpf",
+      "why": "Derselbe Code, zweimal geschrieben, muss zweimal korrigiert werden, und früher oder später wird nur eine der Kopien korrigiert.",
+      "fix": "Behalten Sie eine davon und lassen Sie die andere sie aufrufen, oder entfernen Sie die Kopie."
+    },
+    "C050": {
+      "title": "Funktionsname folgt nicht der Konvention der Sprache",
+      "why": "Namen, die der Konvention der Sprache folgen, liest man mühelos. Die anderen lassen den Code wie von jemand anderem geschrieben aussehen und verschleiern, was eine Funktion, ein Typ oder eine Konstante ist.",
+      "fix": "Benennen Sie sie um: PascalCase in C#, camelCase in Java, snake_case in Python und Ruby."
+    },
+    "C051": {
+      "title": "Typname folgt nicht der Konvention der Sprache",
+      "why": "In den meisten Sprachen werden Typen in PascalCase geschrieben. Ein Typ, der wie eine Variable oder eine Funktion heißt, wird bei jeder Verwendung falsch gelesen.",
+      "fix": "Benennen Sie den Typ in PascalCase um."
+    },
+    "C110": {
+      "title": "Test ohne Assertions",
+      "why": "Ein Test, der nichts prüft, schlägt nur fehl, wenn der Code eine Ausnahme wirft: Er erhöht die Abdeckungszahlen, ohne irgendein Verhalten abzusichern.",
+      "fix": "Prüfen Sie das Ergebnis oder die Wirkung des Aufrufs, oder geben Sie die erwartete Ausnahme an."
+    },
+    "C115": {
+      "title": "Zwei Tests mit gleichem Rumpf",
+      "why": "Zwei Tests mit gleichem Rumpf prüfen dasselbe zweimal. Meist wurde einer kopiert und nie so geändert, dass er den anderen Fall testet.",
+      "fix": "Ändern Sie die Kopie so, dass sie den Fall abdeckt, für den sie gedacht war, verwenden Sie einen parametrisierten Test oder entfernen Sie sie."
+    },
+    "C100": {
+      "title": "Dateien, die sich im Kreis gegenseitig importieren",
+      "why": "Wenn Dateien im Kreis voneinander abhängen, lässt sich keine von ihnen ohne die anderen verstehen, testen oder wiederverwenden, und die Reihenfolge, in der sie geladen werden, spielt plötzlich eine Rolle: Ein Wert kann bei seiner ersten Verwendung noch undefiniert sein.",
+      "fix": "Verschieben Sie, was beide Seiten brauchen, in eine dritte Datei, die von keiner der beiden abhängt, oder kehren Sie die Abhängigkeit mit einer Schnittstelle oder einem Callback um."
+    },
+    "C107": {
+      "title": "Abhängigkeit, die das Projekt verbietet",
+      "why": "Das Projekt legt in molosk.toml fest, dass dieser Teil des Codes nicht von jenem abhängen darf. Ein Import über diese Grenze hinweg bindet Schichten aneinander, die sich getrennt voneinander ändern sollten.",
+      "fix": "Machen Sie den Code von einer Abstraktion abhängig, die zur importierenden Schicht gehört, und lassen Sie die andere Seite sie implementieren, oder verschieben Sie den Code in die Schicht, in die er gehört."
+    },
+    "C106": {
+      "title": "Klasse mit Methodengruppen, die nichts gemeinsam haben",
+      "why": "Die Methoden dieser Klasse zerfallen in Gruppen, die unterschiedliche Felder verwenden und sich nie gegenseitig aufrufen. Die Klasse erledigt mehr als eine Aufgabe, und jede davon ist schwerer zu finden, zu testen und zu ändern.",
+      "fix": "Teilen Sie die Klasse entlang dieser Gruppen auf, jede mit den Feldern, die sie verwendet."
+    },
+    "B029": {
+      "title": "Ergebnis eines Aufrufs wird verworfen",
+      "why": "Dieser Aufruf ändert für sich genommen nichts: Er liefert einen neuen Wert zurück oder einen Wert, der sagt, ob er funktioniert hat. Wird das Ergebnis verworfen, bewirkt die Zeile nichts, oder ein Fehlschlag bleibt unbemerkt.",
+      "fix": "Verwenden Sie den Wert, den der Aufruf zurückliefert: Weisen Sie ihn zu, oder prüfen Sie ihn und behandeln Sie den Fehlschlag."
+    }
+  }
 }
