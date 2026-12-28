@@ -409,11 +409,27 @@ mod tests {
         assert_eq!(tr_in(Lang::En, "key.that.does.not.exist"), "");
     }
 
+    /// A commented line of the template that is an example of a key: `# key = value`.
+    fn rx_key(rest: &str) -> bool {
+        let name = rest.split(' ').next().unwrap_or("");
+        !name.is_empty() && name.chars().all(|c| c.is_ascii_lowercase() || c == '_') && rest[name.len()..].starts_with(" = ")
+    }
+
     #[test]
     fn init_templates_are_valid_toml() {
         for lang in ALL {
             let cfg: crate::config::ProjectConfig = toml::from_str(tr_in(lang, "init.template")).unwrap_or_else(|e| panic!("{}: {e}", lang.code()));
             assert!(cfg.exclude.is_empty() && cfg.private.is_empty() && cfg.lang.is_none() && cfg.gate.fail_on.is_none());
+            // nothing is set by the template: a project that runs `molosk init` is analyzed as one without the file
+            assert!(cfg.ignore.is_empty() && cfg.rule.is_empty() && cfg.architecture.forbid.is_empty() && cfg.rules.disable.is_empty() && cfg.gate.max_findings.is_empty());
+            let profile = crate::profile::Profile::build(&cfg, &crate::profile::Overrides::default()).unwrap_or_else(|e| panic!("{}: {e}", lang.code()));
+            assert!(!profile.customized, "{}", lang.code());
+            // and every section it shows is one the scanner reads, with the examples as they are written
+            let live: String = tr_in(lang, "init.template").lines().map(|l| l.strip_prefix("# ").filter(|r| r.starts_with('[') || rx_key(r)).unwrap_or(l)).collect::<Vec<_>>().join("\n");
+            let cfg: crate::config::ProjectConfig = toml::from_str(&live).unwrap_or_else(|e| panic!("{}, with the examples: {e}", lang.code()));
+            assert_eq!((cfg.ignore.len(), cfg.rule.len(), cfg.architecture.forbid.len()), (1, 1, 1), "{}", lang.code());
+            assert_eq!((cfg.flow.sources.len(), cfg.flow.sanitizers.len()), (2, 2), "{}", lang.code());
+            crate::profile::Profile::build(&cfg, &crate::profile::Overrides::default()).unwrap_or_else(|e| panic!("{}, with the examples: {e}", lang.code()));
             assert!(tr_in(lang, "init.template").contains(&format!("# lang = \"{}\"", lang.code())));
         }
     }

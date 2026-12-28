@@ -1,0 +1,114 @@
+{
+  "groups": {
+    "Null values": "Valeurs nulles",
+    "Arguments": "Arguments",
+    "Dead code": "Code mort"
+  },
+  "rules": {
+    "B020": {
+      "title": "Valeur utilisée là où l'on sait qu'elle vaut null",
+      "why": "Le code dit lui-même que la valeur vaut null à cet endroit : dans la branche qui a testé si elle valait null, dans la condition même qui a constaté qu'elle valait null, ou juste après que null lui a été affecté. L'utiliser là échoue toujours avec une erreur de valeur null.",
+      "fix": "Utilisez la valeur dans la branche où elle ne vaut pas null, donnez-lui d'abord une valeur, ou corrigez la condition (`&&` là où `||` était prévu, ou l'inverse)."
+    },
+    "B021": {
+      "title": "Vérification de null après que la valeur a déjà été utilisée",
+      "why": "La valeur est utilisée quelques lignes plus haut, sans rien entre les deux qui puisse la modifier, et n'est comparée à null qu'ensuite. Soit la vérification arrive trop tard et la ligne du dessus peut échouer, soit la valeur ne vaut jamais null et la vérification est du code mort.",
+      "fix": "Déplacez la vérification avant la première utilisation, ou supprimez-la si la valeur ne peut pas valoir null."
+    },
+    "B022": {
+      "title": "Mémoire allouée ou fichier ouvert utilisés sans vérification de null",
+      "why": "`malloc`, `calloc`, `realloc`, `strdup` et `fopen` renvoient `NULL` quand ils échouent. Utiliser le résultat sans le tester fait planter le programme la première fois que la mémoire vient à manquer ou que le fichier est absent.",
+      "fix": "Testez le résultat juste après l'appel et traitez l'échec avant de l'utiliser."
+    },
+    "B023": {
+      "title": "Résultat pouvant valoir null utilisé aussitôt",
+      "why": "L'appel renvoie null (ou rien) quand il ne trouve pas ce qui était demandé : un élément absent, un motif qui ne correspond pas, une variable qui n'est pas définie. Lire un membre du résultat dans la même expression échoue précisément dans ce cas.",
+      "fix": "Gardez le résultat dans une variable et testez-le avant de l'utiliser, utilisez l'opérateur de navigation sûre, ou appelez la variante qui prend une valeur par défaut."
+    },
+    "B034": {
+      "title": "Variable lue avant d'avoir reçu une valeur",
+      "why": "Une variable locale en C et en C++ commence avec ce qui se trouvait en mémoire. La lire avant la première affectation donne un résultat différent à chaque exécution, à chaque compilation et sur chaque machine, et c'est un comportement indéfini.",
+      "fix": "Donnez une valeur à la variable là où elle est déclarée, ou déclarez-la là où sa première valeur est connue."
+    },
+    "B035": {
+      "title": "Indice au-delà de la fin du tableau",
+      "why": "L'indice est la taille du tableau, ou la boucle va jusqu'à la taille incluse : la position lue ou écrite se trouve après le dernier élément. Selon le langage, cela lève une exception, renvoie n'importe quoi ou corrompt la mémoire.",
+      "fix": "Le dernier indice valide est la taille moins un : utilisez `<` au lieu de `<=` dans la boucle, ou retranchez un à la taille."
+    },
+    "B036": {
+      "title": "Multiplication qui déborde avant d'être stockée dans un type plus large",
+      "why": "Les nombres sont des littéraux `int` : la multiplication se fait donc sur 32 bits et déborde. Seul le résultat faux est converti vers la variable 64 bits.",
+      "fix": "Passez l'un des opérandes en 64 bits (un suffixe `L`, ou une conversion de type) pour que tout le calcul se fasse sur 64 bits."
+    },
+    "B038": {
+      "title": "Arguments passés dans un ordre différent de celui des paramètres",
+      "why": "L'appel passe des variables qui portent les noms des paramètres de la fonction, mais dans un autre ordre. Des valeurs de types compatibles compilent sans avertissement et se retrouvent au mauvais endroit.",
+      "fix": "Mettez les arguments dans l'ordre des paramètres, ou utilisez des arguments nommés. Si l'inversion est voulue, renommez les variables pour que l'appel ne ressemble pas à une erreur."
+    },
+    "B039": {
+      "title": "Valeur remplacée avant d'être utilisée",
+      "why": "La même variable, la même clé ou le même paramètre reçoit aussitôt une nouvelle affectation, sans que la première valeur ait été lue. La première affectation n'a aucun effet : en général, l'une des deux lignes devait écrire ailleurs, ou le résultat d'un appel est perdu.",
+      "fix": "Supprimez l'affectation qui n'a aucun effet, ou corrigez le nom ou la clé de celle qui devait aller ailleurs."
+    },
+    "B080": {
+      "title": "Comparaison avec zéro qui ne peut avoir qu'un seul résultat",
+      "why": "Une taille, une longueur et un nombre non signé ne sont jamais négatifs, et une valeur absolue non plus lorsque le langage le garantit : tester s'ils sont inférieurs à zéro est toujours faux, et s'ils valent zéro ou plus toujours vrai. La condition ne vérifie pas ce que son auteur voulait, et une boucle écrite ainsi ne se termine jamais.",
+      "fix": "Comparez avec la valeur qui était prévue (souvent `== 0` ou `> 0`), ou utilisez un type signé quand la valeur doit descendre sous zéro."
+    },
+    "B081": {
+      "title": "Valeur à virgule flottante comparée par égalité",
+      "why": "La virgule flottante binaire ne peut pas représenter exactement des fractions comme 0.1 : une valeur calculée n'est donc presque jamais égale au littéral, et la comparaison échoue pour des résultats qui s'affichent de la même façon.",
+      "fix": "Comparez la différence à une petite tolérance, ou utilisez un type décimal ou entier quand les valeurs doivent être exactes."
+    },
+    "B082": {
+      "title": "Nombres encapsulés dans des objets comparés avec `==`",
+      "why": "Avec `==`, deux objets `Integer`, `Long` ou `BigDecimal` sont comparés par identité, et non par valeur. Pour `Integer` et `Long`, cela fonctionne pour les petits nombres que l'environnement d'exécution garde en cache et échoue pour tous les autres ; pour `BigDecimal`, cela échoue sauf si les deux sont le même objet.",
+      "fix": "Utilisez `equals()` (ou `Objects.equals` quand l'un des deux peut valoir null) pour les types encapsulés dans des objets et `compareTo` pour `BigDecimal`, dont le `equals()` compare aussi l'échelle, ou comparez les valeurs primitives."
+    },
+    "B083": {
+      "title": "Variable utilisée après avoir été supprimée",
+      "why": "Le nom ou la propriété a été supprimé sur une ligne précédente du même bloc et rien ne lui a redonné de valeur : sa lecture échoue.",
+      "fix": "Retirez le `delete`, déplacez-le après la dernière utilisation, ou affectez une nouvelle valeur avant de réutiliser le nom."
+    },
+    "C041": {
+      "title": "Valeur affectée et jamais lue",
+      "why": "La variable reçoit une valeur que rien ne lit ensuite. Au mieux, l'affectation est du bruit ; souvent, c'est ce qui reste d'un calcul dont le résultat devait être utilisé.",
+      "fix": "Supprimez l'affectation, ou utilisez la valeur là où elle devait l'être."
+    },
+    "C042": {
+      "title": "Variable locale inutilisée",
+      "why": "La variable est déclarée et n'est plus jamais mentionnée. Elle rend la fonction plus longue à lire et peut cacher une erreur, par exemple une autre variable utilisée à sa place.",
+      "fix": "Supprimez la variable. Si l'appel qui lui donne une valeur est nécessaire, ne gardez que l'appel."
+    },
+    "C043": {
+      "title": "Fonction privée inutilisée",
+      "why": "Rien en dehors de ce fichier ne peut appeler la fonction, et rien à l'intérieur ne le fait. Le code mort doit quand même être lu, compilé et maintenu en état de marche à chaque modification.",
+      "fix": "Supprimez la fonction. La gestion de versions la conserve si elle redevient un jour nécessaire."
+    },
+    "C044": {
+      "title": "Paramètre inutilisé",
+      "why": "La fonction n'utilise pas le paramètre, et chaque appelant doit passer une valeur qui est ignorée. Cela trompe la personne qui lit l'appel et signifie souvent qu'une partie de la fonction n'a jamais été écrite.",
+      "fix": "Supprimez le paramètre et mettez à jour les appels, ou utilisez-le."
+    },
+    "C045": {
+      "title": "Importation inutilisée",
+      "why": "Le nom importé n'est jamais utilisé dans le fichier. Il ajoute une dépendance qui n'est pas réelle, peut rendre le bundle plus volumineux, et trompe sur ce dont le fichier a besoin.",
+      "fix": "Supprimez l'importation."
+    },
+    "C046": {
+      "title": "Champ privé inutilisé",
+      "why": "Le champ est privé et rien dans le fichier ne le lit ni n'y écrit. Il occupe de la mémoire dans chaque objet et laisse supposer un état qui n'existe pas.",
+      "fix": "Supprimez le champ, ainsi que le paramètre du constructeur qui le remplit."
+    },
+    "C048": {
+      "title": "Montant d'argent stocké en virgule flottante",
+      "why": "`float` et `double` ne peuvent pas représenter exactement la plupart des fractions décimales : les sommes de prix et de montants dérivent de quelques centimes, et l'erreur grandit à chaque opération.",
+      "fix": "Utilisez un type décimal (`BigDecimal`, `decimal`, `Decimal`) ou gardez le montant sous forme d'un nombre entier de centimes."
+    },
+    "C053": {
+      "title": "Nombre magique",
+      "why": "Un nombre brut dans une condition ou dans un appel ne dit pas ce qu'il signifie, et quand la même valeur est écrite à plusieurs endroits, il faut tous les retrouver et les modifier ensemble.",
+      "fix": "Donnez un nom au nombre : une constante, une valeur d'enum ou un paramètre de configuration."
+    }
+  }
+}

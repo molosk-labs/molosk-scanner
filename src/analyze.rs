@@ -11,7 +11,10 @@ use regex::Regex;
 
 use crate::excerpt::{self, Excerpt};
 use crate::i18n::t;
-use crate::rules::{self, Rule};
+use crate::lang::{self, Lang};
+use crate::profile::{comment_can_silence, By, Ignore, Profile, Suppressions};
+use crate::rules::{self, Pattern, Rule, Scope, View};
+use crate::{iac, structure};
 
 macro_rules! re {
     ($name:ident, $pat:expr) => {
@@ -23,7 +26,9 @@ macro_rules! re {
 }
 
 re!(test_path, r"(?i)(^|/)(tests?|__tests__|spec|specs|fixtures?|examples?|samples?|docs?|benchmarks?|bench|testing|e2e|__mocks__|testdata|ci|tools|scripts|\.github|vendored[\w-]*|third_party)/");
-re!(test_base, r"\.(test|spec)\.[cm]?[jt]sx?$|_test\.(py|rs)$|^test_.*\.py$|\.d\.[cm]?ts$");
+re!(test_base, r"\.(test|spec)\.[cm]?[jt]sx?$|_test\.(py|rs)$|^test_.*\.py$|\.d\.[cm]?ts$|_(?:test|spec)\.(?:go|rb|dart|exs|c|cc|cpp|php|lua)$|^(?:conftest\.py|test_.*\.(?:rb|php|lua))$|\.(?:test|spec)\.(?:dart|php|rb|vue|svelte)$");
+// test projects and test classes of the languages that name them in CamelCase
+re!(test_name, r"(?:^|/)[\w.-]+[._-](?:[Tt]ests?|[Ss]pecs?|UnitTests|IntegrationTests|FunctionalTests)/|(?:^|/)src/(?:test|androidTest|integrationTest|testFixtures)/|(?:^|/)\w*[a-z0-9_](?:Tests?|Spec|TestCase|IT)\.(?:java|kt|kts|cs|scala|groovy|swift|php|vb)$");
 re!(binary_ext, r"(?i)\.(exe|dll|so|dylib|node|bin|pyd|a|lib|jar|class|wasm|msi|scr|com|elf)$");
 re!(decisions, r"(?-u)\b(?:if|for|while|case|catch|elif|except|match|foreach)\b|&&|\|\||\?\?|\?");
 re!(funcs, r"(?-u)\bfunction\b|=>|\bdef\s|\bfn\s|\b(?:public|private|protected|internal)\s+(?:static\s+)?(?:async\s+)?[\w<>\[\],]+\s+\w+\s*\(");
@@ -62,39 +67,6 @@ fn fingerprint_marks() -> &'static [Regex] {
 /// Maximum size of an analyzed text file.
 pub const MAX_FILE: u64 = 3 * 1024 * 1024;
 
-/// Internal language (used by the rules) from the file extension.
-pub fn lang_of_ext(ext: &str) -> Option<&'static str> {
-    Some(match ext {
-        "js" | "mjs" | "cjs" | "jsx" | "ts" | "tsx" | "mts" | "cts" => "js",
-        "py" | "pyw" => "py",
-        "rs" => "rs",
-        "cs" => "cs",
-        "sh" | "bash" | "zsh" | "bat" | "cmd" => "sh",
-        "ps1" | "psm1" => "ps",
-        "targets" | "props" => "msbuild",
-        _ => return None,
-    })
-}
-
-/// Display name of the language (`languages` metric).
-pub fn language_name(ext: &str, base: &str) -> &'static str {
-    if base == "package.json" {
-        return "JSON";
-    }
-    match ext {
-        "js" | "mjs" | "cjs" | "jsx" => "JavaScript",
-        "ts" | "tsx" | "mts" | "cts" => "TypeScript",
-        "py" | "pyw" => "Python",
-        "rs" => "Rust",
-        "cs" => "C#",
-        "sh" | "bash" | "zsh" => "Shell",
-        "bat" | "cmd" => "Batch",
-        "ps1" | "psm1" => "PowerShell",
-        "targets" | "props" => "MSBuild",
-        _ => "Outros",
-    }
-}
-
 pub fn ext_of(file: &str) -> String {
     file.rsplit('.').next().unwrap_or("").to_ascii_lowercase()
 }
@@ -103,13 +75,28 @@ pub fn base_of(file: &str) -> String {
     file.rsplit('/').next().unwrap_or(file).to_ascii_lowercase()
 }
 
-/// Can the file be analyzed (known language, or a package.json)?
+/// Can the file be analyzed (known language or kind of file, or a package.json)?
 pub fn is_source(file: &str) -> bool {
-    base_of(file) == "package.json" || lang_of_ext(&ext_of(file)).is_some()
+    base_of(file) == "package.json" || lang::detect(file).is_some()
 }
 
 pub fn is_test_path(file: &str) -> bool {
-    test_path().is_match(file) || test_base().is_match(&base_of(file))
+    test_path().is_match(file) || test_base().is_match(&base_of(file)) || test_name().is_match(file)
+}
+
+/// What a check written in code sees of a file.
+pub struct Ctx<'a> {
+    pub file: &'a str,
+    pub lang: &'static Lang,
+    pub text: &'a str,
+    /// The lines as written.
+    pub lines: &'a [&'a str],
+    /// The same lines with comments and the contents of strings blanked, position by position.
+    pub code: &'a [&'a str],
+    /// Per line: it holds only comment text.
+    pub comment_only: &'a [bool],
+    pub is_test: bool,
+    pub profile: &'a Profile,
 }
 
 pub fn is_binary_name(file: &str) -> bool {
@@ -154,6 +141,14 @@ pub struct RawFinding {
 pub struct FileResult {
     pub file: String,
     pub language: &'static str,
+    /// Language code, the one the rules use.
+    pub lang: &'static str,
+    /// A programming language: its lines count for the technical debt ratio and the file rules apply.
+    pub measured: bool,
+    /// Findings left out by a comment in the code or by `molosk.toml`.
+    pub suppressed: Vec<Suppressed>,
+    /// What the file imports, as written (used by the checks that cross files).
+    pub imports: Vec<structure::Import>,
     pub total_lines: u64,
     pub code_lines: u64,
     pub minified: bool,
@@ -173,9 +168,9 @@ pub struct FileResult {
 
 /// Final severity of a finding: common capabilities weigh more in install
 /// scripts, and everything weighs one level less in tests and examples.
-pub fn effective_sev(rule: &Rule, file: &str, extra: &Extra) -> &'static str {
+pub fn effective_sev(rule: &Rule, base: &'static str, file: &str, extra: &Extra) -> &'static str {
     let d = rule.def;
-    let mut sev = d.sev;
+    let mut sev = base;
     if extra.install
         && d.kind == "suspeita"
         && (sev == "info" || sev == "minor")
@@ -361,23 +356,118 @@ fn is_comment_start(t: &str) -> bool {
         || (t.starts_with("...") && t[3..].chars().next().is_some_and(char::is_whitespace))
 }
 
+/// A finding produced by a check written in code (`structure.rs`, `flow.rs`, `iac.rs`).
+#[derive(Debug, Clone)]
+pub struct Hit {
+    pub rule: &'static str,
+    /// Line, starting at 1.
+    pub line: u32,
+    /// Column of the finding inside the line, in bytes.
+    pub col: usize,
+    pub detail: Option<String>,
+}
+
+impl Hit {
+    pub fn new(rule: &'static str, line: usize, col: usize) -> Hit {
+        Hit { rule, line: line as u32 + 1, col, detail: None }
+    }
+
+    pub fn with(rule: &'static str, line: usize, col: usize, detail: String) -> Hit {
+        Hit { rule, line: line as u32 + 1, col, detail: Some(detail) }
+    }
+}
+
+/// A finding that was left out of the report, and why.
+#[derive(Debug, Clone)]
+pub struct Suppressed {
+    pub rule: usize,
+    pub line: u32,
+    pub by: By,
+    pub reason: Option<String>,
+}
+
+/// Width of one indentation level in a file of a language that nests by indentation.
+fn indent_unit(lines: &[&str]) -> usize {
+    let mut unit = usize::MAX;
+    for l in lines.iter().take(4000) {
+        if l.trim().is_empty() {
+            continue;
+        }
+        let lead = l.len() - l.trim_start().len();
+        if lead == 0 {
+            continue;
+        }
+        let width = if l.starts_with('\t') { 1 } else { lead };
+        unit = unit.min(width);
+    }
+    if unit == usize::MAX {
+        4
+    } else {
+        unit.max(1)
+    }
+}
+
+/// What the project decided to leave out in one file: the `molosk-ignore` comments of
+/// the file and the `[[ignore]]` entries of `molosk.toml` whose paths cover it.
+struct Silencer<'a> {
+    comments: Option<Suppressions>,
+    entries: Vec<&'a Ignore>,
+    molosk: bool,
+}
+
+impl<'a> Silencer<'a> {
+    fn new(file: &str, lines: &[&str], profile: &'a Profile) -> Silencer<'a> {
+        if profile.show_all {
+            return Silencer { comments: None, entries: Vec::new(), molosk: false };
+        }
+        let comments = (profile.comments || !profile.markers.is_empty()).then(|| Suppressions::parse(lines, &profile.markers)).filter(|c| !c.is_empty());
+        Silencer { comments, entries: profile.ignores.iter().filter(|e| e.covers(file)).collect(), molosk: profile.comments }
+    }
+
+    fn is_empty(&self) -> bool {
+        self.comments.is_none() && self.entries.is_empty()
+    }
+
+    /// Why a finding of `rule` on this line (starting at 1) is left out, if it is.
+    fn check(&self, rule: &Rule, line: u32, text: &str, severity: &str) -> Option<(By, Option<String>)> {
+        if self.comments.as_ref().is_some_and(|c| c.silences(rule, line, self.molosk)) && comment_can_silence(rule, severity) {
+            return Some((By::Comment, None));
+        }
+        self.entries.iter().find(|e| e.matches(rule, text)).map(|e| (By::Config, e.reason.clone()))
+    }
+}
+
+fn applies(scope: Scope, is_test: bool, minified: bool) -> bool {
+    match scope {
+        Scope::Prod => !(is_test || minified),
+        Scope::Tests => is_test && !minified,
+        Scope::Any => true,
+    }
+}
+
 /// Analyzes a file. `file` is the path relative to the root, with "/".
 /// `install` means the file runs during installation or the build.
-pub fn analyze_file(file: &str, text: &str, install: bool) -> Option<FileResult> {
+pub fn analyze_file(file: &str, text: &str, install: bool, profile: &Profile) -> Option<FileResult> {
     let ext = ext_of(file);
     let base = base_of(file);
-    let lang = if base == "package.json" { "json" } else { lang_of_ext(&ext)? };
+    let json = base == "package.json";
+    let lang = if json { None } else { Some(lang::refine(lang::detect(file)?, file, text)?) };
+    if lang.is_some_and(|l| profile.skip_langs.contains(&l.id)) {
+        return None;
+    }
     let is_test = is_test_path(file);
     let lines: Vec<&str> = text.split('\n').map(|l| l.strip_suffix('\r').unwrap_or(l)).collect();
     let code_lines = lines.iter().filter(|l| !l.trim().is_empty()).count() as u64;
     let longest = lines.iter().map(|l| l.len()).max().unwrap_or(0);
-    let minified = lang == "js"
+    let minified = lang.is_some_and(|l| l.id == "js")
         && code_lines > 0
         && (text.len() as f64 / code_lines as f64 > 400.0 || (longest > 5000 && code_lines < 60));
 
     let mut res = FileResult {
         file: file.to_string(),
-        language: language_name(&ext, &base),
+        language: lang.map_or("JSON", |l| lang::display_name(l, file)),
+        lang: lang.map_or("json", |l| l.id),
+        measured: lang.is_none_or(|l| l.legacy || l.class == lang::Class::Code),
         total_lines: if text.is_empty() { 0 } else { lines.len() as u64 - u64::from(text.ends_with('\n')) },
         code_lines,
         minified,
@@ -387,7 +477,7 @@ pub fn analyze_file(file: &str, text: &str, install: bool) -> Option<FileResult>
     let base_extra = Extra { install, test: is_test, soft: false, detail: None };
 
     // package.json: install hooks
-    if lang == "json" {
+    let Some(lang) = lang else {
         let Ok(j) = serde_json::from_str::<serde_json::Value>(text) else { return Some(res) };
         for hook in ["preinstall", "install", "postinstall", "prepare"] {
             let Some(cmd) = j.get("scripts").and_then(|s| s.get(hook)).and_then(|c| c.as_str()) else { continue };
@@ -418,28 +508,110 @@ pub fn analyze_file(file: &str, text: &str, install: bool) -> Option<FileResult>
                 res.findings.push(RawFinding { rule: rules::by_id("S061").index, line, snippet: snippet.clone(), code: code.clone(), extra: as_install });
             }
         }
+        finish(&mut res, &lines, &Silencer::new(file, &lines, profile), profile);
         return Some(res);
+    };
+    let silencer = Silencer::new(file, &lines, profile);
+
+    // the code without comments and without the contents of strings, position by position
+    let masked = (!minified).then(|| lang::mask(text, lang));
+    let code_view: Vec<&str> = masked.as_ref().map(|m| m.code.split('\n').map(|l| l.strip_suffix('\r').unwrap_or(l)).collect()).unwrap_or_default();
+    let view_of = |i: usize, view: View| -> &str {
+        match view {
+            View::Code if !code_view.is_empty() => code_view[i],
+            _ => lines[i],
+        }
+    };
+
+    // ----- which expressions apply to this file -----
+    struct Active<'a> {
+        rule: &'a Rule,
+        pat: Option<&'a Pattern>,
+    }
+    let total = profile.total();
+    let mut active: Vec<Active> = Vec::new();
+    let mut whole: Vec<Active> = Vec::new();
+    for rule in profile.rules() {
+        let d = rule.def;
+        // a rule that is off still tells the combined rules what the file can do
+        if !(profile.enabled(rule.index) || d.cap.is_some()) || !applies(rule.scope, is_test, minified) {
+            continue;
+        }
+        if rule.custom && !profile.custom_applies(rule, file) {
+            continue;
+        }
+        if d.func == Some("hiddenUrl") {
+            if lang::covers(d.langs, lang) {
+                active.push(Active { rule, pat: None });
+            }
+            continue;
+        }
+        for pat in &rule.patterns {
+            if !lang::covers(pat.langs, lang) || pat.except.contains(&lang.id) || !(pat.ext.is_empty() || pat.ext.contains(&ext.as_str())) {
+                continue;
+            }
+            let hay = match (pat.view, &masked) {
+                (View::Code, Some(m)) => m.code.as_str(),
+                _ => text,
+            };
+            // an expression that matches nowhere in the file is not tried line by line
+            if !pat.file_ok(text) || !pat.may_match(hay) {
+                continue;
+            }
+            if pat.multi {
+                whole.push(Active { rule, pat: Some(pat) });
+            } else {
+                active.push(Active { rule, pat: Some(pat) });
+            }
+        }
     }
 
-    let all = rules::compiled();
-    let active: Vec<&Rule> = all
-        .iter()
-        .filter(|r| {
-            let d = r.def;
-            (r.re.is_some() || d.func == Some("hiddenUrl"))
-                && d.langs.contains(&lang)
-                && (d.ext.is_empty() || d.ext.contains(&ext.as_str()))
-                // bugs, smells and hotspots: only in readable production code
-                && !(d.kind != "suspeita" && d.id != "V001" && (is_test || minified))
-        })
-        .collect();
-
-    let mut per_rule = vec![0u32; all.len()];
+    let mut per_rule = vec![0u32; total];
+    // (rule, line) already recorded: an expression that crosses lines runs after the ones
+    // that look at one line, so the last line alone would not tell
+    let mut recorded: std::collections::HashSet<(usize, u32)> = std::collections::HashSet::new();
     let mut depth: i64 = 0;
     let mut max_depth: i64 = 0;
     let mut decisions_n: u64 = 0;
     let mut long_lines = 0u32;
     let mut comment = false;
+    let th = &profile.thresholds;
+    let unit = if lang.blocks == lang::Blocks::Indent && !lang.legacy { indent_unit(&lines) } else { 4 };
+    // `once`: a rule with several expressions counts a line only once
+    let mut record = |res: &mut FileResult, rule: &Rule, i: usize, start: usize, end: usize, detail: Option<String>, once: bool| {
+        let d = rule.def;
+        if !recorded.insert((rule.index, i as u32)) && once {
+            return;
+        }
+        if let Some(c) = d.cap {
+            res.caps.insert(c);
+        }
+        if !profile.enabled(rule.index) {
+            return;
+        }
+        // what the project left out does not take the place of a finding that stays
+        if !silencer.is_empty() {
+            let severity = effective_sev(rule, profile.base_severity(rule), file, &base_extra);
+            if let Some((by, reason)) = silencer.check(rule, (i + 1) as u32, lines[i], severity) {
+                res.suppressed.push(Suppressed { rule: rule.index, line: (i + 1) as u32, by, reason });
+                return;
+            }
+        }
+        let seen = per_rule[rule.index];
+        per_rule[rule.index] = seen + 1;
+        if seen < d.max {
+            let line = &lines[i][..floor_boundary(lines[i], 60_000)];
+            let (start, end) = (start.min(line.len()), end.min(line.len()));
+            res.findings.push(RawFinding {
+                rule: rule.index,
+                line: (i + 1) as u32,
+                snippet: snippet_of(line, start, end, rule.secret),
+                // a rule that finds secrets: what it matched is hidden in the excerpt too
+                code: Some(if rule.secret { excerpt::build_hiding(&lines, i, start, end) } else { excerpt::build(&lines, i, start) }),
+                extra: Extra { detail, ..base_extra.clone() },
+            });
+        }
+    };
 
     for (i, raw) in lines.iter().enumerate() {
         if raw.trim().is_empty() {
@@ -447,76 +619,154 @@ pub fn analyze_file(file: &str, text: &str, install: bool) -> Option<FileResult>
         }
         let t = raw.trim_start();
         // comments: most rules do not look at them
-        let mut is_comment = comment
-            || (is_comment_start(t) && !(lang == "cs" && t.starts_with('#')) && !(lang == "rs" && t.starts_with("#[")));
-        if lang != "py" && lang != "sh" {
-            if !comment && t.starts_with("/*") {
-                is_comment = true;
+        let is_comment = if lang.legacy {
+            let mut is_comment = comment || (is_comment_start(t) && !(lang.id == "cs" && t.starts_with('#')) && !(lang.id == "rs" && t.starts_with("#[")));
+            if lang.id != "py" && lang.id != "sh" {
+                if !comment && t.starts_with("/*") {
+                    is_comment = true;
+                }
+                if t.contains("/*") && !t.contains("*/") {
+                    comment = true;
+                } else if comment && t.contains("*/") {
+                    comment = false;
+                }
             }
-            if t.contains("/*") && !t.contains("*/") {
-                comment = true;
-            } else if comment && t.contains("*/") {
-                comment = false;
-            }
-        }
-        if !minified && raw.len() > 300 && !is_comment {
+            is_comment
+        } else {
+            masked.as_ref().is_some_and(|m| m.comment_only[i])
+        };
+        if !minified && raw.len() > th.line_length as usize && !is_comment {
             long_lines += 1;
         }
         if !is_comment {
-            decisions_n += count_decisions(raw);
-            if !minified && lang != "py" {
-                if raw.len() < 2000 {
-                    for b in raw.bytes() {
-                        if b == b'{' {
-                            depth += 1;
-                            max_depth = max_depth.max(depth);
-                        } else if b == b'}' {
-                            depth = (depth - 1).max(0);
+            // the first languages are measured on the line as written, as they always were
+            let measured = if lang.legacy { raw } else { view_of(i, View::Code) };
+            decisions_n += count_decisions(measured);
+            match lang.blocks {
+                lang::Blocks::Indent => {
+                    let lead = raw.len() - t.len();
+                    let level = if raw.starts_with('\t') { lead } else { lead / unit };
+                    max_depth = max_depth.max(level as i64);
+                }
+                _ if lang.id == "sh" && lang.legacy && minified => {}
+                lang::Blocks::None if !lang.legacy => {}
+                _ => {
+                    if !minified && measured.len() < 2000 {
+                        for b in measured.bytes() {
+                            if b == b'{' {
+                                depth += 1;
+                                max_depth = max_depth.max(depth);
+                            } else if b == b'}' {
+                                depth = (depth - 1).max(0);
+                            }
                         }
                     }
                 }
-            } else if lang == "py" {
-                max_depth = max_depth.max(((raw.len() - t.len()) / 4) as i64);
             }
         }
-        let line = &raw[..floor_boundary(raw, 60_000)];
-        for r in &active {
-            let d = r.def;
-            if is_comment && !d.keep_comments {
-                continue;
-            }
+        let cut = floor_boundary(raw, 60_000);
+        for a in &active {
+            let d = a.rule.def;
             let clock = timing::start();
-            let (hit, detail) = if r.re.is_some() {
-                (r.find(line), None)
-            } else {
-                match hidden_url(line) {
+            let (hit, detail) = match a.pat {
+                Some(pat) => {
+                    if is_comment && !(d.keep_comments && pat.view == View::Raw) {
+                        timing::stop(clock, a.rule.index);
+                        continue;
+                    }
+                    let hay = view_of(i, pat.view);
+                    (pat.find(&hay[..cut.min(hay.len())]), None)
+                }
+                None if is_comment => (None, None),
+                None => match hidden_url(&raw[..cut]) {
                     Some(detail) => (Some((0, 0)), Some(detail)),
                     None => (None, None),
-                }
+                },
             };
-            timing::stop(clock, r.index);
-            let Some((start, end)) = hit else { continue };
-            if let Some(c) = d.cap {
-                res.caps.insert(c);
+            timing::stop(clock, a.rule.index);
+            if let Some((start, end)) = hit {
+                record(&mut res, a.rule, i, start, end, detail, true);
             }
-            let seen = per_rule[r.index];
-            per_rule[r.index] = seen + 1;
-            if seen < d.max {
-                let mask = d.id == "V001" || d.id == "V002";
-                res.findings.push(RawFinding {
-                    rule: r.index,
-                    line: (i + 1) as u32,
-                    snippet: snippet_of(line, start, end, mask),
-                    code: Some(excerpt::build(&lines, i, start)),
-                    extra: Extra { detail, ..base_extra.clone() },
-                });
+        }
+    }
+
+    // ----- expressions that run over the whole file -----
+    if !whole.is_empty() {
+        let mut starts: Vec<usize> = vec![0];
+        starts.extend(text.bytes().enumerate().filter(|(_, b)| *b == b'\n').map(|(i, _)| i + 1));
+        for a in &whole {
+            let Some(pat) = a.pat else { continue };
+            let hay = match (pat.view, &masked) {
+                (View::Code, Some(m)) => m.code.as_str(),
+                _ => text,
+            };
+            let clock = timing::start();
+            let mut from = 0;
+            let mut tries = 0;
+            while let Some((start, end)) = pat.matcher().find_at(hay, from) {
+                from = end.max(start + 1);
+                while from < hay.len() && !hay.is_char_boundary(from) {
+                    from += 1;
+                }
+                tries += 1;
+                if tries > 2000 {
+                    break;
+                }
+                let i = starts.partition_point(|s| *s <= start) - 1;
+                if masked.as_ref().is_some_and(|m| m.comment_only[i]) && !a.rule.def.keep_comments {
+                    continue;
+                }
+                let last = starts.partition_point(|s| *s < end.max(start + 1)) - 1;
+                let block_end = starts.get(last + 1).map_or(hay.len(), |s| s - 1);
+                if pat.not_matcher().is_some_and(|not| not.is_match(&hay[starts[i]..block_end])) {
+                    continue;
+                }
+                let col = start - starts[i];
+                record(&mut res, a.rule, i, col, col + (end - start).min(lines[i].len().saturating_sub(col)), None, true);
             }
+            timing::stop(clock, a.rule.index);
+        }
+    }
+
+    // ----- checks written in code: the shape of the program, and infrastructure files -----
+    let mut functions: Option<u64> = None;
+    if let Some(m) = masked.as_ref() {
+        let ctx = Ctx { file, lang, text, lines: &lines, code: &code_view, comment_only: &m.comment_only, is_test, profile };
+        let mut hits: Vec<Hit> = Vec::new();
+        match lang.class {
+            lang::Class::Code => {
+                let clock = timing::start();
+                let out = structure::analyze(&ctx);
+                timing::blocks(clock);
+                functions = out.functions;
+                res.imports = out.imports;
+                hits = out.hits;
+            }
+            lang::Class::Config => hits = iac::analyze(&ctx),
+            lang::Class::Markup => {}
+        }
+        hits.sort_by_key(|h| (h.line, h.col));
+        for h in hits {
+            let Some(rule) = rules::find_id(h.rule) else { continue };
+            let i = (h.line.max(1) - 1) as usize;
+            if i >= lines.len() || !applies(rule.scope, is_test, minified) {
+                continue;
+            }
+            // a check in code does not repeat what an expression of the same rule already found on the line
+            if res.findings.iter().any(|f| f.rule == rule.index && f.line == h.line) && h.detail.is_none() {
+                continue;
+            }
+            record(&mut res, rule, i, h.col, h.col, h.detail, false);
         }
     }
     res.hits = per_rule.iter().enumerate().filter(|(_, &n)| n > 0).map(|(i, &n)| (i, n)).collect();
 
     // whole-file rules
-    let funcs_n = if text.len() < 2_000_000 { funcs().find_iter(text).count() as u64 } else { 0 };
+    let funcs_n = match functions {
+        Some(n) if !lang.legacy => n,
+        _ if text.len() < 2_000_000 => funcs().find_iter(text).count() as u64,
+        _ => 0,
+    };
     res.decisions = decisions_n;
     res.functions = funcs_n.max(1);
     let add = |res: &mut FileResult, id: &str, snippet: String, extra: Extra| {
@@ -524,17 +774,17 @@ pub fn analyze_file(file: &str, text: &str, install: bool) -> Option<FileResult>
     };
     if minified {
         add(&mut res, "S019", t!("detail.minified", kb = text.len() / 1024, lines = code_lines), base_extra.clone());
-    } else if !is_test {
-        if decisions_n > 250 {
+    } else if !is_test && res.measured {
+        if decisions_n > u64::from(th.file_complexity) {
             add(&mut res, "C010", t!("detail.decisions", decisions = decisions_n, lines = code_lines), base_extra.clone());
         }
-        if max_depth > 6 {
+        if max_depth > i64::from(th.file_nesting) {
             add(&mut res, "C011", t!("detail.nesting", depth = max_depth), base_extra.clone());
         }
-        if code_lines > 1500 {
+        if code_lines > u64::from(th.file_lines) {
             add(&mut res, "C012", t!("detail.lines", lines = code_lines), base_extra.clone());
         }
-        if long_lines > 3 {
+        if long_lines > th.long_lines {
             add(&mut res, "C013", t!("detail.long_lines", n = long_lines), base_extra.clone());
         }
         if code_lines > 150 && decisions_n as f64 / code_lines as f64 > 0.6 && max_depth > 7 {
@@ -560,7 +810,7 @@ pub fn analyze_file(file: &str, text: &str, install: bool) -> Option<FileResult>
     let (net, shell, eval) = (has("net"), has("shell"), has("eval"));
     let (envall, secretfile, blob) = (has("envall"), has("secretfile"), has("blob"));
     // machine fingerprinting: needs several signals in the same file
-    if lang == "js" || lang == "py" {
+    if lang.id == "js" || lang.id == "py" {
         let marks = fingerprint_marks().iter().filter(|re| re.is_match(text)).count();
         if marks >= 4 && net {
             add(
@@ -601,13 +851,42 @@ pub fn analyze_file(file: &str, text: &str, install: bool) -> Option<FileResult>
             Extra { soft: true, ..base_extra.clone() },
         );
     }
-    if lang == "msbuild" && msbuild_exec().is_match(text) {
+    if lang.id == "msbuild" && msbuild_exec().is_match(text) {
         add(&mut res, "S060", t!("detail.msbuild").into(), base_extra.clone());
     }
     if nuget_ps1().is_match(&base) {
         add(&mut res, "S060", t!("detail.nuget", file = base), base_extra.clone());
     }
+    finish(&mut res, &lines, &silencer, profile);
     Some(res)
+}
+
+/// Applies what the project decided to the findings that are about the whole file
+/// (the ones found line by line were already checked when they were found).
+fn finish(res: &mut FileResult, lines: &[&str], silencer: &Silencer, profile: &Profile) {
+    res.findings.retain(|f| profile.enabled(f.rule));
+    res.hits.retain(|(rule, _)| profile.enabled(*rule));
+    if silencer.is_empty() {
+        return;
+    }
+    let file = res.file.clone();
+    let mut out: Vec<Suppressed> = Vec::new();
+    res.findings.retain(|f| {
+        let rule = profile.rule(f.rule);
+        let text = lines.get((f.line.max(1) - 1) as usize).copied().unwrap_or("");
+        let severity = effective_sev(rule, profile.base_severity(rule), &file, &f.extra);
+        // a finding about the whole file sits on line 1 without being about that line:
+        // only a file-wide comment or an entry of molosk.toml leaves it out
+        let line = if f.code.is_none() { 0 } else { f.line };
+        match silencer.check(rule, line, if f.code.is_none() { "" } else { text }, severity) {
+            Some((by, reason)) => {
+                out.push(Suppressed { rule: f.rule, line: f.line, by, reason });
+                false
+            }
+            None => true,
+        }
+    });
+    res.suppressed.extend(out);
 }
 
 /// Rule performance diagnostics: with `MOLOSK_TIMING=1`, the time spent
@@ -620,7 +899,7 @@ pub mod timing {
     fn table() -> Option<&'static Vec<AtomicU64>> {
         static CELL: OnceLock<Option<Vec<AtomicU64>>> = OnceLock::new();
         CELL.get_or_init(|| {
-            std::env::var_os("MOLOSK_TIMING").filter(|v| !v.is_empty()).map(|_| (0..crate::rules::RULES.len()).map(|_| AtomicU64::new(0)).collect())
+            std::env::var_os("MOLOSK_TIMING").filter(|v| !v.is_empty()).map(|_| (0..crate::rules::compiled().len()).map(|_| AtomicU64::new(0)).collect())
         })
         .as_ref()
     }
@@ -630,14 +909,37 @@ pub mod timing {
     }
 
     pub fn stop(clock: Option<Instant>, rule: usize) {
-        if let (Some(t), Some(table)) = (clock, table()) {
-            table[rule].fetch_add(t.elapsed().as_nanos() as u64, Ordering::Relaxed);
+        // the rules written by a project come after the built-in ones and are not timed
+        if let (Some(t), Some(slot)) = (clock, table().and_then(|table| table.get(rule))) {
+            slot.fetch_add(t.elapsed().as_nanos() as u64, Ordering::Relaxed);
+        }
+    }
+
+    static BLOCKS: AtomicU64 = AtomicU64::new(0);
+
+    /// Time of the checks that read the blocks of a file.
+    pub fn blocks(clock: Option<Instant>) {
+        if let Some(t) = clock {
+            BLOCKS.fetch_add(t.elapsed().as_nanos() as u64, Ordering::Relaxed);
+        }
+    }
+
+    static COMPILED: AtomicU64 = AtomicU64::new(0);
+    static EXPRESSIONS: AtomicU64 = AtomicU64::new(0);
+
+    /// Time spent preparing the expressions of the checks on blocks, part of the time above.
+    pub fn compiled(clock: Option<Instant>) {
+        if let Some(t) = clock {
+            COMPILED.fetch_add(t.elapsed().as_nanos() as u64, Ordering::Relaxed);
+            EXPRESSIONS.fetch_add(1, Ordering::Relaxed);
         }
     }
 
     pub fn report() {
         let Some(table) = table() else { return };
-        let mut rows: Vec<(u64, &str)> = table.iter().enumerate().map(|(i, n)| (n.load(Ordering::Relaxed), crate::rules::RULES[i].id)).collect();
+        eprintln!("molosk: time of the checks on blocks (sum across threads): {} ms", BLOCKS.load(Ordering::Relaxed) / 1_000_000);
+        eprintln!("molosk:   of which {} expressions prepared: {} ms", EXPRESSIONS.load(Ordering::Relaxed), COMPILED.load(Ordering::Relaxed) / 1_000_000);
+        let mut rows: Vec<(u64, &str)> = table.iter().enumerate().map(|(i, n)| (n.load(Ordering::Relaxed), crate::rules::compiled()[i].def.id)).collect();
         rows.sort_by_key(|r| std::cmp::Reverse(r.0));
         let total: u64 = rows.iter().map(|r| r.0).sum();
         eprintln!("molosk: time per rule (sum across threads): {} ms", total / 1_000_000);

@@ -1,0 +1,94 @@
+{
+  "groups": {
+    "Design": "Diseño",
+    "Dead code": "Código muerto",
+    "Tests": "Pruebas"
+  },
+  "rules": {
+    "C020": {
+      "title": "Función demasiado larga",
+      "why": "Una función con tantas líneas hace varias cosas a la vez: es difícil ponerle nombre, probarla y cambiarla sin romper otra cosa.",
+      "fix": "Divídala en funciones más pequeñas, cada una con una sola tarea y un nombre que diga lo que hace."
+    },
+    "C021": {
+      "title": "Función con demasiados caminos",
+      "why": "Cada rama, bucle y operador booleano añade un camino por la función, y cada camino necesita una prueba. Por encima del límite, seguro que algunos están sin probar.",
+      "fix": "Mueva los grupos de condiciones a funciones propias, salga antes de la función en vez de anidar y reemplace las cadenas largas de condiciones por una tabla o por polimorfismo."
+    },
+    "C022": {
+      "title": "Función difícil de seguir",
+      "why": "La complejidad cognitiva cuenta las ramas y los bucles de una función y pondera cada uno según la profundidad a la que está anidado. Un valor alto significa que quien lee tiene que retener muchas condiciones a la vez.",
+      "fix": "Salga antes de la función para quitar anidamiento, dé nombre a las condiciones complejas y extraiga los bloques anidados a funciones."
+    },
+    "C023": {
+      "title": "Ramas y bucles anidados a demasiada profundidad",
+      "why": "El código que está dentro de varios niveles de if, for, while y try es difícil de leer, y es fácil equivocarse con las condiciones que llevan hasta él.",
+      "fix": "Invierta las condiciones y salga antes, o mueva el bloque interno a una función propia."
+    },
+    "C024": {
+      "title": "Clase demasiado grande",
+      "why": "Una clase con tantos métodos o líneas ha asumido varias responsabilidades (una clase Dios, God class): todo cambio la toca y no se puede probar de forma aislada.",
+      "fix": "Agrupe los métodos según aquello con lo que trabajan y mueva cada grupo a una clase propia."
+    },
+    "C025": {
+      "title": "El archivo depende de demasiados módulos",
+      "why": "Un archivo que importa tantos módulos está acoplado a una gran parte del sistema: un cambio en cualquiera de ellos puede romperlo, y es difícil reutilizarlo o probarlo por separado.",
+      "fix": "Divida el archivo por responsabilidades, o ponga una interfaz más pequeña delante de los módulos que usa."
+    },
+    "C026": {
+      "title": "Función vacía",
+      "why": "Una función con el cuerpo vacío y sin comentario puede ser un trabajo que nunca se terminó, y quien la llama no puede saber que no pasa nada.",
+      "fix": "Impleméntela, elimínela o deje en el cuerpo un comentario que diga por qué está vacía a propósito."
+    },
+    "C047": {
+      "title": "Dos funciones con el mismo cuerpo",
+      "why": "El mismo código escrito dos veces hay que corregirlo dos veces, y tarde o temprano solo se corrige una de las copias.",
+      "fix": "Conserve una y haga que la otra la llame, o elimine la copia."
+    },
+    "C050": {
+      "title": "El nombre de la función no sigue la convención del lenguaje",
+      "why": "Los nombres que siguen la convención del lenguaje se leen sin esfuerzo; los que no, hacen que el código parezca escrito por otra persona y ocultan qué es una función, un tipo o una constante.",
+      "fix": "Cámbiele el nombre: PascalCase en C#, camelCase en Java, snake_case en Python y Ruby."
+    },
+    "C051": {
+      "title": "El nombre del tipo no sigue la convención del lenguaje",
+      "why": "En la mayoría de los lenguajes los tipos se escriben en PascalCase; un tipo con nombre de variable o de función se lee mal en cada uso.",
+      "fix": "Cambie el nombre del tipo a PascalCase."
+    },
+    "C110": {
+      "title": "Prueba sin aserciones",
+      "why": "Una prueba que no comprueba nada solo falla cuando el código lanza una excepción: suma a las cifras de cobertura sin proteger ningún comportamiento.",
+      "fix": "Haga aserciones sobre el resultado o sobre el efecto de la llamada, o indique la excepción que se espera."
+    },
+    "C115": {
+      "title": "Dos pruebas con el mismo cuerpo",
+      "why": "Dos pruebas con el mismo cuerpo comprueban lo mismo dos veces; por lo general una se copió y nunca se cambió para probar el otro caso.",
+      "fix": "Cambie la copia para que cubra el caso al que estaba destinada, use una prueba parametrizada o elimínela."
+    },
+    "C117": {
+      "title": "`FirstOrDefault` en una lista o un array donde `Find` hace lo mismo",
+      "why": "`FirstOrDefault` con una condición sirve para cualquier secuencia: recorre los elementos con un enumerador. Una `List<T>` y un array tienen su propia búsqueda, `Find` y `Array.Find`, que lee los elementos directamente y es más rápida en la mayoría de las versiones de .NET. En código que se ejecuta muchas veces, la diferencia se nota.",
+      "fix": "En una lista, use `Find`. En un array, use `Array.Find`."
+    },
+    "C100": {
+      "title": "Archivos que se importan entre sí en círculo",
+      "why": "Cuando los archivos dependen unos de otros en círculo, ninguno se puede entender, probar ni reutilizar sin los demás, y el orden en que se cargan empieza a importar: un valor puede estar todavía sin definir cuando se usa por primera vez.",
+      "fix": "Mueva lo que necesitan ambos lados a un tercer archivo que no dependa de ninguno, o invierta la dependencia con una interfaz o un callback."
+    },
+    "C107": {
+      "title": "Dependencia que el proyecto prohíbe",
+      "why": "El proyecto indica en molosk.toml que esta parte del código no debe depender de aquella. Un import que cruza esa línea ata capas que debían cambiar por separado.",
+      "fix": "Dependa de una abstracción que pertenezca a la capa que importa y deje que el otro lado la implemente, o mueva el código a la capa que le corresponde."
+    },
+    "C106": {
+      "title": "Clase con grupos de métodos que no comparten nada",
+      "why": "Los métodos de esta clase se reparten en grupos que usan campos distintos y nunca se llaman entre sí. La clase está haciendo más de un trabajo, y cada uno es más difícil de encontrar, de probar y de cambiar.",
+      "fix": "Divida la clase siguiendo esos grupos, cada uno con los campos que usa."
+    },
+    "B029": {
+      "title": "Se descarta el resultado de una llamada",
+      "why": "Esta llamada no cambia nada por sí sola: devuelve un valor nuevo, o un valor que indica si funcionó. Al descartar el resultado, la línea no hace nada, o un fallo pasa desapercibido.",
+      "fix": "Use el valor que devuelve la llamada: asígnelo, o compruébelo y trate el fallo."
+    }
+  }
+}

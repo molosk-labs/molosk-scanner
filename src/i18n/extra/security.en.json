@@ -1,0 +1,257 @@
+{
+  "groups": {
+    "Access control": "Access control",
+    "Authentication": "Authentication",
+    "Data exposure": "Data exposure",
+    "Files": "Files",
+    "Configuration": "Configuration",
+    "Browser": "Browser"
+  },
+  "rules": {
+    "H021": {
+      "title": "Request value used in a database filter without a type check",
+      "why": "A field of the request goes into the filter as it came. With JSON or with extended query strings the value can be an object such as {\"$ne\": null} in place of a text, which matches records the client should not get.",
+      "fix": "Convert the value to the type you expect before using it (String(x), Number(x), int(x)), or validate the request with a schema, and compare with $eq when the driver allows it."
+    },
+    "H022": {
+      "title": "Request data written to the log",
+      "why": "A value from the request is written to the log as it came. Line breaks in it create false log entries, and the log may end up holding personal data or secrets sent by the client.",
+      "fix": "Log request data as a separate field of a structured log (JSON), or remove line breaks first, and leave out fields that may carry personal data or secrets."
+    },
+    "H023": {
+      "title": "Request data placed in a response header",
+      "why": "A value from the request is written to a response header. If line breaks reach the header, a client can add headers or split the response; most servers refuse them today, but not all.",
+      "fix": "Accept only the values you expect, or remove CR and LF from the value before setting the header."
+    },
+    "H024": {
+      "title": "Protection against cross-site request forgery turned off",
+      "why": "With the CSRF check off, a page on another site can make the browser of a signed-in user send requests that change data, using the user's session cookie.",
+      "fix": "Leave the protection on for everything that uses cookies. Turn it off only for endpoints that authenticate each request with a token in a header, and say so in a comment."
+    },
+    "H025": {
+      "title": "Requests from any site are accepted (CORS)",
+      "why": "The server tells browsers that pages from any origin may read its answers. Together with cookies or with data that depends on the network the user is in, another site can read what belongs to the user.",
+      "fix": "List the origins that need access. Keep \"*\" only for data that is public and never combine it with credentials; do not copy the Origin header of the request into the answer."
+    },
+    "H026": {
+      "title": "Cookie without the Secure or HttpOnly flag",
+      "why": "Without Secure the cookie also travels over plain HTTP, where it can be read on the way. Without HttpOnly a script injected in the page can read it and take over the session.",
+      "fix": "Set Secure and HttpOnly on session and authentication cookies, and SameSite=Lax or Strict as well."
+    },
+    "H027": {
+      "title": "Endpoint open to anyone",
+      "why": "The setting lets requests through without a signed-in user: every route at once, or a route that changes data. If that was not the intention, anyone on the network can call it.",
+      "fix": "Require authentication by default and open only the routes that must be public, by name: the sign-in page, health checks, webhooks that verify a signature."
+    },
+    "H028": {
+      "title": "A check of the access token is turned off",
+      "why": "The token is read without checking who issued it, who it is for or whether it has expired, or its contents are used without verifying it at all. Tokens made for another service, or old ones, are then accepted.",
+      "fix": "Keep the checks of issuer, audience and expiry on, require HTTPS for the metadata of the identity provider, and take decisions only from a token that was verified with the key."
+    },
+    "H029": {
+      "title": "Secret written to the log or to the output",
+      "why": "A password, token or key is printed or logged. Logs are kept for a long time, copied to other systems and read by many people, so the secret ends up outside the place that protects it.",
+      "fix": "Do not log the value. Log that it was received, its length or its last four characters when that is needed to investigate a problem."
+    },
+    "H030": {
+      "title": "Error details sent to the client",
+      "why": "The stack trace or the text of the exception goes into the response. It shows file paths, library versions, queries and sometimes data, which helps whoever is looking for a way in.",
+      "fix": "Log the error on the server with an identifier and send the client a general message with that identifier. Turn off error pages with details outside development."
+    },
+    "H031": {
+      "title": "Upload saved under the name sent by the client",
+      "why": "The name of the file comes from the client and is used to build the path on disk. A name such as ../../app.py writes outside the folder, and an extension such as .php or .jsp can turn the upload into code that the server runs.",
+      "fix": "Generate the name on the server (a UUID) and keep the original name only as data. Check the extension and the type against a list of allowed ones, limit the size, and store uploads outside the folders the web server runs code from."
+    },
+    "H032": {
+      "title": "Copy without a size limit",
+      "why": "strcpy, strcat, sprintf and similar functions write until the source ends, whatever the size of the destination. If the source can be longer, memory next to the buffer is overwritten.",
+      "fix": "Use the version that takes the size of the destination and check the result: snprintf(dst, sizeof dst, \"%s\", src), strlcpy and strlcat where they exist, strncat with the space that is left. In C++ use std::string."
+    },
+    "H033": {
+      "title": "Temporary file with a name that can be guessed",
+      "why": "mktemp, tmpnam and fixed names in /tmp give a name that another user of the machine can guess. That user can create the file or a link first and make the program write somewhere else or read planted data.",
+      "fix": "Ask the system to create and open the file in one step: mkstemp in C, tempfile.NamedTemporaryFile or mkstemp in Python, fs.mkdtemp in Node.js, Files.createTempFile in Java, os.CreateTemp in Go, Tempfile in Ruby, tempnam with a private folder in PHP."
+    },
+    "H034": {
+      "title": "Password protected by a fast hash or by few rounds",
+      "why": "MD5 and the SHA family are made to be fast, so billions of guesses per second can be tried against a leaked table. The same goes for bcrypt and PBKDF2 when the cost or the number of rounds is low.",
+      "fix": "Use a function made for passwords, with a random salt per user: Argon2id, scrypt or bcrypt with a cost of 10 or more, or PBKDF2 with 600,000 rounds of SHA-256. Use the password API of the framework when there is one."
+    },
+    "H035": {
+      "title": "Secret kept in storage that is not protected",
+      "why": "A token or password is saved in the browser's storage, in the app's preferences or in a similar place. Any script in the page, a backup of the device or another program with access to the files can read it.",
+      "fix": "In the browser, keep session tokens in a cookie with HttpOnly and Secure. In apps, use the Keychain on iOS, EncryptedSharedPreferences or the Keystore on Android, flutter_secure_storage in Flutter."
+    },
+    "H036": {
+      "title": "App allows connections without encryption",
+      "why": "The setting lets the app talk over plain HTTP. On a shared or public network, what the app sends and receives can be read and changed on the way.",
+      "fix": "Remove the setting and use HTTPS for every address. If one host really needs HTTP, open the exception for that host only, in the network security configuration on Android or in NSExceptionDomains on iOS."
+    },
+    "H037": {
+      "title": "Risky setting in the Android manifest",
+      "why": "The app can be debugged, lets its data be copied by a backup, or opens a component to every other app without asking for a permission. Each of these gives another app or someone with the device a way to the app's data.",
+      "fix": "Do not set android:debuggable by hand (the build sets it for debug builds), set android:allowBackup to false or limit what is backed up, and give exported components a permission or set android:exported to false."
+    },
+    "H038": {
+      "title": "Protection turned off in a configuration file",
+      "why": "A setting in this file turns off a protection or shows more than it should: certificate checks, error pages with details, request validation, management endpoints, directory listings, access without a password.",
+      "fix": "Put the setting back to its safe value. If it is needed during development, keep it in a file that is used only there and make sure the production configuration does not include it."
+    },
+    "H039": {
+      "title": "Request data bound to an object as a whole",
+      "why": "Every field of the request is copied to the record. A client can add fields the form never had, such as role, isAdmin or the owner of the record, and they are saved with the rest.",
+      "fix": "Copy only the fields the operation accepts: pick them one by one or through a DTO or schema, params.require(...).permit(...) in Rails, $request->validated() or only() with $fillable in Laravel."
+    },
+    "H040": {
+      "title": "Messages between windows without checking the origin",
+      "why": "postMessage with \"*\" delivers the message to whatever page is in that window, and a message listener that does not look at event.origin accepts messages from any site. Data can leak or the page can be driven from outside.",
+      "fix": "Give postMessage the exact origin of the destination, and in the listener compare event.origin with the origins you expect before using event.data."
+    },
+    "H041": {
+      "title": "Link opens a new tab without rel=\"noopener\"",
+      "why": "The page opened by target=\"_blank\" receives a reference to the page that opened it and can send it to another address, such as a copy of your sign-in page. Current browsers protect this by default; older ones do not.",
+      "fix": "Add rel=\"noopener noreferrer\" to links that open in a new tab."
+    },
+    "H042": {
+      "title": "Script from another site without an integrity check",
+      "why": "The page runs a script served by another site and has no integrity attribute. If that site or its CDN is changed or taken over, the new code runs in your page with full access to it.",
+      "fix": "Add integrity=\"sha384-...\" and crossorigin=\"anonymous\" to the tag, pointing at a fixed version of the file, or serve a copy of the script from your own site."
+    },
+    "H043": {
+      "title": "Web view with access to files or to the app's code",
+      "why": "The setting lets pages shown inside the app read local files, call code of the app or skip the browser's protections. A page with injected script, or any page the view is taken to, gains that access.",
+      "fix": "Keep these settings at their safe defaults. Show only your own content in a view that has a bridge to the app, check the address before loading, and in Electron keep contextIsolation on and nodeIntegration off, exposing what is needed through a preload script."
+    },
+    "H044": {
+      "title": "File checked and then used by name",
+      "why": "The program checks a file by its name and opens or changes it afterwards. Between the two steps another process can replace the file or put a link in its place, and the check no longer says anything about what is opened.",
+      "fix": "Open the file first and check the open file with fstat, or use flags that make the open itself fail when the file is not what is expected, such as O_NOFOLLOW, O_CREAT with O_EXCL, or openat."
+    },
+    "H045": {
+      "title": "IP address written in the code",
+      "why": "An IP address in the code ties the program to one network. When the address changes the code has to change too, and the address tells whoever reads the code or the binary how the internal network is laid out.",
+      "fix": "Read the address from the configuration or from an environment variable, or use a name that DNS resolves."
+    },
+    "H048": {
+      "title": "Fixed salt or initialization vector",
+      "why": "The salt or the initialization vector is a value written in the code. With the same salt, equal passwords give equal hashes and one table attacks every user; with the same vector, equal messages give equal ciphertext and, in modes such as GCM and CTR, the key stream is exposed.",
+      "fix": "Generate a new random value for each password and for each message with the system's secure generator, and store it next to the result. It does not need to be secret, it needs to be different every time."
+    },
+    "H049": {
+      "title": "Regular expression written with request data",
+      "why": "The pattern comes from the request. A client can send an expression that takes a very long time to evaluate and keep the server busy, or one that matches more than the code expects.",
+      "fix": "Escape the value so it is treated as plain text (re.escape, Pattern.quote, Regex.Escape, preg_quote, Regexp.escape, a helper such as escapeRegExp in JavaScript), or use a plain text search when no pattern is needed."
+    },
+    "H050": {
+      "title": "Archive unpacked without checking its entries",
+      "why": "The names and sizes inside the archive are trusted. An entry called ../../file writes outside the destination folder, and a small archive can expand into gigabytes and fill the disk.",
+      "fix": "For each entry, resolve the final path and check that it stays inside the destination folder, refuse links, and limit the number of entries and the total size written."
+    },
+    "H051": {
+      "title": "LDAP filter built by joining text",
+      "why": "The filter is assembled by joining text with a variable. If the variable can hold what a user typed, characters such as *, ( and ) change the filter.",
+      "fix": "Escape the value for LDAP filters before joining it, with the function of your library: escape_filter_chars, Filter.encodeValue, LdapFilterEncode, ldap_escape, ldap.EscapeFilter."
+    },
+    "H052": {
+      "title": "XPath expression built by joining text",
+      "why": "The expression is assembled by joining text with a variable. If the variable can hold what a user typed, a quote in it changes what the expression selects.",
+      "fix": "Pass the value as an XPath variable when the library supports it, or accept only the characters you expect before building the expression."
+    },
+    "H053": {
+      "title": "Secret sent in the address of a request",
+      "why": "A password, token or key goes in the query string. Addresses are saved in server and proxy logs, in the browser history and in the Referer header, so the secret is copied to places that do not protect it.",
+      "fix": "Send the secret in a header, such as Authorization, or in the body of a POST request."
+    },
+    "H054": {
+      "title": "Protocol without encryption",
+      "why": "FTP, Telnet and mail without TLS send everything as plain text, the password included. Anyone on the path can read and change what is sent.",
+      "fix": "Use the encrypted version: SFTP or FTPS in place of FTP, SSH in place of Telnet, and SMTP, IMAP and POP3 over TLS (SMTP_SSL or starttls(), EnableSsl = true)."
+    },
+    "H056": {
+      "title": "Escaping of templates or request validation turned off",
+      "why": "With automatic escaping off, every value written to the page goes out as it is, and one forgotten value is enough for a script injection (XSS). The same goes for turning off the validation of what the request carries.",
+      "fix": "Leave automatic escaping on and mark as safe only the few values that are HTML on purpose: select_autoescape() in Jinja2, html/template in Go, the default settings of Twig, Handlebars and Razor."
+    },
+    "H057": {
+      "title": "Variable used as the format string",
+      "why": "The format of printf, syslog or NSLog is a variable. If its text can come from outside the program, %x and %n in it read and write memory; compilers warn about this for the same reason.",
+      "fix": "Give a fixed format and pass the text as an argument: printf(\"%s\", text), syslog(LOG_INFO, \"%s\", text), NSLog(@\"%@\", text)."
+    },
+    "V010": {
+      "title": "Request data used as a database query (NoSQL injection)",
+      "why": "The request body or query string is handed to the database as the filter itself. A client can send operators such as $ne, $gt or $where in place of a value and read or change records that are not theirs.",
+      "fix": "Build the filter field by field and convert each value to the type you expect (String(x), int(x), a schema validator). Never pass req.body, request.json or $_GET as the filter, and do not put request data in $where."
+    },
+    "V011": {
+      "title": "Request data placed in an LDAP filter",
+      "why": "The LDAP filter is assembled with a value that comes from the request. Characters such as *, ( and ) change the filter, which lets a client log in as someone else or list the directory.",
+      "fix": "Escape the value for LDAP filters before using it: ldap.filter.escape_filter_chars or filter_format in Python, Filter.encodeValue or LdapEncoder.filterEncode in Java, Encoder.LdapFilterEncode in .NET, ldap_escape in PHP, ldap.EscapeFilter in Go."
+    },
+    "V012": {
+      "title": "Request data placed in an XPath expression",
+      "why": "The XPath expression is assembled with a value that comes from the request. A quote in the value changes the expression, so a client can read parts of the document it should not see or skip a check.",
+      "fix": "Pass the value as an XPath variable (XPathVariableResolver in Java, XsltArgumentList or a compiled expression with variables in .NET, the keyword arguments of xpath() in lxml) or accept only the characters you expect before building the expression."
+    },
+    "V013": {
+      "title": "Page or XML built with request data",
+      "why": "A value from the request is joined to HTML or XML text without being escaped. In a page this runs the attacker's script in the visitor's browser (XSS); in an XML document it adds or replaces elements.",
+      "fix": "Let a template engine or an XML writer build the output, because they escape values by default. When writing by hand, escape first: html.escape in Python, htmlspecialchars in PHP, Encode.forHtml or StringEscapeUtils.escapeHtml4 in Java, HtmlEncoder or WebUtility.HtmlEncode in .NET, html.EscapeString in Go, textContent in the browser."
+    },
+    "V014": {
+      "title": "Server fetches an address that comes from the request (SSRF)",
+      "why": "The address of an outgoing request is taken from the request the server received. A client can point it at internal services, at the cloud metadata address or at local files, and read the answer.",
+      "fix": "Do not let the client choose the address. Keep a list of allowed hosts and compare the parsed host with it, refuse private and loopback addresses after resolving the name, and turn off redirects for this call."
+    },
+    "V015": {
+      "title": "Redirect to an address that comes from the request",
+      "why": "The destination of the redirect is taken from the request without a check. A link to your site can then send the visitor to a fake page that asks for their password.",
+      "fix": "Redirect only to paths of your own site or to a list of known addresses: url_has_allowed_host_and_scheme in Django, Url.IsLocalUrl or LocalRedirect in ASP.NET, a check that the value starts with a single \"/\" elsewhere."
+    },
+    "V016": {
+      "title": "Request data decides which code runs",
+      "why": "A value from the request is evaluated as code, or names the class, method, module or file to load. A client can run commands on the server or reach code that was never meant to be called from outside.",
+      "fix": "Never evaluate request data. Map the accepted values to the functions or classes they stand for (a dictionary or a switch) and refuse everything else."
+    },
+    "V017": {
+      "title": "Template written with request data",
+      "why": "The text of the template itself comes from the request. Template engines can call code, so a client that writes the template can read the server's secrets or run commands.",
+      "fix": "Keep templates in files and pass request data only as values to fill in: render_template(\"page.html\", name=name), res.render(\"page\", { name }). If users must write templates, use an engine built for that, such as a sandboxed or logic-less one."
+    },
+    "V020": {
+      "title": "Token accepted without checking its signature",
+      "why": "The token is read with the signature check turned off, or the \"none\" algorithm is accepted. Anyone can write a token with any user and any role, and the application will believe it.",
+      "fix": "Always verify the signature with the key and name the accepted algorithms: jwt.verify(token, key, { algorithms: [\"RS256\"] }), jwt.decode(token, key, algorithms=[\"RS256\"]), parseSignedClaims in jjwt, RequireSignedTokens = true in .NET."
+    },
+    "V021": {
+      "title": "Password written inside a connection string or URL",
+      "why": "The address of a database or service carries the user and the password in the code or in a file of the repository. Whoever can read the repository, a build log or a leaked copy can use the account.",
+      "fix": "Take the password out of the file and change it, since it is in the history. Read it from an environment variable or a secret store, and build the connection string at run time."
+    },
+    "V022": {
+      "title": "Input read without a size limit",
+      "why": "gets and scanf with a plain %s write as many bytes as the input has, whatever the size of the buffer. A longer input overwrites memory next to it, which crashes the program or lets an attacker run code.",
+      "fix": "Use fgets(buf, sizeof buf, stdin) in place of gets, and give scanf a width one below the size of the buffer, such as %63s for char buf[64]."
+    },
+    "V023": {
+      "title": "Text from outside used as the format string",
+      "why": "The format of printf, syslog or NSLog comes straight from the command line or from the environment. Whoever starts the program can put %x and %n in it and read or write memory.",
+      "fix": "Give a fixed format and pass the text as an argument: printf(\"%s\", text), syslog(LOG_INFO, \"%s\", text), NSLog(@\"%@\", text)."
+    },
+    "V024": {
+      "title": "Old SSL or TLS version accepted",
+      "why": "SSL 2, SSL 3, TLS 1.0 and TLS 1.1 have known attacks and are no longer accepted by browsers or by standards such as PCI DSS. A connection that negotiates one of them can be read or changed on the way.",
+      "fix": "Require TLS 1.2 or newer: SslProtocols.Tls12 | Tls13 or the system default in .NET, MinVersion: tls.VersionTLS12 in Go, ssl.TLSVersion.TLSv1_2 in Python, minVersion: \"TLSv1.2\" in Node.js, ssl_protocols TLSv1.2 TLSv1.3 in nginx."
+    },
+    "V025": {
+      "title": "Cryptographic key too short",
+      "why": "An RSA, DSA or Diffie-Hellman key below 2048 bits can be broken with resources that are available today, which exposes everything protected or signed with it.",
+      "fix": "Generate keys of 2048 bits or more (3072 for data that must stay secret for many years), or use an elliptic curve such as P-256 or Ed25519."
+    },
+    "V026": {
+      "title": "Secret written in a configuration file",
+      "why": "A password, token or key has its value in a configuration file of the repository. Whoever can read the repository or a copy of it can use the secret, and it stays in the history after being removed.",
+      "fix": "Change the secret, then keep only its name in the file and read the value from an environment variable or a secret store. Keep files with real values, such as .env, out of the repository and commit an example file with empty values."
+    }
+  }
+}

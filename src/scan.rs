@@ -23,6 +23,8 @@ pub struct Options {
     pub no_deps: bool,
     pub no_code: bool,
     pub osv_url: String,
+    /// What the project changes in the analysis (rules, severities, ignores, thresholds, its own rules).
+    pub profile: crate::profile::Profile,
 }
 
 fn display_path(p: &Path) -> String {
@@ -30,34 +32,84 @@ fn display_path(p: &Path) -> String {
     s.strip_prefix(r"\\?\").unwrap_or(&s).to_string()
 }
 
-fn find_lock(root: &Path, manifest_rel: &str) -> Option<(String, String)> {
-    let base = manifest_rel.rsplit('/').next().unwrap_or(manifest_rel);
-    let dir = manifest_rel.rfind('/').map(|i| &manifest_rel[..i]).unwrap_or("");
-    let join = |d: &str, n: &str| if d.is_empty() { n.to_string() } else { format!("{d}/{n}") };
-    if base.eq_ignore_ascii_case("package.json") {
-        for name in ["package-lock.json", "npm-shrinkwrap.json"] {
-            let rel = join(dir, name);
-            if let Some(text) = walk::read_text(&root.join(&rel)) {
-                return Some((rel, text));
-            }
+fn join_rel(dir: &str, name: &str) -> String {
+    if dir.is_empty() {
+        name.to_string()
+    } else {
+        format!("{dir}/{name}")
+    }
+}
+
+/// Reads a lock file of the project. Like the walk, it follows no links: a lock
+/// file that is a link (or sits in a linked folder) could point outside the project.
+fn read_lock(root: &Path, rel: &str) -> Option<String> {
+    let mut path = root.to_path_buf();
+    let mut parts = rel.split('/').peekable();
+    while let Some(part) = parts.next() {
+        path.push(part);
+        let kind = std::fs::symlink_metadata(&path).ok()?.file_type();
+        if kind.is_symlink() || kind.is_file() != parts.peek().is_none() {
+            return None;
         }
+    }
+    walk::read_text(&path)
+}
+
+/// Looks for `name` in `dir` and then in each folder above it, up to the root.
+fn find_upwards(root: &Path, dir: &str, name: &str) -> Option<(String, String)> {
+    let mut d = dir.to_string();
+    loop {
+        let rel = join_rel(&d, name);
+        if let Some(text) = read_lock(root, &rel) {
+            return Some((rel, text));
+        }
+        if d.is_empty() {
+            return None;
+        }
+        d = d.rfind('/').map(|i| d[..i].to_string()).unwrap_or_default();
+    }
+}
+
+/// Gradle: the `gradle.lockfile` next to the build file and the version catalog
+/// (`gradle/libs.versions.toml`), which sits at the root of the build. Both go to
+/// the manifest reader in one text; the path shown is the lock file's, or the
+/// catalog's when there is no lock file.
+fn gradle_lock(root: &Path, dir: &str) -> Option<(String, String)> {
+    let lock_rel = join_rel(dir, "gradle.lockfile");
+    let lock = read_lock(root, &lock_rel);
+    let catalog = find_upwards(root, dir, "gradle/libs.versions.toml");
+    if lock.is_none() && catalog.is_none() {
         return None;
     }
-    if base.eq_ignore_ascii_case("Cargo.toml") {
+    let text = manifest::gradle_lock_text(lock.as_deref(), catalog.as_ref().map(|(_, text)| text.as_str()));
+    let rel = if lock.is_some() { lock_rel } else { catalog.map(|(rel, _)| rel).unwrap_or(lock_rel) };
+    Some((rel, text))
+}
+
+/// The lock file of a manifest: path (relative to the root) and content.
+fn find_lock(root: &Path, manifest_rel: &str) -> Option<(String, String)> {
+    let base = manifest_rel.rsplit('/').next().unwrap_or(manifest_rel).to_ascii_lowercase();
+    let dir = manifest_rel.rfind('/').map(|i| &manifest_rel[..i]).unwrap_or("");
+    let names: &[&str] = match base.as_str() {
         // the lock file sits at the workspace root: search from the manifest's folder upwards
-        let mut d = dir.to_string();
-        loop {
-            let rel = join(&d, "Cargo.lock");
-            if let Some(text) = walk::read_text(&root.join(&rel)) {
-                return Some((rel, text));
-            }
-            if d.is_empty() {
-                return None;
-            }
-            d = d.rfind('/').map(|i| d[..i].to_string()).unwrap_or_default();
-        }
-    }
-    None
+        "cargo.toml" => return find_upwards(root, dir, "Cargo.lock"),
+        "build.gradle" | "build.gradle.kts" => return gradle_lock(root, dir),
+        // the others sit next to the manifest; the first one found is used
+        "package.json" => &["package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "pnpm-lock.yaml"],
+        "pyproject.toml" => &["poetry.lock", "uv.lock", "pdm.lock"],
+        "pipfile" => &["Pipfile.lock"],
+        "composer.json" => &["composer.lock"],
+        "gemfile" => &["Gemfile.lock"],
+        "pubspec.yaml" => &["pubspec.lock"],
+        "package.swift" => &["Package.resolved"],
+        "mix.exs" => &["mix.lock"],
+        b if b.ends_with(".csproj") || b.ends_with(".fsproj") || b.ends_with(".vbproj") => &["packages.lock.json"],
+        _ => &[],
+    };
+    names.iter().find_map(|name| {
+        let rel = join_rel(dir, name);
+        read_lock(root, &rel).map(|text| (rel, text))
+    })
 }
 
 fn empty_code() -> CodeReport {
@@ -81,6 +133,8 @@ fn empty_code() -> CodeReport {
         verdict: t!("code.not_analyzed").into(),
         worst_suspicion: None,
         note: None,
+        suppressed: Vec::new(),
+        customization: None,
     }
 }
 
@@ -121,6 +175,7 @@ pub fn run(opts: &Options) -> Result<(Report, Vec<String>), String> {
             all_paths: tree.all_paths,
             files_seen: tree.files_seen,
             skipped: tree.skipped,
+            profile: &opts.profile,
         });
         crate::analyze::timing::report();
         let n = unreadable.into_inner();
@@ -169,6 +224,8 @@ pub fn run(opts: &Options) -> Result<(Report, Vec<String>), String> {
             locked: d.locked,
             local: d.local,
             checked: false,
+            license: d.license,
+            malicious: false,
             vulns: Vec::new(),
         })
         .collect();
@@ -211,10 +268,13 @@ pub fn run(opts: &Options) -> Result<(Report, Vec<String>), String> {
             }
         }
     }
-    for d in &deps {
+    for d in &mut deps {
         if d.vulns.is_empty() {
             continue;
         }
+        // OSV lists the packages reported as malicious under ids that start with `MAL-`
+        d.malicious = d.vulns.iter().any(|v| v.id.starts_with("MAL-"));
+        vs.malicious += usize::from(d.malicious);
         vs.deps_affected += 1;
         vs.total += d.vulns.len();
         for v in &d.vulns {
@@ -224,6 +284,9 @@ pub fn run(opts: &Options) -> Result<(Report, Vec<String>), String> {
     if vs.truncated {
         warnings.push(t!("warn.truncated").into());
     }
+
+    // the rules of the findings, with the ones the project wrote: what the reports explain
+    let rule_info = crate::report::rule_info(&code.findings, &opts.profile.rules().collect::<Vec<_>>());
 
     let report = Report {
         code_shared: false,
@@ -248,6 +311,12 @@ pub fn run(opts: &Options) -> Result<(Report, Vec<String>), String> {
         dependencies: deps,
         vulnerabilities: vs,
         gate: GateResult::default(),
+        suppressed: code.suppressed,
+        customization: code.customization,
+        coverage: None,
+        licenses: None,
+        baseline: None,
+        rule_info,
     };
     Ok((report, warnings))
 }

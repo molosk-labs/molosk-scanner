@@ -41,6 +41,110 @@ private = [
 # 任一评级（可疑性、安全性、可靠性、可维护性）
 # 达到或差于以下值时判定失败：A、B、C、D 或 E。
 # fail_on_rating = "D"
+# 依赖存在达到或超过以下严重程度的已知漏洞时判定失败：critical、high、moderate 或 low。
+# fail_on_vulnerability = "high"
+# 可接受的最低行覆盖率（百分比）。需要覆盖率报告（见 [coverage]）。
+# min_coverage = 80
+# 可接受的最高重复行占比和最高技术债务比率（百分比）。
+# max_duplication = 5
+# max_debt_ratio = 10
+# 每种类型可接受的最多问题数：suspicious、vuln、hotspot、bug、smell 或 total。
+# max_findings = { vuln = 0, bug = 0 }
+# 使用 --baseline 时，门禁只看新出现的问题。
+# new_code_only = true
+
+# 运行哪些规则。`molosk rules` 会列出全部规则及其 id、分组和标签。
+[rules]
+# "recommended"（默认）、"strict"（包含可选规则）或 "security"（不含代码异味）。
+# profile = "recommended"
+# 关闭和开启的规则。选择器可以是 id（"C003"）、前缀（"C0*"）、"type:smell"、
+# "group:tests" 或 "tag:cwe-89"。`enable` 在 `disable` 之后生效。
+# disable = ["C003", "type:smell"]
+# enable = ["C121"]
+# 为规则指定其他严重程度：blocker、critical、major、minor 或 info。
+# severity = { C003 = "info", "tag:cwe-89" = "blocker" }
+
+# 不计入报告的问题。所有键都可省略：`rules`（选择器）、`paths`、
+# `pattern`（对该行测试的正则表达式）、`reason` 和 `expires`（YYYY-MM-DD）。
+# [[ignore]]
+# rules = ["V002"]
+# paths = ["tests/**", "**/*.fixture.json"]
+# reason = "测试数据"
+# expires = "2027-12-31"
+
+# 在代码中，一条注释可以屏蔽一个问题。`:` 之后的内容是原因。
+#   // molosk-ignore V003: <原因>    本行
+#   // molosk-ignore-next-line H002    下一行
+#   // molosk-ignore-file C020         整个文件
+#   // molosk-ignore-start C0*  ...  // molosk-ignore-end
+[suppress]
+# false：不理会这些注释。
+# comments = true
+# 其他可屏蔽所在行的标记。
+# markers = ["NOSONAR"]
+
+# 各项度量的上限。下面的值是默认值。
+[thresholds]
+# function_lines = 100
+# function_complexity = 20
+# cognitive_complexity = 15
+# parameters = 8
+# nesting = 4
+# class_methods = 35
+# class_lines = 1000
+# imports = 40
+# file_complexity = 250
+# file_nesting = 6
+# file_lines = 1500
+# line_length = 300
+# long_lines = 3
+# duplicated_lines = 40
+
+# 自定义规则：每条规则一个正则表达式。它们与其他规则一起运行，并出现在
+# `molosk rules` 中。只有 `id`、`title` 和 `pattern` 是必填的。
+# [[rule]]
+# id = "ACME001"
+# title = "直接使用旧版客户端"
+# description = "LegacyClient 绕过了重试策略。"
+# fix = "请使用 ResilientClient。"
+# type = "smell"
+# severity = "major"
+# languages = ["cs", "js"]
+# pattern = 'new\s+LegacyClient\('
+# not = 'ResilientClient'
+# paths = ["src/**"]
+# exclude = ["src/legacy/**"]
+# type：smell（默认）、bug、vuln、hotspot 或 suspicious。severity：blocker、critical、
+# major（默认）、minor 或 info。`not`：该行同时匹配它时不报告。
+# 其他键：file_has、file_not、multiline、code_only、comments、secret、scope、max、debt、tags。
+
+# 不参与分析的语言。`molosk rules --languages` 会列出已知的语言。
+[languages]
+# disable = ["sql", "html"]
+
+# 测试覆盖率报告（LCOV、Cobertura、JaCoCo、Clover、OpenCover、Go、Istanbul）。
+# 扫描器只读取它们，从不运行测试。留空：尝试常见位置。
+[coverage]
+# reports = ["coverage/lcov.info"]
+
+# 依赖的许可证，按 SPDX id 填写。`deny` 会使门禁失败；设置 `allow` 后，
+# 其他许可证都会被报告。
+[licenses]
+# deny = ["AGPL-3.0-only", "GPL-3.0-only"]
+# allow = ["MIT", "Apache-2.0", "BSD-3-Clause", "ISC"]
+
+# 项目自己的请求数据。`sources`：读取请求数据的表达式，作为扫描器已知来源的补充。
+# `sanitizers`：结果安全的函数，或用于检查该值的函数。
+[flow]
+# sources = ['ctx\.input\(', 'getParam\(']
+# sanitizers = ["safeUrl", "Acme.Security.Clean"]
+
+# 项目各部分之间不允许存在的依赖。`to` 可以是文件路径，
+# 也可以是导入语句中写的名称（可带 *）。
+# [[architecture.forbid]]
+# from = ["src/domain/**"]
+# to = ["src/infrastructure/**", "Acme.Infrastructure*"]
+# reason = "领域层不了解基础设施层"
 "#;
 
 pub static MESSAGES: &[(&str, &str)] = &[
@@ -111,6 +215,21 @@ pub static MESSAGES: &[(&str, &str)] = &[
     ("config.bad_server", "服务器地址无效：\"{url}\"（请使用 https://host，不含用户名、查询参数或片段）"),
     ("config.bad_severity", "严重程度无效：\"{value}\"（请使用 blocker、critical、major 或 minor）"),
     ("config.bad_rating", "评级无效：\"{value}\"（请使用 A、B、C、D 或 E）"),
+    ("config.bad_type", "规则类型无效：\"{value}\"（请使用 smell、bug、vuln、hotspot 或 suspicious）"),
+    ("config.bad_rule_severity", "严重程度无效：\"{value}\"（请使用 blocker、critical、major、minor 或 info）"),
+    ("config.bad_profile", "规则配置无效：\"{value}\"（请使用 recommended、strict 或 security）"),
+    ("config.unknown_rule", "\"{value}\" 不匹配任何规则（参见 `molosk rules`）"),
+    ("config.bad_threshold", "阈值 \"{name}\" 必须大于零"),
+    ("config.bad_language", "未知语言：\"{value}\"（参见 `molosk rules --languages`）"),
+    ("config.bad_pattern", "表达式无效：{err}"),
+    ("config.bad_rule", "规则 \"{id}\"：{err}"),
+    ("config.rule.duplicate", "该 id 已被另一条规则使用"),
+    ("config.rule.bad_id", "id 必须以字母开头，由 2 到 40 个字母、数字、\".\"、\"_\" 或 \"-\" 组成"),
+    ("config.rule.bad_title", "标题为必填项（一行，最多 200 个字符）"),
+    ("config.rule.bad_scope", "范围无效：\"{value}\"（请使用 prod、tests 或 all）"),
+    ("config.bad_ignore", "[[ignore]] 第 {n} 项：{err}"),
+    ("config.ignore.empty", "请至少填写 `rules`、`paths`、`pattern` 之一"),
+    ("config.ignore.bad_date", "日期无效 \"{value}\"（请使用 YYYY-MM-DD）"),
     ("walk.not_found", "找不到文件夹：{path}（{err}）"),
     ("walk.bad_exclude", "排除模式 \"{glob}\" 无效：{err}"),
     ("walk.bad_excludes", "排除模式无效：{err}"),
@@ -187,6 +306,41 @@ pub static MESSAGES: &[(&str, &str)] = &[
     ("vuln.reason.failed", "OSV 查询失败：{err}"),
     ("gate.reason.findings", "{n} 个问题的严重程度达到或超过{severity}"),
     ("gate.reason.rating", "{rating}评级为 {value}（门限：{limit} 或更差）"),
+    ("gate.reason.new_findings", "{n} 个新问题的严重程度达到或超过{severity}"),
+    ("gate.reason.coverage", "行覆盖率为 {value}%（最低要求：{limit}%）"),
+    ("gate.reason.no_coverage", "未找到覆盖率报告（最低覆盖率：{limit}%）"),
+    ("gate.reason.duplication", "重复行占 {value}%（门限：{limit}%）"),
+    ("gate.reason.debt", "技术债务比率为 {value}%（门限：{limit}%）"),
+    ("gate.reason.count", "{kind}类问题 {n} 个（门限：{limit}）"),
+    ("gate.reason.total", "共 {n} 个问题（门限：{limit}）"),
+    ("gate.reason.vulns", "依赖中有 {n} 个已知漏洞的严重程度达到或超过{severity}"),
+    ("gate.reason.license", "{n} 个依赖使用了项目拒绝的许可证"),
+    ("config.bad_gate_type", "[gate] max_findings 中的问题类型未知：\"{value}\"（请使用 suspicious、vuln、hotspot、bug、smell 或 total）"),
+    ("config.bad_vuln_severity", "漏洞严重程度无效：\"{value}\"（请使用 critical、high、moderate 或 low）"),
+    ("config.bad_percent", "[gate] {key} 中的百分比无效：{value}（请使用 0 到 100 之间的数字）"),
+    ("baseline.invalid", "{file} 不是由 `molosk scan --format json` 写出的报告"),
+    ("coverage.invalid", "{file} 不是扫描器能读取的覆盖率报告（LCOV、Cobertura、JaCoCo、Clover、OpenCover、Go 覆盖率文件或 Istanbul JSON）"),
+    ("coverage.outside", "{file}：molosk.toml 中列出的覆盖率报告必须位于项目内"),
+    ("sbom.bad_format", "SBOM 格式无效：\"{value}\"（请使用 cyclonedx 或 spdx）"),
+    ("sbom.saved", "SBOM 已写入 {path}（{format}，{n} 个组件）"),
+    ("text.coverage", "测试覆盖率：行 {lines}%（{covered}/{total}）{branches} · {source}"),
+    ("text.coverage_branches", "，分支 {rate}%"),
+    ("text.coverage_low", "覆盖最少：{list}"),
+    ("text.baseline", "与 {file} 比较：新增 {new} 个，已知 {known} 个，已消失 {fixed} 个"),
+    ("tag.new", "新"),
+    ("tag.optional", "可选"),
+    ("text.suppressed", "项目排除的问题：代码注释排除 {comment} 个，molosk.toml 排除 {config} 个"),
+    ("text.customization", "项目更改的规则：关闭 {disabled} 条，启用可选规则 {enabled} 条，自定义 {custom} 条"),
+    ("text.expired", "已过期、不再生效的 [[ignore]] 条目：{list}"),
+    ("text.licenses", "许可证：{known} 个依赖有声明，{unknown} 个没有"),
+    ("text.license_denied", "{name} {version}：许可证 {license} 被项目拒绝"),
+    ("text.license_not_allowed", "{name} {version}：许可证 {license} 不在项目接受的范围内"),
+    ("text.malicious", "恶意软件包：{list}"),
+    ("rules.languages_title", "扫描器读取的语言和文件类型（{n}）"),
+    ("rules.count", "{n} 条规则"),
+    ("rules.no_match", "没有与 \"{selector}\" 匹配的规则"),
+    ("rules.standards", "标准：{list}"),
+    ("rules.languages", "语言：{list}"),
     ("verdict.none", "未发现可疑手法。"),
     ("verdict.some", "{n} 个可疑信号；其中最严重的是：{title}。"),
     ("note.only_binaries", "该项目仅包含编译后的二进制文件：没有可读取的源代码。"),
@@ -209,6 +363,28 @@ pub static MESSAGES: &[(&str, &str)] = &[
     ("detail.decisions", "{lines} 行中有 {decisions} 个判断点"),
     ("detail.nesting", "{depth} 层嵌套"),
     ("detail.lines", "{lines} 行"),
+    ("detail.fn_lines", "{name}：{n} 行代码（上限：{max}）"),
+    ("detail.fn_complexity", "{name}：函数内有 {n} 条路径（上限：{max}）"),
+    ("detail.fn_cognitive", "{name}：认知复杂度 {n}（上限：{max}）"),
+    ("detail.fn_nesting", "{name}：嵌套 {n} 层（上限：{max}）"),
+    ("detail.fn_params", "{name}：{n} 个参数（上限：{max}）"),
+    ("detail.class_methods", "{name}：{n} 个方法（上限：{max}）"),
+    ("detail.class_lines", "{name}：{n} 行代码（上限：{max}）"),
+    ("detail.cohesion", "{name}：{n} 组方法之间不共享任何字段（{sizes} 个方法）"),
+    ("detail.imports", "{n} 个导入（上限：{max}）"),
+    ("detail.same_as", "与 {name}（第 {line} 行）的函数体相同"),
+    ("detail.cycle", "循环导入：{path}"),
+    ("detail.cycle_more", "{n} 个文件的循环导入：{path}"),
+    ("detail.layer", "导入了 {target}"),
+    ("detail.layer_reason", "导入了 {target}：{reason}"),
+    ("detail.flow", "{name}保存了第 {line} 行读取的请求数据"),
+    ("detail.flow_param", "{name} 由框架用请求数据填充"),
+    ("detail.flow_call", "{name} 在第 {line} 行的调用中收到请求数据"),
+    ("config.bad_layer", "[[architecture.forbid]] 条目需要 `from` 和 `to`"),
+    ("config.bad_sanitizer", "[flow] sanitizers 中的名称无效：\"{value}\"（请使用函数名，例如 clean 或 Acme.Security.Clean）"),
+    ("config.bad_source", "[flow] sources 中的表达式无效：\"{value}\"：{err}"),
+    ("config.source.empty", "它能匹配空文本，这样每一行都会被当作请求数据"),
+    ("detail.flow_own", "请求数据，由项目在 [flow] sources 中定义"),
     ("detail.long_lines", "{n} 行超过 300 个字符"),
     ("detail.dense", "{lines} 行中有 {decisions} 个判断，{depth} 层嵌套"),
     ("detail.fingerprint", "在具有网络访问的文件中收集了 {n} 类机器数据"),
@@ -437,6 +613,12 @@ pub static MESSAGES: &[(&str, &str)] = &[
     ("banner.md.code", "{lines} 行中有 {findings} 个问题 · 重复率 {duplication}%"),
     ("banner.md.vulns", "{total} 个已知漏洞，涉及 {libs} 个库"),
     ("banner.md.foot", "由 Molosk Scanner 在本次运行中生成。源代码未发送到任何地方。"),
+    ("banner.md.coverage_label", "测试覆盖率"),
+    ("banner.md.coverage", "行 {lines}%"),
+    ("banner.md.coverage_branches", "行 {lines}%，分支 {branches}%"),
+    ("banner.md.baseline_label", "与基线比较"),
+    ("banner.md.baseline", "新增 {new} 个，已知 {known} 个，已消失 {fixed} 个"),
+    ("banner.md.gate_failed", "质量门禁：未通过"),
     ("readme.note", "此区块由 Molosk Scanner（molosk readme）生成。请勿手动编辑：每次运行都会重写。"),
     ("readme.err.outside", "横幅文件夹（{dir}）必须位于项目内，README 才能引用它"),
     ("readme.err.markers", "README 中的 Molosk 标记不完整或重复。请只保留一对：<!-- molosk:start --> 和 <!-- molosk:end -->"),

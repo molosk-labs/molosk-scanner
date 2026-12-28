@@ -41,6 +41,110 @@ private = [
 # Falla si alguna nota (sospecha, seguridad, fiabilidad, mantenibilidad)
 # es esta o peor: A, B, C, D o E.
 # fail_on_rating = "D"
+# Falla si una dependencia tiene una vulnerabilidad conocida de esta gravedad o peor: critical, high, moderate o low.
+# fail_on_vulnerability = "high"
+# Cobertura de líneas mínima aceptada, en porcentaje. Necesita un informe de cobertura (vea [coverage]).
+# min_coverage = 80
+# Mayor proporción aceptada de líneas duplicadas y mayor índice de deuda técnica, en porcentaje.
+# max_duplication = 5
+# max_debt_ratio = 10
+# Mayor número aceptado de hallazgos por tipo: suspicious, vuln, hotspot, bug, smell o total.
+# max_findings = { vuln = 0, bug = 0 }
+# Con --baseline, la puerta mira solo los hallazgos que son nuevos.
+# new_code_only = true
+
+# Qué reglas se ejecutan. `molosk rules` las lista todas, con ids, grupos y etiquetas.
+[rules]
+# "recommended" (por defecto), "strict" (también las reglas opcionales) o "security" (sin code smells).
+# profile = "recommended"
+# Reglas apagadas y encendidas. Un selector es un id ("C003"), un prefijo ("C0*"), "type:smell",
+# "group:tests" o "tag:cwe-89". `enable` se aplica después de `disable`.
+# disable = ["C003", "type:smell"]
+# enable = ["C121"]
+# Otra gravedad para una regla: blocker, critical, major, minor o info.
+# severity = { C003 = "info", "tag:cwe-89" = "blocker" }
+
+# Hallazgos que quedan fuera del informe. Todas las claves son opcionales: `rules` (selectores), `paths`,
+# `pattern` (expresión regular probada en la línea), `reason` y `expires` (AAAA-MM-DD).
+# [[ignore]]
+# rules = ["V002"]
+# paths = ["tests/**", "**/*.fixture.json"]
+# reason = "datos de prueba"
+# expires = "2027-12-31"
+
+# En el código, un comentario silencia un hallazgo. Lo que viene después de `:` es el motivo.
+#   // molosk-ignore V003: <motivo>    esta línea
+#   // molosk-ignore-next-line H002    la línea siguiente
+#   // molosk-ignore-file C020         todo el archivo
+#   // molosk-ignore-start C0*  ...  // molosk-ignore-end
+[suppress]
+# false: esos comentarios no se respetan.
+# comments = true
+# Otros marcadores que silencian la línea en la que están.
+# markers = ["NOSONAR"]
+
+# Límites de las mediciones. Los valores de abajo son los predeterminados.
+[thresholds]
+# function_lines = 100
+# function_complexity = 20
+# cognitive_complexity = 15
+# parameters = 8
+# nesting = 4
+# class_methods = 35
+# class_lines = 1000
+# imports = 40
+# file_complexity = 250
+# file_nesting = 6
+# file_lines = 1500
+# line_length = 300
+# long_lines = 3
+# duplicated_lines = 40
+
+# Sus propias reglas: una expresión regular cada una. Se ejecutan con las demás y aparecen
+# en `molosk rules`. Solo `id`, `title` y `pattern` son obligatorios.
+# [[rule]]
+# id = "ACME001"
+# title = "Uso directo del cliente heredado"
+# description = "LegacyClient se salta la política de reintentos."
+# fix = "Use ResilientClient."
+# type = "smell"
+# severity = "major"
+# languages = ["cs", "js"]
+# pattern = 'new\s+LegacyClient\('
+# not = 'ResilientClient'
+# paths = ["src/**"]
+# exclude = ["src/legacy/**"]
+# type: smell (por defecto), bug, vuln, hotspot o suspicious. severity: blocker, critical,
+# major (por defecto), minor o info. `not`: la línea se deja en paz cuando también coincide con ella.
+# Otras claves: file_has, file_not, multiline, code_only, comments, secret, scope, max, debt, tags.
+
+# Lenguajes que quedan fuera del análisis. `molosk rules --languages` lista los conocidos.
+[languages]
+# disable = ["sql", "html"]
+
+# Informes de cobertura de pruebas (LCOV, Cobertura, JaCoCo, Clover, OpenCover, Go, Istanbul).
+# El escáner solo los lee: nunca ejecuta las pruebas. Vacío: se prueban los lugares habituales.
+[coverage]
+# reports = ["coverage/lcov.info"]
+
+# Licencias de las dependencias, por id SPDX. `deny` hace fallar la puerta; con `allow`, cualquier
+# otra licencia se señala.
+[licenses]
+# deny = ["AGPL-3.0-only", "GPL-3.0-only"]
+# allow = ["MIT", "Apache-2.0", "BSD-3-Clause", "ISC"]
+
+# Datos de la petición del proyecto. `sources`: expresiones que los leen, además de las que
+# el scanner ya conoce. `sanitizers`: funciones cuyo resultado es seguro, o que comprueban el valor.
+[flow]
+# sources = ['ctx\.input\(', 'getParam\(']
+# sanitizers = ["safeUrl", "Acme.Security.Clean"]
+
+# Dependencias que no deben existir entre las partes del proyecto. `to` acepta rutas
+# de archivos y nombres tal como se escriben en la importación (con *).
+# [[architecture.forbid]]
+# from = ["src/domain/**"]
+# to = ["src/infrastructure/**", "Acme.Infrastructure*"]
+# reason = "el dominio no conoce la infraestructura"
 "#;
 
 pub static MESSAGES: &[(&str, &str)] = &[
@@ -111,6 +215,21 @@ pub static MESSAGES: &[(&str, &str)] = &[
     ("config.bad_server", "dirección del servidor no válida: \"{url}\" (use https://host, sin usuario, query ni fragmento)"),
     ("config.bad_severity", "gravedad no válida: \"{value}\" (use blocker, critical, major o minor)"),
     ("config.bad_rating", "nota no válida: \"{value}\" (use A, B, C, D o E)"),
+    ("config.bad_type", "tipo de regla no válido: \"{value}\" (use smell, bug, vuln, hotspot o suspicious)"),
+    ("config.bad_rule_severity", "gravedad no válida: \"{value}\" (use blocker, critical, major, minor o info)"),
+    ("config.bad_profile", "perfil de reglas no válido: \"{value}\" (use recommended, strict o security)"),
+    ("config.unknown_rule", "\"{value}\" no corresponde a ninguna regla (vea `molosk rules`)"),
+    ("config.bad_threshold", "el límite \"{name}\" debe ser mayor que cero"),
+    ("config.bad_language", "lenguaje desconocido: \"{value}\" (vea `molosk rules --languages`)"),
+    ("config.bad_pattern", "expresión no válida: {err}"),
+    ("config.bad_rule", "regla \"{id}\": {err}"),
+    ("config.rule.duplicate", "este id ya lo usa otra regla"),
+    ("config.rule.bad_id", "el id debe empezar por una letra y tener de 2 a 40 letras, dígitos, \".\", \"_\" o \"-\""),
+    ("config.rule.bad_title", "el título es obligatorio (una línea, hasta 200 caracteres)"),
+    ("config.rule.bad_scope", "ámbito no válido: \"{value}\" (use prod, tests o all)"),
+    ("config.bad_ignore", "entrada [[ignore]] {n}: {err}"),
+    ("config.ignore.empty", "indique al menos uno entre `rules`, `paths` y `pattern`"),
+    ("config.ignore.bad_date", "fecha no válida \"{value}\" (use AAAA-MM-DD)"),
     ("walk.not_found", "carpeta no encontrada: {path} ({err})"),
     ("walk.bad_exclude", "patrón de exclusión no válido \"{glob}\": {err}"),
     ("walk.bad_excludes", "patrones de exclusión no válidos: {err}"),
@@ -187,6 +306,41 @@ pub static MESSAGES: &[(&str, &str)] = &[
     ("vuln.reason.failed", "la consulta a OSV falló: {err}"),
     ("gate.reason.findings", "{n} hallazgo(s) con gravedad {severity} o peor"),
     ("gate.reason.rating", "la nota de {rating} es {value} (límite: {limit} o peor)"),
+    ("gate.reason.new_findings", "{n} hallazgo(s) nuevo(s) con gravedad {severity} o peor"),
+    ("gate.reason.coverage", "la cobertura de líneas es {value}% (mínimo: {limit}%)"),
+    ("gate.reason.no_coverage", "no se encontró ningún informe de cobertura (cobertura mínima: {limit}%)"),
+    ("gate.reason.duplication", "las líneas duplicadas son {value}% (límite: {limit}%)"),
+    ("gate.reason.debt", "la tasa de deuda técnica es {value}% (límite: {limit}%)"),
+    ("gate.reason.count", "{n} hallazgo(s) del tipo {kind} (límite: {limit})"),
+    ("gate.reason.total", "{n} hallazgo(s) en total (límite: {limit})"),
+    ("gate.reason.vulns", "{n} vulnerabilidad(es) conocida(s) con gravedad {severity} o peor en las dependencias"),
+    ("gate.reason.license", "{n} dependencia(s) con una licencia rechazada por el proyecto"),
+    ("config.bad_gate_type", "tipo de hallazgo desconocido en [gate] max_findings: \"{value}\" (use suspicious, vuln, hotspot, bug, smell o total)"),
+    ("config.bad_vuln_severity", "gravedad de vulnerabilidad no válida: \"{value}\" (use critical, high, moderate o low)"),
+    ("config.bad_percent", "porcentaje no válido en [gate] {key}: {value} (use un número de 0 a 100)"),
+    ("baseline.invalid", "{file} no es un informe escrito por `molosk scan --format json`"),
+    ("coverage.invalid", "{file} no es un informe de cobertura que el escáner sepa leer (LCOV, Cobertura, JaCoCo, Clover, OpenCover, perfil de cobertura de Go o JSON de Istanbul)"),
+    ("coverage.outside", "{file}: los informes de cobertura indicados en molosk.toml deben estar dentro del proyecto"),
+    ("sbom.bad_format", "formato de SBOM no válido: \"{value}\" (use cyclonedx o spdx)"),
+    ("sbom.saved", "SBOM guardado en {path} ({format}, {n} componentes)"),
+    ("text.coverage", "Cobertura de pruebas: {lines}% de las líneas ({covered} de {total}){branches} · {source}"),
+    ("text.coverage_branches", ", {rate}% de las ramas"),
+    ("text.coverage_low", "Menos cubiertos: {list}"),
+    ("text.baseline", "Comparado con {file}: {new} nuevo(s), {known} ya conocido(s), {fixed} que ya no aparece(n)"),
+    ("tag.new", "nuevo"),
+    ("tag.optional", "opcional"),
+    ("text.suppressed", "Excluidos por el proyecto: {comment} por comentarios en el código, {config} por molosk.toml"),
+    ("text.customization", "Reglas cambiadas por el proyecto: {disabled} desactivada(s), {enabled} opcional(es) activada(s), {custom} propia(s)"),
+    ("text.expired", "Entradas [[ignore]] con la fecha vencida, que ya no se aplican: {list}"),
+    ("text.licenses", "Licencias: declarada en {known} dependencia(s), sin declarar en {unknown}"),
+    ("text.license_denied", "{name} {version}: la licencia {license} está rechazada por el proyecto"),
+    ("text.license_not_allowed", "{name} {version}: la licencia {license} no está entre las aceptadas por el proyecto"),
+    ("text.malicious", "PAQUETES MALICIOSOS: {list}"),
+    ("rules.languages_title", "Lenguajes y tipos de archivo que lee el escáner ({n})"),
+    ("rules.count", "{n} reglas"),
+    ("rules.no_match", "ninguna regla coincide con \"{selector}\""),
+    ("rules.standards", "Normas: {list}"),
+    ("rules.languages", "Lenguajes: {list}"),
     ("verdict.none", "No se encontró ninguna técnica sospechosa."),
     ("verdict.some", "{n} señal(es) sospechosa(s); la más grave: {title}."),
     ("note.only_binaries", "El proyecto solo trae binarios compilados: no hay código fuente que leer."),
@@ -209,6 +363,28 @@ pub static MESSAGES: &[(&str, &str)] = &[
     ("detail.decisions", "{decisions} puntos de decisión en {lines} líneas"),
     ("detail.nesting", "{depth} niveles de anidamiento"),
     ("detail.lines", "{lines} líneas"),
+    ("detail.fn_lines", "{name}: {n} líneas de código (límite: {max})"),
+    ("detail.fn_complexity", "{name}: {n} caminos por la función (límite: {max})"),
+    ("detail.fn_cognitive", "{name}: complejidad cognitiva {n} (límite: {max})"),
+    ("detail.fn_nesting", "{name}: {n} niveles de anidamiento (límite: {max})"),
+    ("detail.fn_params", "{name}: {n} parámetros (límite: {max})"),
+    ("detail.class_methods", "{name}: {n} métodos (límite: {max})"),
+    ("detail.class_lines", "{name}: {n} líneas de código (límite: {max})"),
+    ("detail.cohesion", "{name}: {n} grupos de métodos que no comparten ningún campo ({sizes} métodos)"),
+    ("detail.imports", "{n} imports (límite: {max})"),
+    ("detail.same_as", "mismo cuerpo que {name} (línea {line})"),
+    ("detail.cycle", "ciclo de importación: {path}"),
+    ("detail.cycle_more", "ciclo de importación de {n} archivos: {path}"),
+    ("detail.layer", "importa {target}"),
+    ("detail.layer_reason", "importa {target}: {reason}"),
+    ("detail.flow", "{name} guarda un dato de la petición leído en la línea {line}"),
+    ("detail.flow_param", "{name} lo rellena el framework con un dato de la petición"),
+    ("detail.flow_call", "{name} recibe un dato de la petición en la llamada de la línea {line}"),
+    ("config.bad_layer", "una entrada [[architecture.forbid]] necesita `from` y `to`"),
+    ("config.bad_sanitizer", "nombre no válido en [flow] sanitizers: \"{value}\" (use el nombre de una función, como clean o Acme.Security.Clean)"),
+    ("config.bad_source", "expresión no válida en [flow] sources: \"{value}\": {err}"),
+    ("config.source.empty", "coincide con un texto vacío, así que cada línea sería dato de la petición"),
+    ("detail.flow_own", "dato de la petición, tal como el proyecto lo define en [flow] sources"),
     ("detail.long_lines", "{n} líneas con más de 300 caracteres"),
     ("detail.dense", "{decisions} decisiones en {lines} líneas, {depth} niveles de anidamiento"),
     ("detail.fingerprint", "{n} tipos de datos de la máquina recogidos en un archivo con acceso a la red"),
@@ -437,6 +613,12 @@ pub static MESSAGES: &[(&str, &str)] = &[
     ("banner.md.code", "{findings} hallazgos en {lines} líneas · {duplication}% de duplicación"),
     ("banner.md.vulns", "{total} conocidas, en {libs} bibliotecas"),
     ("banner.md.foot", "Generado por Molosk Scanner en esta ejecución. El código fuente no se envió a ningún lugar."),
+    ("banner.md.coverage_label", "Cobertura de pruebas"),
+    ("banner.md.coverage", "{lines}% de las líneas"),
+    ("banner.md.coverage_branches", "{lines}% de las líneas, {branches}% de las ramas"),
+    ("banner.md.baseline_label", "Comparado con la base"),
+    ("banner.md.baseline", "{new} nuevo(s), {known} ya conocido(s), {fixed} que ya no aparece(n)"),
+    ("banner.md.gate_failed", "Puerta de calidad: no superada"),
     ("readme.note", "Bloque generado por Molosk Scanner (molosk readme). No lo edite a mano: se reescribe en cada ejecución."),
     ("readme.err.outside", "la carpeta de los banners ({dir}) debe estar dentro del proyecto, para que el README apunte a ella"),
     ("readme.err.markers", "los marcadores de Molosk en el README están incompletos o repetidos. Deje un solo par: <!-- molosk:start --> y <!-- molosk:end -->"),

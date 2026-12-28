@@ -1,0 +1,215 @@
+{
+  "groups": {
+    "Containers": "Contenedores",
+    "Kubernetes": "Kubernetes",
+    "Cloud": "Nube",
+    "Pipelines": "Pipelines"
+  },
+  "rules": {
+    "C120": {
+      "title": "Caché del gestor de paquetes dejada en la imagen",
+      "why": "Las listas de paquetes y los paquetes descargados se quedan en la capa y hacen que la imagen final sea más grande, más lenta de descargar y con más archivos que analizar, sin ningún beneficio en tiempo de ejecución.",
+      "fix": "Limpie en el mismo RUN (rm -rf /var/lib/apt/lists/*, dnf clean all), use apk add --no-cache y pip install --no-cache-dir, o monte la caché con RUN --mount=type=cache."
+    },
+    "C121": {
+      "title": "Imagen sin comprobación de estado",
+      "why": "Sin HEALTHCHECK, el runtime solo sabe si el proceso está en ejecución, no si el servicio responde. Un contenedor que se queda colgado sigue recibiendo tráfico.",
+      "fix": "Añada un HEALTHCHECK que llame a un endpoint ligero del servicio, o declare las sondas en el orquestador."
+    },
+    "C122": {
+      "title": "Contenedor sin límites de recursos",
+      "why": "Un contenedor sin límites puede usar toda la memoria y toda la CPU del nodo. Basta una fuga o un pico de tráfico para tumbar las demás cargas de trabajo que se ejecutan a su lado.",
+      "fix": "Defina resources.requests y resources.limits de memoria y CPU en cada contenedor."
+    },
+    "C123": {
+      "title": "Paquetes instalados con sus extras recomendados",
+      "why": "apt-get install sin --no-install-recommends instala también paquetes que solo son recomendados, no obligatorios. La imagen crece y lleva más software que mantener actualizado.",
+      "fix": "Añada --no-install-recommends e indique los paquetes que la imagen necesita de verdad."
+    },
+    "C124": {
+      "title": "ADD usado donde basta COPY",
+      "why": "ADD también descarga URL y extrae archivos comprimidos, lo que hace menos claro qué hace la instrucción. Para archivos y carpetas locales, COPY hace lo mismo sin sorpresas.",
+      "fix": "Use COPY para archivos locales. Reserve ADD para extraer un archivo tar local."
+    },
+    "C125": {
+      "title": "Carpeta cambiada con cd dentro de RUN",
+      "why": "Un cd solo dura ese RUN, y las instrucciones siguientes vuelven a empezar desde la carpeta anterior. El Dockerfile se vuelve más difícil de seguir y fácil de romper cuando se mueven líneas.",
+      "fix": "Use WORKDIR para cambiar de carpeta en las instrucciones siguientes."
+    },
+    "H100": {
+      "title": "El contenedor se ejecuta como root",
+      "why": "La imagen no tiene instrucción USER, termina con USER root, o el contenedor está configurado para ejecutarse como usuario 0. Un proceso que escapa de la aplicación empieza entonces con todos los permisos dentro del contenedor y con más margen para llegar al host.",
+      "fix": "Cree un usuario sin privilegios y cambie a él al final del Dockerfile (USER app, o un id numérico). En Kubernetes, defina runAsNonRoot: true y un runAsUser distinto de 0 en el securityContext."
+    },
+    "H101": {
+      "title": "Imagen sin versión fija",
+      "why": "La imagen no tiene etiqueta o usa latest, así que el próximo build o reinicio puede descargar una imagen distinta sin ningún cambio en el repositorio. Una imagen rota o manipulada entra sin que nadie lo note, y el build de ayer no se puede reproducir.",
+      "fix": "Fije la imagen a una etiqueta de versión concreta o, mejor aún, a su digest (image@sha256:...)."
+    },
+    "H102": {
+      "title": "ADD descarga un archivo de internet",
+      "why": "ADD con una URL mete un archivo remoto en la imagen sin comprobar su contenido. Quien controla esa dirección, o la ruta de red hasta ella, decide qué entra en la imagen.",
+      "fix": "Descargue con ADD --checksum=sha256:..., o con curl en un RUN que verifique una suma de verificación o una firma antes de usar el archivo."
+    },
+    "H103": {
+      "title": "Descarga enviada directamente a un shell",
+      "why": "El paso obtiene un script y lo ejecuta en el mismo comando, sin mirarlo ni comprobar su integridad. Si la dirección o la conexión están comprometidas, el build o el pipeline ejecuta código ajeno con el acceso que tiene.",
+      "fix": "Descargue el script a un archivo, verifique su suma de verificación o su firma y solo entonces ejecútelo. Prefiera un paquete versionado o una release de versión fija."
+    },
+    "H104": {
+      "title": "Secreto pasado a la imagen como ARG o ENV",
+      "why": "Los argumentos de build y las variables de entorno quedan guardados en las capas y en el historial de la imagen. Cualquiera que pueda descargar la imagen lee el secreto con docker history o docker inspect.",
+      "fix": "Use un secreto de build (RUN --mount=type=secret,id=...) para lo que necesita el build, y entregue los secretos de ejecución al contenedor cuando arranque, desde el almacén de secretos del orquestador."
+    },
+    "H105": {
+      "title": "Contraseña o clave escrita en un archivo de configuración",
+      "why": "El valor está en texto plano en un archivo del repositorio, así que todo el que tenga acceso al código, a su historial o a sus copias tiene la credencial. Rotarla implica modificar el archivo y volver a desplegarlo.",
+      "fix": "Tome el valor del entorno o de un almacén de secretos (Secret de Kubernetes creado fuera del repositorio, Docker secrets, una bóveda) y rote la credencial que se subió al repositorio."
+    },
+    "H106": {
+      "title": "Puerto de administración remota expuesto por la imagen",
+      "why": "La imagen declara un puerto de un servicio de administración remota, como SSH (22), Telnet (23), RDP (3389), VNC (5900) o la API de Docker (2375). Un contenedor rara vez necesita alguno, y cada uno es una vía de entrada habitual.",
+      "fix": "Quite el servicio de la imagen y use las herramientas de la plataforma para entrar en un contenedor en ejecución (docker exec, kubectl exec)."
+    },
+    "H107": {
+      "title": "Se copia todo el contexto de build a la imagen",
+      "why": "COPY . se lleva todo lo que hay en la carpeta y, sin un archivo .dockerignore, eso incluye .git, archivos .env, credenciales locales y restos del build. Todo ello queda legible para cualquiera que descargue la imagen.",
+      "fix": "Añada un .dockerignore que deje fuera lo que la imagen no necesita, o copie solo los archivos y carpetas necesarios."
+    },
+    "H110": {
+      "title": "Contenedor privilegiado",
+      "why": "Un contenedor privilegiado tiene casi todos los permisos del host: ve sus dispositivos y puede cambiar los ajustes del kernel. Quien se apodera de la aplicación se apodera de la máquina.",
+      "fix": "Elimine privileged: true. Si la carga de trabajo necesita algo concreto, añada solo esa capacidad o ese dispositivo."
+    },
+    "H111": {
+      "title": "El contenedor comparte un espacio de nombres del host",
+      "why": "Con el espacio de nombres de red, de procesos o de IPC del host, el contenedor ve las interfaces de red del host, sus procesos o su memoria compartida. El aislamiento que debe dar un contenedor desaparece en esa parte.",
+      "fix": "Elimine hostNetwork, hostPID y hostIPC (network_mode, pid e ipc con el valor host en Compose) y publique solo los puertos que el servicio necesita."
+    },
+    "H112": {
+      "title": "Socket del runtime de contenedores montado en un contenedor",
+      "why": "Quien puede escribir en el socket de Docker o de containerd puede arrancar cualquier contenedor en el host, incluido uno privilegiado con el disco del host montado. Es lo mismo que dar root en la máquina.",
+      "fix": "No monte el socket. Si la carga de trabajo tiene que gestionar contenedores, ponga delante del socket un proxy que permita solo las llamadas que necesita, o use una herramienta de build que funcione sin root o sin daemon."
+    },
+    "H113": {
+      "title": "Puerto de base de datos o de administración publicado en todas las interfaces",
+      "why": "El puerto de una base de datos, una caché o un servicio de administración se publica sin dirección, así que escucha en todas las interfaces de red del host. En una máquina accesible desde internet, el servicio queda abierto a internet.",
+      "fix": "No publique el puerto cuando solo lo usan otros contenedores. En caso contrario, vincúlelo a la dirección de loopback (127.0.0.1:5432:5432) o a una red interna."
+    },
+    "H114": {
+      "title": "Capacidad peligrosa añadida al contenedor",
+      "why": "Capacidades como SYS_ADMIN, NET_ADMIN, SYS_PTRACE o ALL dan al contenedor poderes sobre el kernel, la red u otros procesos, cercanos a los de un contenedor privilegiado.",
+      "fix": "Quite la capacidad de la lista. Descarte todas (ALL) y vuelva a añadir solo las que se haya comprobado que la carga de trabajo necesita."
+    },
+    "H115": {
+      "title": "El contenedor puede obtener más privilegios de los que tiene al arrancar",
+      "why": "Sin allowPrivilegeEscalation: false, un proceso del contenedor puede obtener privilegios mediante programas setuid o capacidades de archivo. Un atacante que consigue un shell como usuario normal tiene un camino hasta root.",
+      "fix": "Defina allowPrivilegeEscalation: false en el securityContext de cada contenedor."
+    },
+    "H116": {
+      "title": "Carpeta del nodo montada en el pod",
+      "why": "Un volumen hostPath da al pod una carpeta del nodo. Según la ruta, el pod lee credenciales del nodo y de otros pods, o escribe archivos que el host ejecutará.",
+      "fix": "Use un volumen que no pertenezca al nodo (emptyDir, un ConfigMap, un Secret, un PersistentVolumeClaim). Si no se puede evitar hostPath, monte la ruta más acotada posible, en modo de solo lectura."
+    },
+    "H117": {
+      "title": "Rol de Kubernetes con acceso a todo",
+      "why": "El rol usa * en verbos o recursos, o la vinculación concede cluster-admin o alcanza a usuarios anónimos. Una cuenta que solo necesitaba leer unos pocos objetos puede entonces modificar o borrar cualquier cosa, incluidos los secretos.",
+      "fix": "Enumere los recursos y los verbos que la cuenta usa de verdad, y vincule un rol del espacio de nombres en lugar de cluster-admin."
+    },
+    "H118": {
+      "title": "Service expuesto fuera del clúster",
+      "why": "Un Service de tipo LoadBalancer o NodePort es accesible desde fuera del clúster, a menudo desde internet, sin ninguna restricción de origen escrita en el manifiesto.",
+      "fix": "Mantenga el Service como ClusterIP detrás de un Ingress o de una puerta de enlace, o restrinja quién puede acceder a él con loadBalancerSourceRanges o con un balanceador de carga interno."
+    },
+    "H119": {
+      "title": "Ingress sin TLS",
+      "why": "El Ingress no tiene sección tls, así que los hosts que sirve responden por HTTP sin cifrar. Las sesiones, los tokens y todo lo demás que viaja en el tráfico se puede leer o alterar por el camino.",
+      "fix": "Añada una sección tls con los hosts y el Secret que guarda el certificado, y redirija HTTP a HTTPS."
+    },
+    "H120": {
+      "title": "Regla de firewall abierta a todo internet",
+      "why": "La regla acepta conexiones desde cualquier dirección (0.0.0.0/0 o ::/0) en un puerto de administración remota o de base de datos, o en todos los puertos. Esos puertos se escanean y se atacan constantemente.",
+      "fix": "Restrinja el origen a las direcciones que necesitan el acceso (una VPN, un bastión, otro grupo de seguridad) y abra solo el puerto necesario."
+    },
+    "H121": {
+      "title": "Almacenamiento abierto al público",
+      "why": "Cualquiera en internet puede leer el bucket o contenedor, o incluso escribir en él, o los ajustes que bloquean el acceso público están desactivados. Es una de las causas más comunes de fugas de datos en la nube.",
+      "fix": "Mantenga el almacenamiento privado, active todos los bloqueos de acceso público y publique lo que deba ser público mediante una CDN o URL firmadas."
+    },
+    "H122": {
+      "title": "Datos almacenados sin cifrado",
+      "why": "El disco, la base de datos o el sistema de archivos se crea con el cifrado en reposo desactivado, o sin ese ajuste en un recurso que por defecto no cifra. Una instantánea copiada o un disco desechado expone los datos.",
+      "fix": "Active el cifrado en reposo del recurso (encrypted o storage_encrypted con el valor true), con una clave gestionada cuando se exija."
+    },
+    "H123": {
+      "title": "Política de permisos que lo permite todo",
+      "why": "La política permite todas las acciones, o asigna un rol de administrador o de propietario. Una identidad que la tenga puede leer, modificar y borrar cualquier recurso de la cuenta, así que una sola credencial filtrada lo compromete todo.",
+      "fix": "Conceda solo las acciones que usa la identidad, sobre los recursos que usa, y reserve los roles de administrador para unas pocas personas, protegidas con autenticación fuerte."
+    },
+    "H124": {
+      "title": "Base de datos accesible desde internet",
+      "why": "La instancia de base de datos se crea con una dirección pública o acepta conexiones desde cualquier red. Solo su contraseña separa internet de los datos.",
+      "fix": "Desactive el acceso público, mantenga la base de datos en una subred privada y acceda a ella a través de la aplicación, de una VPN o de un bastión."
+    },
+    "H125": {
+      "title": "Acción de terceros no fijada a un commit",
+      "why": "El workflow usa una acción por una etiqueta o una rama, que su propietario puede mover a otro código en cualquier momento. Si ese repositorio se ve comprometido, el código nuevo se ejecuta en el pipeline con sus secretos y su token.",
+      "fix": "Referencie la acción por el SHA completo del commit (uses: owner/action@<40 caracteres>) y conserve la versión en un comentario para las actualizaciones."
+    },
+    "H126": {
+      "title": "Token del workflow con permisos amplios",
+      "why": "El workflow pide acceso de escritura a todo, o no define permisos y recibe los predeterminados del repositorio, que pueden ser de lectura y escritura. Un paso o una dependencia comprometidos pueden entonces modificar código, releases y paquetes.",
+      "fix": "Declare permissions al principio del workflow con lo mínimo (contents: read) y amplíelo solo en el job que necesite más."
+    },
+    "H127": {
+      "title": "Runner autohospedado en un workflow que inician los pull requests",
+      "why": "Un pull request de un fork puede cambiar lo que ejecuta el workflow, y en un runner autohospedado ese código se ejecuta en su propia máquina, que conserva archivos, credenciales y acceso a la red entre un job y otro.",
+      "fix": "Ejecute los pull requests de forks en runners hospedados y de un solo uso, o exija aprobación antes de que empiecen. Reserve los runners autohospedados para ramas de confianza."
+    },
+    "H128": {
+      "title": "Comprobación del certificado desactivada en un paso de build o de pipeline",
+      "why": "El comando o el ajuste acepta cualquier certificado TLS (curl -k, wget --no-check-certificate, strict-ssl false, --trusted-host y similares). Quien esté en la ruta de red puede cambiar lo que se descarga y se instala.",
+      "fix": "Quite la opción. Si el servidor usa una autoridad certificadora privada, añada su certificado al almacén de confianza de la imagen o del runner."
+    },
+    "H129": {
+      "title": "El contenedor conserva las capacidades por defecto",
+      "why": "El contenedor no descarta las capacidades que recibe por defecto, como NET_RAW o SETUID. La mayoría de las aplicaciones no necesita ninguna, y cada una es una cosa más que un atacante puede aprovechar.",
+      "fix": "Añada capabilities: drop: [ALL] al securityContext y vuelva a añadir solo lo que la carga de trabajo necesite."
+    },
+    "H130": {
+      "title": "Sandbox del contenedor desactivado",
+      "why": "El perfil de seccomp o de AppArmor está puesto en unconfined, o la protección contra la obtención de nuevos privilegios está desactivada. Los filtros que mantienen a un contenedor comprometido lejos de las llamadas al sistema peligrosas dejan de funcionar.",
+      "fix": "Quite el ajuste y conserve el perfil por defecto del runtime (seccompProfile: RuntimeDefault en Kubernetes)."
+    },
+    "H131": {
+      "title": "Texto del evento colocado en un paso de shell",
+      "why": "Un título, un cuerpo o un nombre de rama del evento se escribe en el script antes de que el shell lo ejecute. Un texto con comillas o caracteres de comando pasa entonces a formar parte del script.",
+      "fix": "Ponga el valor en una variable de entorno del paso (env: TITLE: ${{ github.event.pull_request.title }}) y use \"$TITLE\" en el script."
+    },
+    "H132": {
+      "title": "Comandos de workflow inseguros activados",
+      "why": "ACTIONS_ALLOW_UNSECURE_COMMANDS recupera set-env y add-path, que GitHub eliminó porque cualquier texto impreso por un paso podía cambiar el entorno de los pasos siguientes.",
+      "fix": "Elimine la variable y escriba en $GITHUB_ENV y $GITHUB_PATH en su lugar."
+    },
+    "H133": {
+      "title": "Cifrado en tránsito desactivado u obsoleto",
+      "why": "El recurso acepta conexiones sin TLS, o con versiones del protocolo que ya no son seguras (SSL 3, TLS 1.0 y 1.1). El tráfico se puede leer o alterar por el camino.",
+      "fix": "Exija HTTPS o TLS en el recurso y fije la versión mínima en TLS 1.2 o superior."
+    },
+    "V110": {
+      "title": "Secret de Kubernetes subido al repositorio con sus valores",
+      "why": "El manifiesto del Secret lleva los valores escritos. Base64 no es cifrado: todo el que tenga acceso al repositorio, a su historial o a sus copias lee las credenciales.",
+      "fix": "Elimine los valores del repositorio y rótelos. Cree el Secret fuera de él (External Secrets Operator, Sealed Secrets, el almacén de secretos de la nube) o en el momento del despliegue."
+    },
+    "V111": {
+      "title": "Un workflow privilegiado hace checkout del código del pull request",
+      "why": "El workflow se inicia con pull_request_target o workflow_run, que se ejecutan con los secretos y el token de escritura del repositorio, y hace checkout del head del pull request. Cualquier paso que después compile, instale o pruebe ese código ejecuta código ajeno con esos privilegios.",
+      "fix": "Use el evento pull_request para compilar y probar las contribuciones. Mantenga el workflow privilegiado lejos del código aportado, o haga el checkout de ese código sin credenciales y no ejecute nunca nada de él."
+    },
+    "V112": {
+      "title": "Texto del evento inyectado en un script de workflow",
+      "why": "El workflow se ejecuta con un evento que personas ajenas pueden disparar y escribe un título, un cuerpo o un nombre de rama en el script antes de que el shell lo ejecute. Cualquiera puede abrir una issue o un pull request cuyo texto ejecute comandos con los secretos y el token del workflow.",
+      "fix": "Ponga el valor en una variable de entorno del paso (env: TITLE: ${{ github.event.issue.title }}) y use \"$TITLE\" en el script, para que sea un dato y no código."
+    }
+  }
+}

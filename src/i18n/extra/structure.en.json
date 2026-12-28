@@ -1,0 +1,94 @@
+{
+  "groups": {
+    "Design": "Design",
+    "Dead code": "Dead code",
+    "Tests": "Tests"
+  },
+  "rules": {
+    "C020": {
+      "title": "Function too long",
+      "why": "A function with this many lines does several things at once: it is hard to name, to test and to change without breaking something else.",
+      "fix": "Split it into smaller functions, each with one job and a name that says what it does."
+    },
+    "C021": {
+      "title": "Function with too many paths",
+      "why": "Each branch, loop and boolean operator adds a path through the function, and every path needs a test. Above the limit, some of them are certainly untested.",
+      "fix": "Move groups of conditions to functions of their own, return early instead of nesting, and replace long chains of conditions with a table or with polymorphism."
+    },
+    "C022": {
+      "title": "Function hard to follow",
+      "why": "Cognitive complexity counts the branches and loops of a function and weighs each one by how deeply it is nested. A high value means the reader has to keep many conditions in mind at the same time.",
+      "fix": "Return early to remove nesting, give names to complex conditions and extract the nested blocks into functions."
+    },
+    "C023": {
+      "title": "Branches and loops nested too deeply",
+      "why": "Code inside several levels of if, for, while and try is hard to read, and the conditions that lead to it are easy to get wrong.",
+      "fix": "Invert conditions and return early, or move the inner block to a function of its own."
+    },
+    "C024": {
+      "title": "Class too large",
+      "why": "A class with this many methods or lines has taken on several responsibilities (a God class): every change touches it and it cannot be tested in isolation.",
+      "fix": "Group the methods by what they work on and move each group to a class of its own."
+    },
+    "C025": {
+      "title": "File depends on too many modules",
+      "why": "A file that imports this many modules is coupled to a large part of the system: a change in any of them can break it, and it is hard to reuse or to test alone.",
+      "fix": "Split the file by responsibility, or put a smaller interface in front of the modules it uses."
+    },
+    "C026": {
+      "title": "Empty function",
+      "why": "A function with an empty body and no comment may be work that was never finished, and whoever calls it cannot tell that nothing happens.",
+      "fix": "Implement it, remove it, or leave a comment in the body that says why it is empty on purpose."
+    },
+    "C047": {
+      "title": "Two functions with the same body",
+      "why": "The same code written twice has to be fixed twice, and sooner or later only one of the copies is.",
+      "fix": "Keep one of them and make the other call it, or remove the copy."
+    },
+    "C050": {
+      "title": "Function name does not follow the convention of the language",
+      "why": "Names that follow the convention of the language are read without effort; the ones that do not make the code look like it was written by someone else and hide what is a function, a type or a constant.",
+      "fix": "Rename it: PascalCase in C#, camelCase in Java, snake_case in Python and Ruby."
+    },
+    "C051": {
+      "title": "Type name does not follow the convention of the language",
+      "why": "Types are written in PascalCase in most languages; a type named like a variable or a function is misread at every use.",
+      "fix": "Rename the type in PascalCase."
+    },
+    "C110": {
+      "title": "Test without assertions",
+      "why": "A test that checks nothing only fails when the code throws: it adds to the coverage numbers without protecting any behavior.",
+      "fix": "Assert on the result or on the effect of the call, or state the exception that is expected."
+    },
+    "C115": {
+      "title": "Two tests with the same body",
+      "why": "Two tests with the same body check the same thing twice; usually one of them was copied and never changed to test the other case.",
+      "fix": "Change the copy to cover the case it was meant for, use a parameterized test, or remove it."
+    },
+    "C117": {
+      "title": "`FirstOrDefault` on a list or an array where `Find` does the same",
+      "why": "`FirstOrDefault` with a condition works on any sequence: it goes through the elements with an enumerator. A `List<T>` and an array have a search of their own, `Find` and `Array.Find`, that reads the elements directly and is faster on most versions of .NET. In code that runs often, the difference shows.",
+      "fix": "On a list, use `Find`. On an array, use `Array.Find`."
+    },
+    "C100": {
+      "title": "Files that import each other in a circle",
+      "why": "When files depend on each other in a circle, none of them can be understood, tested or reused without the others, and the order in which they load starts to matter: a value may still be undefined when it is first used.",
+      "fix": "Move what both sides need to a third file that depends on neither, or turn the dependency around with an interface or a callback."
+    },
+    "C107": {
+      "title": "Dependency the project forbids",
+      "why": "The project says in molosk.toml that this part of the code must not depend on that one. An import across that line ties together layers that were meant to change apart.",
+      "fix": "Depend on an abstraction that belongs to the importing layer and let the other side implement it, or move the code to the layer where it belongs."
+    },
+    "C106": {
+      "title": "Class with groups of methods that share nothing",
+      "why": "The methods of this class fall into groups that use different fields and never call each other. The class is doing more than one job, and each of them is harder to find, to test and to change.",
+      "fix": "Split the class along those groups, each one with the fields it uses."
+    },
+    "B029": {
+      "title": "Result of a call is thrown away",
+      "why": "This call changes nothing by itself: it gives back a new value, or a value that says whether it worked. With the result thrown away, the line does nothing, or a failure goes unnoticed.",
+      "fix": "Use the value the call gives back: assign it, or check it and handle the failure."
+    }
+  }
+}

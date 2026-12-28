@@ -1,0 +1,94 @@
+{
+  "groups": {
+    "Design": "Conception",
+    "Dead code": "Code mort",
+    "Tests": "Tests"
+  },
+  "rules": {
+    "C020": {
+      "title": "Fonction trop longue",
+      "why": "Une fonction d'autant de lignes fait plusieurs choses à la fois : elle est difficile à nommer, à tester et à modifier sans casser autre chose.",
+      "fix": "Découpez-la en fonctions plus petites, chacune avec une seule tâche et un nom qui dit ce qu'elle fait."
+    },
+    "C021": {
+      "title": "Fonction avec trop de chemins",
+      "why": "Chaque branche, chaque boucle et chaque opérateur booléen ajoute un chemin dans la fonction, et chaque chemin a besoin d'un test. Au-delà de la limite, certains ne sont certainement pas testés.",
+      "fix": "Déplacez les groupes de conditions dans des fonctions à part, quittez la fonction tôt au lieu d'imbriquer, et remplacez les longues chaînes de conditions par une table ou par du polymorphisme."
+    },
+    "C022": {
+      "title": "Fonction difficile à suivre",
+      "why": "La complexité cognitive compte les branches et les boucles d'une fonction et pondère chacune selon sa profondeur d'imbrication. Une valeur élevée signifie que le lecteur doit garder beaucoup de conditions en tête en même temps.",
+      "fix": "Quittez la fonction tôt pour supprimer de l'imbrication, donnez un nom aux conditions complexes et extrayez les blocs imbriqués dans des fonctions."
+    },
+    "C023": {
+      "title": "Branches et boucles trop profondément imbriquées",
+      "why": "Le code placé dans plusieurs niveaux de if, for, while et try est difficile à lire, et il est facile de se tromper sur les conditions qui y mènent.",
+      "fix": "Inversez les conditions et quittez la fonction tôt, ou déplacez le bloc interne dans une fonction à part."
+    },
+    "C024": {
+      "title": "Classe trop grande",
+      "why": "Une classe qui a autant de méthodes ou de lignes a pris en charge plusieurs responsabilités (une classe Dieu, God class) : chaque modification y touche et elle ne peut pas être testée isolément.",
+      "fix": "Regroupez les méthodes selon ce sur quoi elles travaillent et déplacez chaque groupe dans une classe à part."
+    },
+    "C025": {
+      "title": "Le fichier dépend de trop de modules",
+      "why": "Un fichier qui importe autant de modules est couplé à une grande partie du système : une modification dans n'importe lequel peut le casser, et il est difficile à réutiliser ou à tester seul.",
+      "fix": "Découpez le fichier par responsabilité, ou placez une interface plus réduite devant les modules qu'il utilise."
+    },
+    "C026": {
+      "title": "Fonction vide",
+      "why": "Une fonction au corps vide et sans commentaire est peut-être un travail jamais terminé, et le code qui l'appelle ne peut pas savoir qu'il ne se passe rien.",
+      "fix": "Implémentez-la, supprimez-la, ou laissez dans le corps un commentaire qui dit pourquoi elle est volontairement vide."
+    },
+    "C047": {
+      "title": "Deux fonctions avec le même corps",
+      "why": "Le même code écrit deux fois doit être corrigé deux fois, et tôt ou tard une seule des copies l'est.",
+      "fix": "Gardez-en une et faites en sorte que l'autre l'appelle, ou supprimez la copie."
+    },
+    "C050": {
+      "title": "Le nom de la fonction ne suit pas la convention du langage",
+      "why": "Les noms qui suivent la convention du langage se lisent sans effort ; les autres donnent l'impression que le code a été écrit par quelqu'un d'autre et cachent ce qui est une fonction, un type ou une constante.",
+      "fix": "Renommez-la : PascalCase en C#, camelCase en Java, snake_case en Python et Ruby."
+    },
+    "C051": {
+      "title": "Le nom du type ne suit pas la convention du langage",
+      "why": "Les types s'écrivent en PascalCase dans la plupart des langages ; un type nommé comme une variable ou une fonction est mal lu à chaque utilisation.",
+      "fix": "Renommez le type en PascalCase."
+    },
+    "C110": {
+      "title": "Test sans assertion",
+      "why": "Un test qui ne vérifie rien n'échoue que lorsque le code lève une exception : il gonfle les chiffres de couverture sans protéger aucun comportement.",
+      "fix": "Faites porter une assertion sur le résultat ou sur l'effet de l'appel, ou indiquez l'exception attendue."
+    },
+    "C115": {
+      "title": "Deux tests avec le même corps",
+      "why": "Deux tests avec le même corps vérifient deux fois la même chose ; en général, l'un des deux a été copié et jamais modifié pour tester l'autre cas.",
+      "fix": "Modifiez la copie pour qu'elle couvre le cas auquel elle était destinée, utilisez un test paramétré, ou supprimez-la."
+    },
+    "C117": {
+      "title": "`FirstOrDefault` sur une liste ou un tableau, là où `Find` fait la même chose",
+      "why": "`FirstOrDefault` avec une condition fonctionne pour n'importe quelle séquence : il parcourt les éléments avec un énumérateur. Une `List<T>` et un tableau ont leur propre recherche, `Find` et `Array.Find`, qui lit les éléments directement et est plus rapide dans la plupart des versions de .NET. Dans du code exécuté souvent, la différence se voit.",
+      "fix": "Sur une liste, utilisez `Find`. Sur un tableau, utilisez `Array.Find`."
+    },
+    "C100": {
+      "title": "Fichiers qui s'importent les uns les autres en cercle",
+      "why": "Quand des fichiers dépendent les uns des autres en cercle, aucun ne peut être compris, testé ou réutilisé sans les autres, et l'ordre dans lequel ils se chargent se met à compter : une valeur peut être encore indéfinie lors de sa première utilisation.",
+      "fix": "Déplacez ce dont les deux côtés ont besoin dans un troisième fichier qui ne dépend d'aucun des deux, ou inversez la dépendance avec une interface ou une fonction de rappel."
+    },
+    "C107": {
+      "title": "Dépendance interdite par le projet",
+      "why": "Le projet indique dans molosk.toml que cette partie du code ne doit pas dépendre de celle-là. Un import qui franchit cette limite lie entre elles des couches qui devaient évoluer séparément.",
+      "fix": "Dépendez d'une abstraction qui appartient à la couche qui importe et laissez l'autre côté l'implémenter, ou déplacez le code dans la couche à laquelle il appartient."
+    },
+    "C106": {
+      "title": "Classe avec des groupes de méthodes qui ne partagent rien",
+      "why": "Les méthodes de cette classe se répartissent en groupes qui utilisent des champs différents et ne s'appellent jamais entre eux. La classe fait plus d'un travail, et chacun est plus difficile à trouver, à tester et à modifier.",
+      "fix": "Découpez la classe selon ces groupes, chacun avec les champs qu'il utilise."
+    },
+    "B029": {
+      "title": "Résultat d'un appel ignoré",
+      "why": "Cet appel ne change rien par lui-même : il renvoie une nouvelle valeur, ou une valeur qui dit s'il a réussi. Le résultat étant ignoré, la ligne ne fait rien, ou un échec passe inaperçu.",
+      "fix": "Utilisez la valeur que l'appel renvoie : affectez-la, ou vérifiez-la et traitez l'échec."
+    }
+  }
+}

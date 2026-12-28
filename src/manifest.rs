@@ -1,9 +1,17 @@
 //! Reads dependency files (manifests) and lock files.
 //!
-//! Supported stacks: npm (package.json + package-lock.json), PyPI
-//! (requirements*.txt, pyproject.toml), crates.io (Cargo.toml + Cargo.lock),
-//! NuGet (.csproj/.fsproj/.vbproj/.props/packages.config), Packagist
-//! (composer.json), Go (go.mod), Maven (pom.xml) and RubyGems (Gemfile).
+//! Supported stacks: npm (package.json + package-lock.json, yarn.lock or
+//! pnpm-lock.yaml), PyPI (requirements*.txt, pyproject.toml and Pipfile +
+//! poetry.lock, uv.lock, pdm.lock or Pipfile.lock), crates.io (Cargo.toml +
+//! Cargo.lock), NuGet (.csproj/.fsproj/.vbproj/.props/packages.config +
+//! packages.lock.json), Packagist (composer.json + composer.lock), Go (go.mod),
+//! Maven (pom.xml, and build.gradle/build.gradle.kts + gradle.lockfile and the
+//! version catalog), RubyGems (Gemfile + Gemfile.lock), Dart (pubspec.yaml +
+//! pubspec.lock), Swift (Package.swift + Package.resolved) and Elixir (mix.exs +
+//! mix.lock).
+//!
+//! The lock file readers live in `lockfile.rs`. Everything here is a text parser:
+//! nothing is executed and nothing touches the network.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::OnceLock;
@@ -23,7 +31,14 @@ macro_rules! re {
     };
 }
 
-re!(supported, r"(?i)(^|/)(package\.json|requirements[^/]*\.txt|pyproject\.toml|Cargo\.toml|packages\.config|Directory\.(Packages|Build)\.props|[^/]+\.(csproj|fsproj|vbproj)|go\.mod|pom\.xml|Gemfile|composer\.json)$");
+mod lockfile;
+mod scripts;
+
+use lockfile::{LockData, Locked};
+pub use scripts::gradle_lock_text;
+use scripts::{parse_gradle, parse_mix, parse_swift};
+
+re!(supported, r"(?i)(^|/)(package\.json|requirements[^/]*\.txt|pyproject\.toml|Pipfile|Cargo\.toml|packages\.config|Directory\.(Packages|Build)\.props|[^/]+\.(csproj|fsproj|vbproj)|go\.mod|pom\.xml|build\.gradle(\.kts)?|Gemfile|composer\.json|pubspec\.yaml|Package\.swift|mix\.exs)$");
 re!(req_line, r"^([A-Za-z0-9][A-Za-z0-9._-]*)\s*(?:\[[^\]]*\])?\s*(.*)$");
 re!(req_pin, r"^==\s*([\w.]+)");
 re!(semver3, r"\d+\.\d+\.\d+");
@@ -44,6 +59,8 @@ re!(py_header, r"^\[([^\]]+)\]$");
 re!(py_list, r"^([\w-]+)\s*=\s*\[(.*)$");
 re!(py_quoted, r#"["']([^"']+)["']"#);
 re!(poetry_kv, r#"^([A-Za-z0-9][A-Za-z0-9._-]*)\s*=\s*(.+)$"#);
+re!(pub_flow_version, r#"\bversion:\s*["']?([^,"'}]+)"#);
+re!(pub_pin, r"^\^?(\d+\.\d+\.\d+[\w.+-]*)$");
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct Dep {
@@ -61,11 +78,13 @@ pub struct Dep {
     /// Declared in the manifest (true) or only resolved by the lock file (false).
     pub direct: bool,
     pub manifest: String,
+    /// License the lock file states for the package (npm, Composer). `None` = not stated.
+    pub license: Option<String>,
 }
 
 impl Dep {
     fn new(eco: &'static str, name: &str, version: Option<String>, declared: &str, dev: bool) -> Dep {
-        Dep { eco, name: name.to_string(), version, declared: declared.to_string(), dev, local: false, locked: false, direct: true, manifest: String::new() }
+        Dep { eco, name: name.to_string(), version, declared: declared.to_string(), dev, local: false, locked: false, direct: true, manifest: String::new(), license: None }
     }
 }
 
@@ -84,6 +103,9 @@ pub fn osv_ecosystem(eco: &str) -> Option<&'static str> {
         "maven" => "Maven",
         "gem" => "RubyGems",
         "php" => "Packagist",
+        "pub" => "Pub",
+        "swift" => "SwiftURL",
+        "hex" => "Hex",
         _ => return None,
     })
 }
@@ -98,6 +120,9 @@ pub fn eco_label(eco: &str) -> &'static str {
         "maven" => "Maven",
         "gem" => "RubyGems",
         "php" => "Packagist",
+        "pub" => "Pub",
+        "swift" => "Swift",
+        "hex" => "Hex",
         _ => "?",
     }
 }
@@ -124,7 +149,8 @@ pub fn norm_name(eco: &str, name: &str) -> String {
             }
             out
         }
-        "nuget" | "php" => name.to_lowercase(),
+        // a Swift package is named by the address of its repository
+        "nuget" | "php" | "swift" => name.to_lowercase(),
         _ => name.to_string(),
     }
 }
@@ -149,8 +175,10 @@ fn short(s: &str, n: usize) -> String {
 }
 
 /// Reads a dependency file. `lock` is the content of the neighboring lock
-/// file (package-lock.json or Cargo.lock), to use the version actually installed.
-/// With the lock file, the transitive dependencies are returned too (`direct: false`).
+/// file (package-lock.json, yarn.lock, Cargo.lock, poetry.lock...), to use the
+/// version actually installed. With the lock file, the transitive dependencies
+/// are returned too (`direct: false`). A lock file that cannot be understood is
+/// the same as none: the versions stay as declared.
 pub fn parse_manifest(file: &str, text: &str, lock: Option<&str>) -> Result<Vec<Dep>, String> {
     let base = base_lower(file);
     let mut out: Vec<Dep> = Vec::new();
@@ -234,6 +262,16 @@ pub fn parse_manifest(file: &str, text: &str, lock: Option<&str>) -> Result<Vec<
             let version = spec.and_then(|s| gem_pin().captures(s)).map(|c| c[1].to_string());
             out.push(Dep::new("gem", &m[1], version, spec.unwrap_or("*"), false));
         }
+    } else if base == "build.gradle" || base == "build.gradle.kts" {
+        parse_gradle(text, lock, &mut out);
+    } else if base == "pubspec.yaml" {
+        parse_pubspec(text, &mut out);
+    } else if base == "package.swift" {
+        parse_swift(text, &mut out);
+    } else if base == "mix.exs" {
+        parse_mix(text, &mut out);
+    } else if base == "pipfile" {
+        parse_pipfile(text, &mut out)?;
     } else if base.ends_with(".json") {
         parse_package_json(text, lock, &mut out)?;
     } else if base == "pyproject.toml" {
@@ -258,10 +296,38 @@ pub fn parse_manifest(file: &str, text: &str, lock: Option<&str>) -> Result<Vec<
             pep508(t, false, &mut out);
         }
     }
+    // the lock file pins the direct dependencies and adds the transitive ones
+    // (package.json, Cargo.toml and the Gradle files apply theirs above)
+    if let Some(l) = lock {
+        let resolved = match base.as_str() {
+            "pyproject.toml" | "pipfile" => Some(("pypi", lockfile::python_lock(l))),
+            "composer.json" => Some(("php", lockfile::composer_lock(l))),
+            "gemfile" => Some(("gem", lockfile::gemfile_lock(l))),
+            "pubspec.yaml" => Some(("pub", lockfile::pubspec_lock(l))),
+            "package.swift" => Some(("swift", lockfile::swift_resolved(l))),
+            "mix.exs" => Some(("hex", lockfile::mix_lock(l))),
+            b if b.ends_with(".csproj") || b.ends_with(".fsproj") || b.ends_with(".vbproj") => Some(("nuget", lockfile::nuget_lock(l))),
+            _ => None,
+        };
+        if let Some((eco, data)) = resolved {
+            apply_lock(eco, &mut out, &data);
+        }
+    }
     for d in &mut out {
         d.manifest = file.to_string();
     }
     Ok(out)
+}
+
+/// The license of an entry of `package-lock.json`: a SPDX expression, or the old
+/// `{ "type": "MIT" }` and `"licenses": [{ "type": "MIT" }]` forms.
+fn npm_license(entry: &Value) -> Option<String> {
+    let one = |v: &Value| v.as_str().or_else(|| v.get("type").and_then(Value::as_str)).map(str::trim).filter(|s| !s.is_empty()).map(str::to_string);
+    if let Some(l) = entry.get("license").and_then(one) {
+        return Some(short(&l, 120));
+    }
+    let list: Vec<String> = entry.get("licenses").and_then(Value::as_array)?.iter().filter_map(one).collect();
+    (!list.is_empty()).then(|| short(&list.join(" OR "), 120))
 }
 
 fn parse_package_json(text: &str, lock: Option<&str>, out: &mut Vec<Dep>) -> Result<(), String> {
@@ -269,6 +335,15 @@ fn parse_package_json(text: &str, lock: Option<&str>, out: &mut Vec<Dep>) -> Res
     let lock_json: Option<Value> = lock.and_then(|l| serde_json::from_str(l).ok());
     let lock_pkgs = lock_json.as_ref().and_then(|l| l.get("packages")).and_then(Value::as_object);
     let lock_v1 = lock_json.as_ref().and_then(|l| l.get("dependencies")).and_then(Value::as_object);
+    // yarn.lock and pnpm-lock.yaml are not JSON
+    let lock_text: Option<LockData> = match (&lock_json, lock) {
+        (None, Some(l)) => Some(lockfile::npm_text_lock(l)),
+        _ => None,
+    };
+    let mut text_by_name: HashMap<&str, Vec<&Locked>> = HashMap::new();
+    for p in lock_text.iter().flat_map(|t| &t.packages) {
+        text_by_name.entry(p.name.as_str()).or_default().push(p);
+    }
     let locked_version = |key: &str| -> Option<String> {
         let v = lock_pkgs
             .and_then(|p| p.get(&format!("node_modules/{key}")))
@@ -277,6 +352,17 @@ fn parse_package_json(text: &str, lock: Option<&str>, out: &mut Vec<Dep>) -> Res
             .and_then(Value::as_str)?;
         // in lock v1, git/file dependencies carry an address in place of the version
         v.chars().next().filter(char::is_ascii_digit).map(|_| v.to_string())
+    };
+    let locked_license = |key: &str| lock_pkgs.and_then(|p| p.get(&format!("node_modules/{key}"))).and_then(npm_license);
+    // yarn ties `key@range` to a version and pnpm the key alone; failing that, the name decides
+    let text_version = |key: &str, name: &str, raw: &str, range: &str| -> Option<String> {
+        let t = lock_text.as_ref()?;
+        let spec = raw.strip_prefix("npm:").unwrap_or(raw);
+        t.pinned
+            .get(&format!("{key}@{spec}"))
+            .or_else(|| t.pinned.get(key))
+            .cloned()
+            .or_else(|| text_by_name.get(name).and_then(|c| pick_locked(c, range)).map(|p| p.version.clone()))
     };
     let mut direct: HashSet<(String, Option<String>)> = HashSet::new();
     for (section, dev) in [("dependencies", false), ("optionalDependencies", false), ("devDependencies", true)] {
@@ -295,10 +381,11 @@ fn parse_package_json(text: &str, lock: Option<&str>, out: &mut Vec<Dep>) -> Res
                 out.push(d);
                 continue;
             }
-            let locked = locked_version(key);
+            let locked = locked_version(key).or_else(|| text_version(key, &name, &raw_s, &range));
             let version = locked.clone().or_else(|| semver3_tail().find(&range).map(|m| m.as_str().to_string()));
             let mut d = Dep::new("npm", &name, version.clone(), &raw_s, dev);
             d.locked = locked.is_some();
+            d.license = locked_license(key);
             direct.insert((name, version));
             out.push(d);
         }
@@ -320,8 +407,13 @@ fn parse_package_json(text: &str, lock: Option<&str>, out: &mut Vec<Dep>) -> Res
             let mut d = Dep::new("npm", &name, Some(version.to_string()), version, dev);
             d.locked = true;
             d.direct = false;
+            d.license = npm_license(entry);
             out.push(d);
         }
+    }
+    if let Some(t) = &lock_text {
+        let direct: HashSet<(String, String)> = direct.into_iter().filter_map(|(name, version)| Some((name, version?))).collect();
+        push_transitive("npm", out, t, &direct);
     }
     Ok(())
 }
@@ -480,6 +572,138 @@ fn parse_cargo(text: &str, lock: Option<&str>, out: &mut Vec<Dep>) -> Result<(),
     Ok(())
 }
 
+// ---------- lock files ----------
+
+/// Among the versions a lock file holds for one package: the only one, the one
+/// declared, or the one in the major version the declared requirement starts at.
+fn pick_locked<'a>(candidates: &[&'a Locked], declared: &str) -> Option<&'a Locked> {
+    if candidates.len() > 1 {
+        let wanted = declared.trim_start_matches(['^', '~', '=', '>', '<', ' ', 'v']);
+        let lead: String = wanted.chars().take_while(|c| c.is_ascii_digit()).collect();
+        let hit = candidates
+            .iter()
+            .find(|p| p.version == wanted)
+            .or_else(|| candidates.iter().find(|p| !lead.is_empty() && p.version.split('.').next() == Some(lead.as_str())));
+        if let Some(p) = hit {
+            return Some(p);
+        }
+    }
+    candidates.first().copied()
+}
+
+/// Appends what the lock file resolved beyond the direct dependencies (`direct: false`).
+/// `direct` holds the (normalized name, version) pairs the manifest already gave.
+fn push_transitive(eco: &'static str, out: &mut Vec<Dep>, lock: &LockData, direct: &HashSet<(String, String)>) {
+    let mut seen: HashSet<(String, String)> = HashSet::new();
+    for p in &lock.packages {
+        let key = (norm_name(eco, &p.name), p.version.clone());
+        if direct.contains(&key) || !seen.insert(key) {
+            continue;
+        }
+        let mut d = Dep::new(eco, &p.name, Some(p.version.clone()), &p.version, p.dev);
+        d.locked = true;
+        d.direct = false;
+        d.license = p.license.clone();
+        out.push(d);
+    }
+}
+
+/// Applies a lock file to what the manifest declares: the direct dependencies get
+/// the exact version, and the other resolved packages come in as transitive ones.
+fn apply_lock(eco: &'static str, out: &mut Vec<Dep>, lock: &LockData) {
+    let mut by_name: HashMap<String, Vec<&Locked>> = HashMap::new();
+    for p in &lock.packages {
+        by_name.entry(norm_name(eco, &p.name)).or_default().push(p);
+    }
+    let mut direct: HashSet<(String, String)> = HashSet::new();
+    for d in out.iter_mut().filter(|d| d.eco == eco && !d.local) {
+        let name = norm_name(eco, &d.name);
+        if let Some(p) = by_name.get(&name).and_then(|c| pick_locked(c, &d.declared)) {
+            d.version = Some(p.version.clone());
+            d.locked = true;
+            d.license = p.license.clone();
+        }
+        if let Some(v) = &d.version {
+            direct.insert((name, v.clone()));
+        }
+    }
+    push_transitive(eco, out, lock, &direct);
+}
+
+// ---------- PyPI: Pipfile ----------
+
+fn parse_pipfile(text: &str, out: &mut Vec<Dep>) -> Result<(), String> {
+    let doc: toml::Table = text.parse().map_err(|e| t!("manifest.bad_toml", err = e))?;
+    for (section, dev) in [("packages", false), ("dev-packages", true)] {
+        let Some(table) = doc.get(section).and_then(|t| t.as_table()) else { continue };
+        for (name, value) in table {
+            let (spec, local) = match value {
+                toml::Value::String(s) => (s.clone(), false),
+                toml::Value::Table(t) => (
+                    t.get("version").and_then(|v| v.as_str()).unwrap_or("*").to_string(),
+                    ["path", "git", "file", "hg", "svn", "bzr"].iter().any(|k| t.contains_key(*k)),
+                ),
+                _ => continue,
+            };
+            if local {
+                let mut d = Dep::new("pypi", name, None, t!("dep.path_or_git"), dev);
+                d.local = true;
+                out.push(d);
+                continue;
+            }
+            out.push(Dep::new("pypi", name, req_pin().captures(&spec).map(|c| c[1].to_string()), &short(&spec, 60), dev));
+        }
+    }
+    Ok(())
+}
+
+// ---------- Dart: pubspec.yaml ----------
+
+fn parse_pubspec(text: &str, out: &mut Vec<Dep>) {
+    struct Entry<'a> {
+        name: &'a str,
+        dev: bool,
+        spec: &'a str,
+        local: bool,
+        sdk: bool,
+    }
+    let section = |s: &str| matches!(s, "dependencies" | "dev_dependencies");
+    let mut entries: Vec<Entry> = Vec::new();
+    lockfile::yaml_walk(text, |path, key, value| match path {
+        // `name: ^1.2.0`, `name: { path: ../x }`, or `name:` with the details below
+        [s] if section(s) => {
+            let flow = value.starts_with('{');
+            let spec = if flow { pub_flow_version().captures(value).and_then(|c| c.get(1)).map_or("", |m| m.as_str().trim()) } else { value };
+            entries.push(Entry { name: key, dev: *s == "dev_dependencies", spec, local: flow && (value.contains("path:") || value.contains("git:")), sdk: flow && value.contains("sdk:") });
+        }
+        [s, _] if section(s) => {
+            if let Some(e) = entries.last_mut() {
+                match key {
+                    "version" => e.spec = value,
+                    "path" | "git" => e.local = true,
+                    "sdk" => e.sdk = true,
+                    _ => {}
+                }
+            }
+        }
+        _ => {}
+    });
+    for e in entries {
+        if e.sdk {
+            continue; // comes with the SDK (flutter, flutter_test)
+        }
+        if e.local {
+            let mut d = Dep::new("pub", e.name, None, t!("dep.path_or_git"), e.dev);
+            d.local = true;
+            out.push(d);
+            continue;
+        }
+        // an exact version, or the one a caret requirement starts at
+        let version = pub_pin().captures(e.spec).map(|c| c[1].to_string());
+        out.push(Dep::new("pub", e.name, version, if e.spec.is_empty() { "*" } else { e.spec }, e.dev));
+    }
+}
+
 /// One entry per (stack, name, version), preserving the reading order.
 pub fn dedupe(deps: Vec<Dep>) -> Vec<Dep> {
     let mut index: HashMap<String, usize> = HashMap::new();
@@ -491,6 +715,9 @@ pub fn dedupe(deps: Vec<Dep>) -> Vec<Dep> {
                 let u = &mut out[i];
                 u.dev = u.dev && d.dev;
                 u.locked = u.locked || d.locked;
+                if u.license.is_none() {
+                    u.license = d.license;
+                }
                 if d.direct && !u.direct {
                     u.direct = true;
                     u.manifest = d.manifest;
@@ -546,6 +773,11 @@ pub fn is_private(patterns: &[String], eco: &str, name: &str) -> bool {
         wildcard_match(p, name)
     })
 }
+
+// in src/tests because of the size of the samples: lock files of every stack
+#[cfg(test)]
+#[path = "tests/manifest.rs"]
+mod lock_tests;
 
 #[cfg(test)]
 mod tests {
@@ -766,7 +998,17 @@ source = "git+https://example.com/x"
         for p in ["package.json", "a/b/requirements-dev.txt", "pyproject.toml", "x/Cargo.toml", "src/App.csproj", "Directory.Packages.props", "go.mod", "pom.xml", "Gemfile", "composer.json", "packages.config"] {
             assert!(is_manifest(p), "{p}");
         }
+        for p in ["Pipfile", "api/Pipfile", "build.gradle", "app/build.gradle.kts", "pubspec.yaml", "Package.swift", "apps/web/mix.exs"] {
+            assert!(is_manifest(p), "{p}");
+        }
         for p in ["package-lock.json", "Cargo.lock", "tsconfig.json", "readme.txt", "src/main.rs"] {
+            assert!(!is_manifest(p), "{p}");
+        }
+        // lock files and what only supports a manifest are read next to it, never on their own
+        for p in [
+            "yarn.lock", "pnpm-lock.yaml", "poetry.lock", "uv.lock", "pdm.lock", "Pipfile.lock", "composer.lock", "Gemfile.lock", "packages.lock.json",
+            "gradle.lockfile", "gradle/libs.versions.toml", "settings.gradle", "settings.gradle.kts", "pubspec.lock", "Package.resolved", "mix.lock", "MyPipfile",
+        ] {
             assert!(!is_manifest(p), "{p}");
         }
     }

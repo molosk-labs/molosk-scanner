@@ -1,0 +1,97 @@
+{
+  "groups": {
+    "Control flow": "Kontrollfluss"
+  },
+  "rules": {
+    "B025": {
+      "title": "Schleife, die nie endet",
+      "why": "Nichts in der Schleife ändert, was ihre Bedingung liest, oder ihr Zähler entfernt sich von der Grenze, statt sich ihr zu nähern. Hat die Schleife einmal begonnen, hört sie von selbst nie auf: Das Programm hängt oder läuft, bis der Speicher ausgeht oder der Zähler überläuft.",
+      "fix": "Ändern Sie die Variable der Bedingung innerhalb der Schleife, lassen Sie den Schritt auf die Grenze zulaufen, oder verlassen Sie die Schleife mit einem `break` oder einem `return`."
+    },
+    "B026": {
+      "title": "Funktion, die sich endlos selbst aufruft",
+      "why": "Die Funktion ruft sich auf jedem Pfad selbst auf, oder eine Eigenschaft liest oder schreibt sich selbst statt des Werts, den sie hält. Die Aufrufe stapeln sich, bis der Stack überläuft und das Programm abbricht.",
+      "fix": "Ergänzen Sie die Bedingung, die die Rekursion beendet, rufen Sie die Funktion der Basisklasse auf, wenn das beabsichtigt war, oder verwenden Sie das Feld hinter der Eigenschaft."
+    },
+    "B027": {
+      "title": "Code, der nie ausgeführt werden kann",
+      "why": "Die Anweisung steht direkt hinter einem `return`, `throw`, `break`, `continue` oder `exit`, das den Block immer verlässt, die Ausführung erreicht sie also nie. Entweder ist sie toter Code, oder die Zeile davor sollte dort nicht stehen.",
+      "fix": "Entfernen Sie die Anweisung oder verschieben Sie sie vor die Zeile, die den Block verlässt."
+    },
+    "B028": {
+      "title": "Bedingung mit nur einer möglichen Antwort",
+      "why": "Die Bedingung oder ein Teil von ihr widerspricht sich selbst oder wiederholt, was die Verzweigung um sie herum gerade geprüft hat. Dieser Teil ist immer wahr oder immer falsch. Code, der davon abhängt, wird also nie ausgeführt, oder die Prüfung schützt nichts.",
+      "fix": "Korrigieren Sie die Bedingung (meist ist ein falscher Operator oder eine falsche Variable die Ursache), oder entfernen Sie die Prüfung und den Code, der nicht ausgeführt werden kann."
+    },
+    "B031": {
+      "title": "Dieselbe Bedingung zweimal in einer Kette aus `if` / `else if`",
+      "why": "Eine spätere Verzweigung wiederholt die Bedingung einer früheren. Die erste gewinnt immer, der Code der zweiten wird also nie ausgeführt. Meist ist es eine Kopie, die nicht angepasst wurde.",
+      "fix": "Ändern Sie die wiederholte Bedingung in die, die gemeint war, oder entfernen Sie die Verzweigung."
+    },
+    "B032": {
+      "title": "Derselbe Wert in zwei Fällen eines `switch`",
+      "why": "Zwei Fälle prüfen denselben Wert. Nur der erste wird ausgeführt: Der Code des zweiten wird nie erreicht, und in dieser Sprache warnt nichts davor.",
+      "fix": "Ändern Sie den wiederholten Fall auf den Wert, der gemeint war, oder entfernen Sie ihn."
+    },
+    "B033": {
+      "title": "Fall, der in den nächsten hineinläuft",
+      "why": "Der Fall enthält Anweisungen und nichts, was ihn beendet, die Ausführung läuft also in den nächsten Fall weiter. Ist das nicht beabsichtigt, wird für diesen Wert der falsche Code ausgeführt.",
+      "fix": "Beenden Sie den Fall mit `break` oder `return`. Ist das Weiterlaufen in den nächsten Fall beabsichtigt, sagen Sie das mit einem Kommentar wie `// falls through`."
+    },
+    "B042": {
+      "title": "Einrückung deutet einen Block an, den es nicht gibt",
+      "why": "Die Anweisung ist eingerückt wie der Rumpf des `if` oder der Schleife darüber, aber ohne geschweifte Klammern gehört nur die erste Anweisung dazu. Diese hier wird jedes Mal ausgeführt, unabhängig von der Bedingung. So ist der `goto fail`-Bug entstanden.",
+      "fix": "Setzen Sie geschweifte Klammern um die Anweisungen, die zur Bedingung gehören, oder rücken Sie diese Anweisung auf die Einrückung des Codes zurück, mit dem sie ausgeführt wird."
+    },
+    "B043": {
+      "title": "`else` am falschen `if` ausgerichtet",
+      "why": "Ohne geschweifte Klammern gehört ein `else` zum nächstgelegenen `if`. Dieses ist wie ein äußeres `if` eingerückt, aber der Compiler ordnet es dem inneren zu. Es wird also in einer anderen Situation ausgeführt, als das Layout zeigt.",
+      "fix": "Ergänzen Sie am äußeren `if` geschweifte Klammern, damit das `else` zu dem `if` gehört, an dem es ausgerichtet ist."
+    },
+    "C027": {
+      "title": "Leerer Block",
+      "why": "Eine Verzweigung oder Schleife ohne Inhalt und ohne Kommentar ist entweder unfertiger Code oder ein Überbleibsel: Wer den Code liest, kann nicht erkennen, ob das Nichtstun beabsichtigt ist.",
+      "fix": "Schreiben Sie den fehlenden Code, entfernen Sie den Block oder hinterlassen Sie einen Kommentar, der sagt, warum er leer ist."
+    },
+    "C028": {
+      "title": "Verzweigungen mit gleichem Code",
+      "why": "Die Verzweigungen tun genau dasselbe. Die Bedingung ändert also nichts, oder zwei Verzweigungen könnten eine sein. Oft ist es eine Kopie, die noch angepasst werden sollte.",
+      "fix": "Sollen sich die Verzweigungen unterscheiden, korrigieren Sie die kopierte. Andernfalls entfernen Sie die Bedingung oder fassen Sie die Verzweigungen zusammen."
+    },
+    "C040": {
+      "title": "`switch` ohne `default`-Fall",
+      "why": "Kommt ein Wert an, den kein Fall behandelt, tut das `switch` nichts und meldet nichts. Später hinzugefügte Werte werden stillschweigend ignoriert.",
+      "fix": "Ergänzen Sie einen `default`-Fall, der den unerwarteten Wert behandelt oder der unübersehbar fehlschlägt, wenn das nie vorkommen sollte."
+    },
+    "C066": {
+      "title": "Verschachteltes `if`, das sich mit dem umgebenden zusammenfassen lässt",
+      "why": "Ein `if`, dessen einziger Inhalt ein weiteres `if` ist, fügt eine Verschachtelungsebene hinzu, ohne eine Entscheidung hinzuzufügen: Beide Bedingungen müssen wahr sein, damit der Code erreicht wird.",
+      "fix": "Verbinden Sie die beiden Bedingungen mit einem logischen UND in einem einzigen `if`."
+    },
+    "C068": {
+      "title": "Verzweigung oder Schleife ohne geschweifte Klammern",
+      "why": "Ein Rumpf ohne geschweifte Klammern enthält nur eine einzige Anweisung. Eine zweite Zeile, die später mit derselben Einrückung ergänzt wird, sieht wie ein Teil des Rumpfs aus, ist es aber nicht: Der Code tut etwas anderes, und kein Syntaxfehler weist darauf hin.",
+      "fix": "Setzen Sie geschweifte Klammern um den Rumpf, auch wenn er aus einer einzigen Anweisung besteht."
+    },
+    "C084": {
+      "title": "Bedingung, die eine Konstante ist",
+      "why": "Eine Bedingung, die als `true`, `false` oder als Vergleich zweier Zahlen geschrieben ist, ändert sich nie: Eine Seite der Verzweigung wird immer ausgeführt, und die andere ist toter Code, meist ein Überbleibsel eines Tests oder davon, dass etwas abgeschaltet wurde.",
+      "fix": "Entfernen Sie die Bedingung und behalten Sie nur den Code, der ausgeführt wird, oder verwenden Sie eine benannte Einstellung, wenn die Wahl konfigurierbar sein soll."
+    },
+    "C085": {
+      "title": "`switch` mit einem einzigen Fall",
+      "why": "Ein `switch` ist dafür gedacht, zwischen mehreren Werten zu wählen. Mit nur einem Fall ist es ein `if`, das länger und weniger klar geschrieben ist.",
+      "fix": "Ersetzen Sie das `switch` durch ein `if`."
+    },
+    "C086": {
+      "title": "Sprung, der nichts ändert",
+      "why": "Ein `continue` am Ende eines Schleifenrumpfs oder ein `return` am Ende einer Funktion, die nichts zurückgibt, tut, was ohnehin passieren würde. Es erzeugt Rauschen und legt nahe, dass der Code früher etwas anderes getan hat.",
+      "fix": "Entfernen Sie die Anweisung."
+    },
+    "C087": {
+      "title": "Schleife, die nie ein zweites Mal durchläuft",
+      "why": "Der Rumpf endet immer mit `break`, `return` oder `throw`, die Schleife hört also schon im ersten Durchlauf auf. Sie verhält sich wie ein `if`. War eine echte Schleife beabsichtigt, steht der Sprung an der falschen Stelle.",
+      "fix": "Ersetzen Sie die Schleife durch ein `if`, oder machen Sie den Sprung von einer Bedingung abhängig, damit die Schleife weiterlaufen kann."
+    }
+  }
+}

@@ -1,0 +1,149 @@
+{
+  "groups": {
+    "Resources": "Ressources",
+    "Concurrency": "Concurrence",
+    "Performance": "Performances"
+  },
+  "rules": {
+    "B050": {
+      "title": "Ressource ouverte et jamais libérée",
+      "why": "La fonction ouvre un fichier, une connexion ou un socket, ou alloue un bloc de mémoire, le garde dans une variable locale et se termine sans le fermer ni le libérer. Chaque appel en laisse fuir un de plus, jusqu'à ce que le processus n'ait plus de handles, de connexions ou de mémoire.",
+      "fix": "Libérez-la sur toutes les sorties de la fonction : `using` en C#, try-with-resources en Java, `use { }` en Kotlin, `with` en Python, `defer x.Close()` en Go et, en C, une sortie unique qui appelle `fclose`, `close` ou `free`."
+    },
+    "B051": {
+      "title": "Ressource libérée seulement quand rien n'échoue",
+      "why": "La ressource est fermée par une simple instruction une fois le travail terminé. Si un appel entre les deux lève une exception, ou si la fonction retourne prématurément, la fermeture est sautée et la ressource fuit.",
+      "fix": "Laissez le langage la libérer sur tous les chemins : `using` en C#, try-with-resources en Java, `use { }` en Kotlin, `with` en Python, `defer x.Close()` juste après l'ouverture en Go."
+    },
+    "B054": {
+      "title": "Ressource utilisée après sa fermeture",
+      "why": "Le code lit ou écrit dans un flux, une connexion ou un handle de fichier après l'avoir fermé ou libéré. Cela échoue à l'exécution avec une erreur telle que `ObjectDisposedException` ou, en C, touche un handle qui appartient peut-être déjà à un autre fichier.",
+      "fix": "Faites toutes les lectures et écritures avant la fermeture, ou gardez-les dans le bloc `using`, `with` ou try-with-resources qui possède la ressource."
+    },
+    "B052": {
+      "title": "Mémoire utilisée après avoir été libérée",
+      "why": "Le pointeur est passé à `free` ou à `delete`, puis lu, écrit ou transmis à une autre fonction. Le bloc appartient peut-être déjà à quelqu'un d'autre : le programme plante ou corrompt des données sans rien dire, et un attaquant peut souvent en tirer une exécution de code.",
+      "fix": "Utilisez la mémoire avant de la libérer, mettez le pointeur à `NULL` juste après le `free` et, en C++, laissez un `std::unique_ptr` ou un conteneur posséder la mémoire."
+    },
+    "B053": {
+      "title": "Mémoire libérée deux fois, ou libérée sans avoir été allouée",
+      "why": "Libérer deux fois le même bloc, ou libérer l'adresse d'une variable locale ou d'un tableau sur la pile, corrompt l'allocateur. Le plantage survient en général bien plus tard et loin de la cause.",
+      "fix": "Libérez chaque bloc exactement une fois et mettez ensuite le pointeur à `NULL` ; ne passez jamais à `free` ou à `delete` quelque chose qui ne vient pas de `malloc` ou de `new`."
+    },
+    "B055": {
+      "title": "Adresse d'une variable locale renvoyée",
+      "why": "La variable vit sur la pile et cesse d'exister quand la fonction retourne. L'appelant reçoit un pointeur vers une mémoire que le prochain appel écrase.",
+      "fix": "Renvoyez la valeur elle-même, remplissez un tampon fourni par l'appelant, ou allouez la mémoire avec `malloc` ou `new` et indiquez dans la documentation qui la libère."
+    },
+    "B056": {
+      "title": "Allocation sur la pile qui peut être trop grande",
+      "why": "Un tableau local de 64 Ko ou plus, ou un tableau dont la taille vient d'un paramètre (un tableau de longueur variable, `alloca`, `stackalloc`), peut utiliser plus de pile que le thread n'en a. Un débordement de pile ne peut pas être traité : le processus meurt.",
+      "fix": "Allouez les tampons volumineux ou de taille variable sur le tas (`malloc`, `std::vector`, `ArrayPool`), ou comparez la taille à une petite limite avant d'utiliser la pile."
+    },
+    "B094": {
+      "title": "Résultat de `realloc` stocké dans le seul pointeur vers le bloc",
+      "why": "Quand `realloc` échoue, il renvoie `NULL` et laisse l'ancien bloc alloué. Stocker le résultat dans le même pointeur fait perdre la seule référence à ce bloc, qui fuit, et l'utilisation suivante déréférence `NULL`.",
+      "fix": "Stockez le résultat dans un pointeur temporaire, testez s'il vaut `NULL`, et seulement ensuite affectez-le au pointeur d'origine."
+    },
+    "B095": {
+      "title": "Mémoire allouée d'une façon et libérée d'une autre",
+      "why": "La mémoire issue de `new[]` doit être libérée avec `delete[]`, celle de `new` avec `delete`, et celle de `malloc` avec `free`. Les mélanger est un comportement indéfini : des destructeurs ne sont pas exécutés ou l'allocateur est corrompu.",
+      "fix": "Libérez la mémoire avec l'opération qui correspond à son allocation, ou utilisez `std::vector` et `std::unique_ptr`, qui ne se trompent jamais."
+    },
+    "B060": {
+      "title": "Verrou non libéré sur tous les chemins",
+      "why": "Le verrou est pris par un appel et libéré par un autre appel plus bas. Un `return` ou une exception entre les deux le laisse pris pour toujours, et tous les autres threads qui en ont besoin s'arrêtent.",
+      "fix": "Libérez-le dans un bloc `finally`, avec `defer mu.Unlock()` en Go ou avec un objet garde (`std::lock_guard`, instruction `lock`, `with lock:`), afin qu'il soit libéré quelle que soit la façon dont la fonction se termine."
+    },
+    "B061": {
+      "title": "Deux verrous pris dans des ordres opposés",
+      "why": "Un endroit prend le verrou A puis le verrou B ; un autre prend B puis A. Deux threads qui exécutent ces passages en même temps détiennent chacun le verrou dont l'autre a besoin, et tous deux attendent pour toujours.",
+      "fix": "Fixez un ordre pour les verrous et suivez-le partout, ou prenez les deux d'un coup avec `std::scoped_lock` ou `std::lock`."
+    },
+    "B063": {
+      "title": "Champ écrit à la fois avec et sans le verrou",
+      "why": "Une méthode modifie le champ en détenant un verrou, le champ est donc partagé entre threads ; une autre méthode le modifie sans aucun verrou. La seconde écriture peut se produire au milieu de la première, et la valeur est perdue ou laissée incohérente.",
+      "fix": "Prenez le même verrou autour de chaque écriture (et de chaque lecture qui en dépend), ou rendez le champ atomique."
+    },
+    "B064": {
+      "title": "Champ protégé utilisé sans son verrou",
+      "why": "La déclaration dit quel verrou protège le champ (`@GuardedBy`, `GUARDED_BY` ou un commentaire `guarded by`), et ce code le lit ou y écrit sans détenir ce verrou. Il peut voir une valeur à moitié mise à jour ou écraser une modification faite par un autre thread.",
+      "fix": "Prenez le verrou nommé dans la déclaration autour de cette utilisation, ou déplacez le code dans une méthode qui le détient déjà."
+    },
+    "B069": {
+      "title": "Valeur lue, modifiée et réécrite sans protection contre un second écrivain",
+      "why": "Le code lit une valeur partagée, en calcule une nouvelle à partir d'elle et la stocke. Deux requêtes ou deux threads qui font cela en même temps partent tous deux de la même valeur, et l'une des mises à jour est perdue.",
+      "fix": "Pour des données dans une base de données, utilisez une mise à jour atomique (`SET n = n + 1`, `$inc`), une colonne de version avec concurrence optimiste, ou une transaction qui verrouille la ligne ; pour un compteur en mémoire, utilisez `Interlocked`, un type atomique ou un verrou."
+    },
+    "B090": {
+      "title": "Verrou pris de nouveau alors qu'il est déjà détenu",
+      "why": "Ce type de verrou ne peut pas être pris deux fois par le même thread. La seconde tentative attend une libération que seul le thread en attente pourrait effectuer : elle bloque donc pour toujours.",
+      "fix": "Libérez le verrou avant de le reprendre, déplacez la partie interne dans une fonction qui s'attend à ce que le verrou soit détenu, ou utilisez un verrou réentrant si l'imbrication est vraiment nécessaire."
+    },
+    "B091": {
+      "title": "Verrou sur un objet local qu'aucun autre thread ne peut atteindre",
+      "why": "L'objet est créé dans la fonction et n'en sort jamais, chaque appel verrouille donc un objet qui lui est propre. Deux threads ne peuvent jamais attendre le même, et le bloc n'est pas exclusif du tout.",
+      "fix": "Verrouillez sur un objet que les threads partagent : un champ privé créé une seule fois à cet effet, tel que `private readonly object _sync = new();`, `private final Object lock = new Object();` ou `self._lock = threading.Lock()` défini dans `__init__`."
+    },
+    "B092": {
+      "title": "Attente sur une condition en dehors d'une boucle",
+      "why": "Un thread qui attend sur une condition peut se réveiller sans que personne ne lui ait envoyé de signal, et la condition peut changer de nouveau avant que le thread ne s'exécute. Sans une boucle qui teste de nouveau la condition, le code continue alors que la condition est fausse.",
+      "fix": "Appelez l'attente dans `while (!condition)`, ou utilisez la forme qui prend la condition (`cv.wait(lock, predicate)`, `wait_for`)."
+    },
+    "B093": {
+      "title": "Mise en sommeil avec un verrou pris",
+      "why": "Le thread dort avec le verrou pris, tous les autres threads qui ont besoin du verrou attendent donc eux aussi pendant toute la durée du sommeil. Sous forte charge, cela se transforme en longs blocages.",
+      "fix": "Libérez le verrou avant de dormir, ou attendez sur une variable de condition (`wait`, `Monitor.Wait`, `cond.Wait`), qui libère le verrou pendant qu'elle attend."
+    },
+    "C097": {
+      "title": "Verrou pris de nouveau dans un bloc qui le détient déjà",
+      "why": "Le bloc interne verrouille le même objet que le bloc qui l'entoure. Le verrou est réentrant, rien ne casse donc, mais le bloc interne n'apporte rien et laisse penser que l'auteur ne savait pas bien ce qui est protégé.",
+      "fix": "Supprimez le verrou interne, ou verrouillez sur un autre objet si le bloc interne est censé protéger autre chose."
+    },
+    "B067": {
+      "title": "Appel bloquant dans une fonction asynchrone",
+      "why": "L'appel arrête le thread jusqu'à ce qu'il se termine, et dans du code asynchrone ce thread est celui qui sert beaucoup d'autres tâches. Le résultat est une application lente ou figée et, avec `.Result` et `.Wait()` en C#, un interblocage classique.",
+      "fix": "Utilisez la forme asynchrone et attendez-la avec await : `await task` au lieu de `.Result` ou `.Wait()`, `await Task.Delay` ou `await asyncio.sleep` au lieu d'un sleep, un client HTTP asynchrone et des fonctions de fichier asynchrones, `delay` au lieu de `Thread.sleep` dans une coroutine Kotlin."
+    },
+    "B068": {
+      "title": "Appel asynchrone dont le résultat est ignoré",
+      "why": "La fonction asynchrone est appelée comme une instruction, sans `await`. Elle s'exécute de son côté : le code qui suit ne l'attend pas, et si elle échoue personne ne voit l'erreur. Une méthode `async void` pose le même problème à chaque appelant.",
+      "fix": "Attendez l'appel avec await. S'il est censé s'exécuter en arrière-plan, gardez la tâche et traitez ses erreurs ; déclarez la méthode `async Task` au lieu de `async void`."
+    },
+    "C083": {
+      "title": "Fonction asynchrone qui n'utilise jamais await",
+      "why": "La fonction est déclarée asynchrone mais n'attend rien : elle s'exécute donc du début à la fin comme une fonction ordinaire, tout en payant la machinerie d'une fonction asynchrone. Souvent, le `await` a simplement été oublié sur un appel qu'elle contient.",
+      "fix": "Ajoutez le `await` manquant, ou retirez `async` et renvoyez directement la valeur (`Task.FromResult`, `Task.CompletedTask` en C#)."
+    },
+    "C099": {
+      "title": "Await dans une boucle sur des éléments indépendants",
+      "why": "Chaque tour de boucle attend la fin du précédent, alors que les éléments ne dépendent pas les uns des autres. Le temps total est la somme de toutes les attentes au lieu de la plus longue.",
+      "fix": "Lancez les opérations et attendez-les toutes ensemble : `Task.WhenAll`, `Promise.all`, `asyncio.gather`, `join_all`. Limitez le nombre d'opérations simultanées quand la liste peut être longue."
+    },
+    "C090": {
+      "title": "Chaîne construite par concaténation dans une boucle",
+      "why": "Les chaînes ne peuvent pas être modifiées, chaque `+=` copie donc tout ce qui a été construit jusque-là dans une nouvelle chaîne. Pour n morceaux, cela fait n copies d'une chaîne qui ne cesse de grandir : le temps croît avec le carré de la taille.",
+      "fix": "Utilisez un constructeur de chaînes prévu pour cela : `StringBuilder` en C#, Java et Kotlin, `strings.Builder` en Go, ou rassemblez les morceaux et joignez-les en une seule fois."
+    },
+    "C091": {
+      "title": "Requête ou appel distant dans une boucle",
+      "why": "La boucle va à la base de données ou à un autre service une fois par élément. Une liste de mille éléments devient mille allers-retours, chacun payant le réseau et l'autre côté.",
+      "fix": "Récupérez tout en un seul appel avant la boucle (une requête avec `IN`, un include ou une jointure, un point de terminaison par lots) et recherchez les éléments en mémoire ; pour les écritures, utilisez l'opération en masse du pilote."
+    },
+    "C092": {
+      "title": "Objet coûteux reconstruit à chaque tour d'une boucle",
+      "why": "Une expression régulière compilée, un client HTTP, un sérialiseur ou un générateur de nombres aléatoires est créé avec les mêmes arguments constants à chaque tour. Le construire coûte bien plus cher que l'utiliser, et un nouveau client HTTP par tour peut aussi épuiser les sockets.",
+      "fix": "Créez-le une seule fois, avant la boucle ou comme champ statique, et réutilisez-le."
+    },
+    "C093": {
+      "title": "Opération lente sur une collection dans une boucle",
+      "why": "Chercher une valeur dans une liste, ou supprimer ou insérer à son début, parcourt toute la liste à chaque fois : dans une boucle, le coût est la taille d'une collection multipliée par la taille de l'autre. Parcourir les clés d'une map et récupérer chaque valeur paie une recherche que les entrées fournissent déjà.",
+      "fix": "Utilisez un ensemble ou un dictionnaire pour les recherches (`HashSet`, `Set`, `set()`), une file pour les suppressions en tête (`Queue`, `ArrayDeque`, `collections.deque`), et parcourez les entrées d'une map plutôt que ses clés."
+    },
+    "C098": {
+      "title": "Boucle qui dort jusqu'à ce qu'une valeur change",
+      "why": "La boucle ne fait que dormir et tester une valeur qu'un autre thread est censé modifier. Elle se réveille pour rien la plupart du temps, réagit en retard quand le changement arrive, et elle est fausse si la valeur n'est pas lue de façon sûre entre threads.",
+      "fix": "Attendez un signal au lieu d'interroger la valeur en boucle : un `TaskCompletionSource` ou un `SemaphoreSlim` en C#, un `CountDownLatch` ou un `CompletableFuture` en Java, un `Event` ou une `Condition` en Python, un canal en Go."
+    }
+  }
+}

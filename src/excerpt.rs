@@ -19,6 +19,8 @@ const MAX_LINE: usize = 200;
 const MARGIN: usize = 2_000;
 /// How far the beginning or the end of a private key is looked for.
 const KEY_LINES: usize = 80;
+/// How far the rest of a document of a manifest is looked through.
+const MANIFEST_LINES: usize = 400;
 /// What stands in for a hidden value. The same in every language: it is part of the upload.
 pub const MASK: &str = "••••••";
 
@@ -47,6 +49,8 @@ re!(auth_header, r"(?i)\b(?:bearer|basic)\s+([A-Za-z0-9._~+/=-]{8,})");
 re!(flag_value, r#"(?i)(?:^|[\s'"`])(?:--?(?:password|passwd|pass|pwd|token|secret|api-?key|auth)(?:=|\s+)|-u\s+)([^\s$'"`{}]{3,})"#);
 re!(pair_value, r#"(?i)(?:password|passwd|pwd|accountkey|sharedaccesskey|secret|token|api_?key|access_?key|signature|sig)=([^;&\s'"`$<{][^;&\s'"`]*)"#);
 re!(env_value, r#"\b[A-Z0-9_]*(?:PASS|PWD|SECRET|TOKEN|KEY|CREDENTIAL|SENHA)[A-Z0-9_]*\s*=\s*([^\s'"`$=][^\s'"`]*)"#);
+// `ENV NAME value` of a Dockerfile, the form without `=`: the rest of the line is the value
+re!(docker_env, r"(?i)^\s*(?:ENV|ARG)\s+[A-Z0-9_]*(?:PASS|PWD|SECRET|TOKEN|KEY|CREDENTIAL|SENHA)[A-Z0-9_]*[ \t]+(\S.*?)\s*$");
 // a word that tells that the values of the line may be secret
 re!(sensitive, r"(?i)pass(?:word|wd|phrase|code)|\bpass\b|_pass\b|pwd|senha|contrase|passwort|mot_?de_?passe|secret|segredo|token|(?:api|access|private|encryption|signing|master|account|auth)[_-]?key|credential|credencia|authorization|\bauth\b|cookie|jwt|connection[_-]?string|\bdsn\b|\bsalt\b|hmac|cipher|(?:en|de)crypt|\bsign(?:er)?\b|getconnection|createconnection|mysqli?_p?connect|\bpdo\(|basic_?auth|\blogin\(|securestring|sshpass|\bkeyring\b");
 // `-p` is the password for these programs
@@ -54,8 +58,10 @@ re!(short_flag, r#"(?i)\b(?:mysql\w*|mariadb\w*|sshpass|sqlcmd|bcp|mongo\w*|redi
 re!(plain_value, r"(?i)(?:pass(?:word|wd|phrase|code)?|pwd|senha|secret|token|key|credential)[\w-]*(?:\s+[\w-]+){0,3}\s*[=:]\s*([A-Za-z0-9+/_.!@#%^&*~=-]{6,})");
 // in a comment there are no variables: what comes after the name is the value
 re!(comment_value, r#"(?i)(?://|#|/\*|^\s*\*|<!--|--\s).*?(?:pass(?:word|wd|phrase|code)?|pwd|senha|secret|segredo|token|key|credential|contrase\w+)[\w-]*(?:\s+[\w-]+){0,3}\s*[=:]\s*([^\s'"`]{3,})"#);
-// `password: value` alone in the line, as in YAML
-re!(setting_value, r#"(?i)^\s*-?\s*[\w.-]*(?:pass(?:word|wd|phrase|code)?|pwd|senha|secret|token|key|credential)[\w.-]*\s*:\s*([^\s'"`{\[(|>&*$][^\s,;]*)\s*$"#);
+// `password: value` alone in the line, as in YAML; the value may have `,` and `;` inside and a comment after it
+re!(setting_value, r#"(?i)^\s*-?\s*[\w.-]*(?:pass(?:word|wd|phrase|code)?|pwd|senha|secret|token|key|credential)[\w.-]*\s*:\s*([^\s'"`{\[(|>&*$](?:\S*[^\s,;])?)(?:\s+#.*)?\s*$"#);
+// `- name=value`, an item of a list of variables, whatever the case of the name
+re!(listed_value, r#"(?i)^\s*-\s+["']?[\w.-]*(?:pass(?:word|wd|phrase|code)?|pwd|senha|secret|token|key|credential)[\w.-]*=([^\s'"`$<{][^\s'"`]*)"#);
 re!(type_name, r"^(?i:str(?:ing)?|int|number|bool(?:ean)?|any|unknown|null|none|nil|undefined|true|false|bytes|object|secretstr)\b|[<\[(]");
 re!(algorithm, r"^(?i:(?:hmac-?)?(?:sha-?[0-9][0-9/-]{0,6}|md[245]|(?:3?des|aes|rc[245]|bf|blowfish|rsa|ecdsa|hs|rs|es)(?:-?[0-9]{1,4})?(?:[-/](?:ede3?|ecb|cbc|gcm|ctr|cfb|ofb))*(?:/\w*padding)?))$");
 re!(long_run, r"[A-Za-z0-9+/_=-]{20,}");
@@ -65,6 +71,14 @@ re!(name_before, r#"([\w.$-]+)['"`\])]*\s*[:=]+>?$"#);
 re!(address, r"^(?:\.{0,2}/|@|(?i:https?)://)[\w./@:?-]*$");
 re!(base64_line, r#"^[\s'"`+,;\\rn]*[A-Za-z0-9+/=]{4,}[\s'"`+,;\\rn]*$"#);
 re!(key_header, r"^\s*(?:Proc-Type|DEK-Info|Comment|Version):");
+// a Kubernetes `Secret`, the blocks that hold its values, and one entry of them
+re!(secret_kind, r#"^kind:\s*["']?Secret["']?\s*$"#);
+re!(secret_block, r"^(?:data|stringData):\s*$");
+re!(entry_line, r#"^(\s*(?:"[^"]*"|'[^']*'|[^\s:#'"][^:]*):\s+)(\S.*)$"#);
+re!(block_mark, r"^[|>][+-]?[0-9]?[+-]?\s*(?:#.*)?$");
+// `name:` and `value:` on neighbouring lines, as in the environment of a container
+re!(name_line, r#"^\s*(?:-\s+)?name:\s*["']?([\w.-]+)["']?\s*$"#);
+re!(value_line, r"^(\s*(?:-\s+)?value:\s*)\S");
 
 /// Bits per character: random text is high, words and paths are low.
 fn entropy(s: &str) -> f64 {
@@ -110,7 +124,7 @@ fn literals(line: &str) -> Vec<Range<usize>> {
 /// there is no telling what is inside quotes.
 fn secrets(line: &str, cut: bool) -> Vec<Range<usize>> {
     let mut out: Vec<Range<usize>> = known_token().find_iter(line).map(|m| m.range()).collect();
-    for re in [url_login(), webhook(), auth_header(), flag_value(), env_value(), comment_value(), short_flag()] {
+    for re in [url_login(), webhook(), auth_header(), flag_value(), env_value(), docker_env(), listed_value(), comment_value(), short_flag()] {
         out.extend(re.captures_iter(line).filter_map(|c| c.get(1)).map(|m| m.range()));
     }
     out.extend(setting_value().captures(line).and_then(|c| c.get(1)).filter(|m| !type_name().is_match(m.as_str())).map(|m| m.range()));
@@ -145,10 +159,12 @@ fn secrets(line: &str, cut: bool) -> Vec<Range<usize>> {
         }
     }
     // without quotes, as in comments and settings: only what has the look of a value, not of a variable
-    out.extend(plain_value().captures_iter(line).filter_map(|c| c.get(1)).map(|m| m.range()).filter(|r| {
+    let values = plain_value().captures_iter(line).filter_map(|c| c.get(1)).map(|m| m.range()).filter(|r| {
         let v = &line[r.clone()];
         v.bytes().any(|b| b.is_ascii_digit()) && v.bytes().any(|b| b.is_ascii_alphabetic()) && !line[r.end..].starts_with(['(', '[', '.'])
-    }));
+    });
+    // a value may have other characters (`ab12,cd;ef`): it goes as far as the text does
+    out.extend(values.map(|r| r.start..r.end + line[r.end..].find(|c: char| c.is_whitespace() || matches!(c, '"' | '\'' | '`')).unwrap_or(line.len() - r.end)));
     out
 }
 
@@ -171,12 +187,14 @@ fn push_visible(out: &mut String, c: char) {
     }
 }
 
-/// The line as it is shown, from the byte `at` on, with the secrets hidden.
-fn show(line: &str, at: usize) -> String {
+/// The line as it is shown, from the byte `at` on, with the secrets hidden. `also`: a
+/// part of the line that is hidden whatever it looks like.
+fn show(line: &str, at: usize, also: Option<Range<usize>>) -> String {
     let at = boundary_down(line, at);
     let from = boundary_down(line, at.saturating_sub(MARGIN));
     let to = boundary_down(line, at + MARGIN);
     let mut hidden = secrets(&line[from..to], from > 0);
+    hidden.extend(also.map(|r| r.start.clamp(from, to) - from..r.end.clamp(from, to) - from).filter(|r| !r.is_empty()));
     hidden.sort_by_key(|r| r.start);
 
     let mut out = String::new();
@@ -253,8 +271,73 @@ fn key_lines(lines: &[&str], first: usize, last: usize) -> Vec<bool> {
     hide
 }
 
+/// Values that only their place tells to be secret, in a YAML manifest: the entries of a
+/// Kubernetes `Secret`, and the `value:` next to a `name:` of a password or a key. For
+/// each line from `first` to `last`, the byte from which it is hidden.
+fn manifest_values(lines: &[&str], first: usize, last: usize) -> Vec<Option<usize>> {
+    let indent = |l: &str| l.len() - l.trim_start().len();
+    let blank = |l: &str| l.trim().is_empty();
+    let boundary = |l: &str| l.starts_with("---") || l.starts_with("...");
+    let mut out = vec![None; last - first + 1];
+    for i in first..=last {
+        let l = lines[i];
+        if blank(l) {
+            continue;
+        }
+        if let Some(c) = value_line().captures(l) {
+            let near = [lines[..i].iter().rev().find(|x| !blank(x)), lines[i + 1..].iter().find(|x| !blank(x))];
+            if near.into_iter().flatten().any(|x| name_line().captures(x).is_some_and(|n| sensitive().is_match(&n[1]))) {
+                out[i - first] = Some(c[1].len());
+                continue;
+            }
+        }
+        if indent(l) == 0 {
+            continue;
+        }
+        // the key at the first column that this line is under
+        let Some(block) = (i.saturating_sub(MANIFEST_LINES)..i).rev().find(|&j| !blank(lines[j]) && indent(lines[j]) == 0 && !lines[j].starts_with('#')) else { continue };
+        if !secret_block().is_match(lines[block]) {
+            continue;
+        }
+        let top = block.saturating_sub(MANIFEST_LINES);
+        let start = (top..block).rev().find(|&j| boundary(lines[j])).map_or(top, |j| j + 1);
+        let bottom = lines.len().min(block + MANIFEST_LINES);
+        let end = (block..bottom).find(|&j| boundary(lines[j])).unwrap_or(bottom);
+        if !lines[start..end].iter().any(|x| secret_kind().is_match(x)) {
+            continue;
+        }
+        // `key: value` hides the value; a line of a longer value is hidden whole
+        let entries = lines[block + 1..=i].iter().find(|x| !blank(x)).map_or(0, |x| indent(x));
+        out[i - first] = match entry_line().captures(l).filter(|_| indent(l) == entries) {
+            Some(c) if block_mark().is_match(&c[2]) => None,
+            Some(c) => Some(c[1].len()),
+            None if indent(l) == entries && l.trim_end().ends_with(':') => None,
+            None => Some(indent(l)),
+        };
+    }
+    out
+}
+
 /// Excerpt around the line `hit` (from 0), whose match starts at the byte `at`.
 pub fn build(lines: &[&str], hit: usize, at: usize) -> Excerpt {
+    build_hiding(lines, hit, at, at)
+}
+
+/// The same for a rule that finds secrets: what it matched, from `at` to `end`, is hidden
+/// even when nothing in its format tells that it is one. The name it starts with stays,
+/// with what separates it from the value; a match with no name shows its first characters.
+pub fn build_hiding(lines: &[&str], hit: usize, at: usize, end: usize) -> Excerpt {
+    let matched = lines[hit].get(at..end).filter(|m| !m.is_empty()).map(|m| {
+        let name = |c: char| c.is_alphanumeric() || matches!(c, '_' | '.' | '-' | '$');
+        let lead = m.find(name).unwrap_or(0);
+        let value = match m[lead..].find(|c: char| !name(c)) {
+            Some(i) => m[lead + i..].trim_start_matches(|c: char| c.is_whitespace() || matches!(c, '=' | ':' | '"' | '\'')),
+            None => &m[boundary_down(m, 6)..],
+        };
+        // the quote that closes the value stays, as the one that opens it
+        let quoted = m[..m.len() - value.len()].ends_with(['"', '\'']) && value.len() > 1 && value.ends_with(['"', '\'']);
+        end - value.len()..end - usize::from(quoted)
+    });
     let mut first = hit.saturating_sub(AROUND);
     let mut last = (hit + AROUND).min(lines.len() - 1);
     // blank lines at the ends say nothing
@@ -266,6 +349,7 @@ pub fn build(lines: &[&str], hit: usize, at: usize) -> Excerpt {
     }
     let part = &lines[first..=last];
     let hide = key_lines(lines, first, last);
+    let values = manifest_values(lines, first, last);
     let mut windowed = None;
     let mut out: Vec<String> = part
         .iter()
@@ -274,12 +358,17 @@ pub fn build(lines: &[&str], hit: usize, at: usize) -> Excerpt {
             if hide[i] {
                 return MASK.to_string();
             }
+            if let Some(head) = values[i].and_then(|col| l.get(..col)) {
+                // `show` drops the spaces at the end: the ones before the value are put back
+                return format!("{}{}{MASK}", show(head, 0, None), " ".repeat(head.len() - head.trim_end().len()));
+            }
+            let also = matched.clone().filter(|_| first + i == hit);
             let long = first + i == hit && l.chars().nth(MAX_LINE).is_some();
             if long && at > 60 {
                 windowed = Some(i);
-                return show(l, at - 60);
+                return show(l, at - 60, also);
             }
-            show(l, 0)
+            show(l, 0, also)
         })
         .collect();
     // the indentation that every line has only takes up room

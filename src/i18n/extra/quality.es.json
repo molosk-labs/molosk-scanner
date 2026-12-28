@@ -1,0 +1,241 @@
+{
+  "groups": {
+    "Custom": "Personalizadas",
+    "Arithmetic": "Aritmética",
+    "Concurrency": "Concurrencia",
+    "Database": "Base de datos",
+    "Design": "Diseño",
+    "Deprecated": "Obsoleto",
+    "Dead code": "Código muerto",
+    "Resources": "Recursos",
+    "Performance": "Rendimiento",
+    "Tests": "Pruebas"
+  },
+  "rules": {
+    "B024": {
+      "title": "División o resto por un cero literal",
+      "why": "Dividir un número entero por cero detiene el programa con un error, y es comportamiento indefinido en C y C++. En JavaScript el resultado es Infinity o NaN, que luego se propaga a todos los cálculos que lo usan.",
+      "fix": "Use el divisor que se pretendía, o trate el caso del cero antes de dividir."
+    },
+    "B030": {
+      "title": "Comparación que no compara lo que parece",
+      "why": "El mismo valor está a ambos lados, dos textos se comparan por el lugar donde están almacenados y no por su contenido, el operador se escribió en el orden equivocado (`=+` en vez de `+=`), o `&` se aplica después de la comparación escrita a su lado. El resultado es siempre el mismo, o depende de algo distinto de los valores.",
+      "fix": "Compare los dos valores que se pretendía, use el método que compara el contenido (`equals`, `strcmp`) y ponga la operación de bits entre paréntesis."
+    },
+    "B037": {
+      "title": "Conversión que pierde el valor antes de usarlo",
+      "why": "La división se hace con números enteros y solo su resultado pasa a decimal, un literal decimal se entrega a un tipo que conserva todos los dígitos de su aproximación binaria, o un número entre 0 y 1 se trunca a 0.",
+      "fix": "Convierta uno de los operandos antes de dividir, cree los decimales exactos a partir de un texto y multiplique el número aleatorio antes de truncarlo."
+    },
+    "B040": {
+      "title": "Enum `[Flags]` sin valores explícitos",
+      "why": "Los miembros sin valor se numeran 0, 1, 2, 3, así que combinar dos de ellos da el valor de un tercero, y el primero nunca se puede comprobar.",
+      "fix": "Dé a cada miembro una potencia de dos (1, 2, 4, 8) y reserve el 0 para `None`."
+    },
+    "B041": {
+      "title": "`return` dentro de `finally`",
+      "why": "Un `return` en `finally` reemplaza lo que el bloque `try` estaba devolviendo y descarta en silencio una excepción que se estaba propagando.",
+      "fix": "Mueva el `return` después de la instrucción `try` y deje en `finally` solo la limpieza."
+    },
+    "B062": {
+      "title": "Bloqueo con doble comprobación que no es seguro",
+      "why": "La primera comprobación lee el campo sin el bloqueo, así que otro hilo puede verlo ya asignado mientras el objeto todavía se está construyendo, y usarlo a medio inicializar.",
+      "fix": "Declare el campo como `volatile` (Java, Kotlin), o use la inicialización que ofrece el lenguaje: una clase contenedora (holder), `by lazy`, `sync.Once`."
+    },
+    "B065": {
+      "title": "Bloqueo tomado sobre un objeto que no protege nada",
+      "why": "Un objeto nuevo no lo bloquea nadie más, así que el bloque no es exclusivo en absoluto. Un literal de texto o un valor primitivo envuelto en un objeto se comparte con código sin relación, que entonces se queda bloqueado o entra en interbloqueo con este. Una guarda de bloqueo sin nombre se libera en la misma línea.",
+      "fix": "Bloquee sobre un campo privado creado una sola vez para ese fin y nunca expuesto, y dé un nombre a la guarda para que viva hasta el final del bloque."
+    },
+    "B066": {
+      "title": "Hilo usado de una forma que no hace lo que dice",
+      "why": "`run()` ejecuta el código en el hilo actual en vez de iniciar uno nuevo. `stop`, `suspend`, `resume` y `Abort` interrumpen un hilo en cualquier punto y dejan bloqueos tomados y datos a medio escribir. `wait()` bajo un `if` continúa tras un despertar espurio con la condición todavía falsa.",
+      "fix": "Llame a `start()`, pida al hilo que termine con una bandera o una interrupción, y llame a `wait()` dentro de un bucle que vuelva a comprobar la condición."
+    },
+    "B070": {
+      "title": "`UPDATE` o `DELETE` sin `WHERE`",
+      "why": "La instrucción modifica o elimina todas las filas de la tabla. Cuando esa no es la intención, el error solo se nota cuando los datos ya se perdieron.",
+      "fix": "Añada la cláusula `WHERE`. Para vaciar una tabla a propósito, use `TRUNCATE` o silencie este hallazgo indicando el motivo."
+    },
+    "B071": {
+      "title": "Igualdad sobrescrita sin el código hash, o al revés",
+      "why": "Dos objetos iguales deben tener el mismo código hash. Cuando solo se sobrescribe uno de los dos métodos, los conjuntos y diccionarios basados en hash pierden objetos o guardan duplicados.",
+      "fix": "Sobrescriba los dos métodos, calculados a partir de los mismos campos."
+    },
+    "B072": {
+      "title": "Serialización implementada de forma incorrecta",
+      "why": "El entorno de ejecución busca miembros con una forma exacta: el atributo `[Serializable]` y el constructor que recibe `SerializationInfo` en .NET, `writeObject` y `readObject` privados y un `static final long serialVersionUID` en Java. Los miembros con otra forma se ignoran sin ningún aviso.",
+      "fix": "Dé a los miembros la firma exacta que espera la plataforma."
+    },
+    "C054": {
+      "title": "API obsoleta en uso",
+      "why": "La API se reemplazó por un defecto, un problema de seguridad o un diseño mejor, y las versiones más nuevas del lenguaje o de la biblioteca la eliminan. Entonces el código deja de compilar o de ejecutarse al actualizar.",
+      "fix": "Use el reemplazo que indica la documentación de la API."
+    },
+    "C056": {
+      "title": "Campo público que cualquiera puede modificar",
+      "why": "Cualquier parte del programa puede escribir en el campo, así que la clase no puede mantener coherentes sus propios datos, y un cambio posterior en la forma de guardar el valor las rompe a todas.",
+      "fix": "Haga el campo privado y exponga una propiedad o métodos, o hágalo de solo lectura."
+    },
+    "C057": {
+      "title": "Excepción genérica lanzada",
+      "why": "Quien llama a este código solo puede tratar el error capturando todas las excepciones, incluidas las que son bugs. El tipo no dice nada sobre lo que salió mal.",
+      "fix": "Lance un tipo de excepción específico: uno de la biblioteca estándar que encaje, o uno propio de la aplicación."
+    },
+    "C058": {
+      "title": "`parseInt` sin la base",
+      "why": "Sin el segundo argumento, la base se deduce del texto: un `0x` inicial se lee como hexadecimal, y los motores antiguos leen un cero inicial como octal.",
+      "fix": "Pase la base: `parseInt(text, 10)`."
+    },
+    "C059": {
+      "title": "Clase serializable sin `serialVersionUID`",
+      "why": "Sin él, la versión se calcula a partir de la forma de la clase, así que cualquier cambio en la clase vuelve ilegibles los datos escritos antes.",
+      "fix": "Declare el campo `private static final long serialVersionUID`."
+    },
+    "C060": {
+      "title": "`catch` que solo relanza",
+      "why": "El bloque captura la excepción y la vuelve a lanzar sin cambios, lo que equivale a no tener ningún `catch`.",
+      "fix": "Elimine el `catch`, o haga algo con la excepción: añada contexto, regístrela, libere un recurso."
+    },
+    "C061": {
+      "title": "Excepción relanzada sin su origen",
+      "why": "`throw ex;` reinicia la traza de la pila en esta línea, y una excepción nueva creada solo con el mensaje pierde el tipo y la pila de la primera. Quien lee el log ya no ve de dónde vino el error.",
+      "fix": "Relance con `throw;`, o pase la excepción capturada como excepción interna (la causa) de la nueva."
+    },
+    "C062": {
+      "title": "Código comentado",
+      "why": "Nadie sabe si todavía funciona ni por qué se conservó, y estorba al leer el código que sí se ejecuta. El control de versiones ya guarda la versión anterior.",
+      "fix": "Elimínelo."
+    },
+    "C063": {
+      "title": "Expresión condicional anidada",
+      "why": "Una condicional dentro de otra hay que leerla varias veces para saber qué condición lleva a qué valor, y un `:` mal colocado cambia el resultado sin ningún error.",
+      "fix": "Use `if`/`else`, una tabla de búsqueda o una función pequeña con retornos anticipados."
+    },
+    "C064": {
+      "title": "Comparación con un literal booleano",
+      "why": "Comparar un booleano con `true` o `false` no añade nada a la condición y la hace más larga de leer. En C, donde cualquier valor distinto de cero es verdadero, `x == true` además es falso para todo valor distinto de 1.",
+      "fix": "Use el propio valor, o su negación, como condición."
+    },
+    "C065": {
+      "title": "`if` que devuelve `true` o `false`",
+      "why": "La condición ya es el valor que se devuelve. El `if` añade líneas y una ocasión de intercambiar los dos resultados.",
+      "fix": "Devuelva la propia condición, negada si hace falta."
+    },
+    "C069": {
+      "title": "Instrucción `goto`",
+      "why": "Los saltos hacen que el orden de ejecución sea difícil de seguir y se saltan con facilidad una inicialización o una limpieza.",
+      "fix": "Use un bucle, una función con retorno anticipado o un manejo de errores estructurado."
+    },
+    "C070": {
+      "title": "Bloqueo sobre `this` o sobre un tipo",
+      "why": "Cualquier código que tenga una referencia al objeto o al tipo puede tomar el mismo bloqueo y, sin saberlo, dejar bloqueado este código o provocar un interbloqueo con él.",
+      "fix": "Bloquee sobre un objeto privado de solo lectura reservado para eso."
+    },
+    "C071": {
+      "title": "Literal octal",
+      "why": "Un número escrito con un cero inicial se lee en base 8: `010` es ocho, no diez. La mayoría de los lectores no lo espera, y a menudo el cero está ahí solo para alinear una columna.",
+      "fix": "Escriba el número en decimal, o use el prefijo explícito `0o` donde el lenguaje lo tenga."
+    },
+    "C073": {
+      "title": "Importación con comodín",
+      "why": "No se ve qué nombres vienen de dónde, y una versión nueva del paquete puede añadir un nombre que choque con uno ya en uso.",
+      "fix": "Importe los nombres que se usan."
+    },
+    "C074": {
+      "title": "Nombre integrado del lenguaje reemplazado",
+      "why": "Después de la asignación, el elemento integrado ya no es accesible por su nombre en este alcance, y el código de más abajo que lo llama falla o hace otra cosa.",
+      "fix": "Elija otro nombre para la variable."
+    },
+    "C075": {
+      "title": "Prueba que depende de la fecha actual",
+      "why": "El resultado cambia con el día, la zona horaria y el momento en que se ejecuta la prueba: pasa hoy y falla a medianoche, a fin de mes o en otra máquina.",
+      "fix": "Pase la fecha como parámetro, o use un reloj que la prueba controle."
+    },
+    "C077": {
+      "title": "Comparación con `None` usando `==`",
+      "why": "`==` llama al `__eq__` del objeto, que puede responder cualquier cosa. `None` es un objeto único, y la comprobación que le corresponde es la de identidad.",
+      "fix": "Use `is None` o `is not None`."
+    },
+    "C080": {
+      "title": "Oyente, receptor o temporizador que nunca se libera",
+      "why": "La suscripción mantiene vivo el componente después de que sale de la pantalla, y su manejador sigue ejecutándose. Cada vez que el componente se crea de nuevo, queda uno más sin liberar.",
+      "fix": "Quite el oyente, cancele el temporizador o libere el controlador cuando el componente se destruya."
+    },
+    "C081": {
+      "title": "Clase que posee un recurso pero no puede liberarlo",
+      "why": "El campo guarda un archivo, una conexión o un identificador del sistema creado por esta clase, y la clase no ofrece ninguna forma de liberarlo. Queda abierto hasta que el recolector de basura llegue a él, si es que llega.",
+      "fix": "Implemente `IDisposable` (`AutoCloseable` en Java) y libere el campo ahí."
+    },
+    "C082": {
+      "title": "Objeto creado en cada llamada que debería reutilizarse",
+      "why": "Cada cliente HTTP nuevo abre sus propias conexiones y las deja hasta que caducan, lo que agota los sockets de la máquina bajo carga. Las opciones del serializador creadas en cada llamada desechan la caché que hace rápida la serialización.",
+      "fix": "Créelo una sola vez y compártalo: un campo estático, una fábrica de clientes o inyección de dependencias."
+    },
+    "C094": {
+      "title": "Cadena de operaciones sobre una colección que hace más trabajo del necesario",
+      "why": "La colección entera se filtra, se ordena o se copia para obtener un solo elemento o para saber si hay alguno. Una sola llamada que se detiene en la primera coincidencia hace lo mismo.",
+      "fix": "Use la operación directa: pase la condición a `First` o `Any`, use `find` o `some`, `min` o `max`, `flatMap`."
+    },
+    "C095": {
+      "title": "Conversión o copia que no cambia nada",
+      "why": "El valor ya tiene el tipo al que se convierte, o se copia solo para copiarlo otra vez. Cuesta tiempo y memoria, y sugiere que no se conoce el tipo del valor.",
+      "fix": "Elimine la llamada redundante."
+    },
+    "C116": {
+      "title": "Número envuelto en un objeto donde bastaría un valor simple",
+      "why": "El valor se mete en un objeto (boxing) sin ninguna ganancia: un envoltorio creado con `new`, un valor encapsulado solo para volver a leerlo, un contador o un total declarado con el tipo envoltorio, o una colección que guarda cada número como objeto. Cada uno cuesta una asignación de memoria y, en un bucle, un objeto nuevo en cada vuelta. Los envoltorios además se comparan por identidad, así que `==` puede dar falso para números iguales.",
+      "fix": "Use el tipo simple (`int`, `long`, `double`) en contadores y totales, la función de lectura (`Integer.parseInt`) en lugar de `valueOf(...).intValue()`, `IntArray` en Kotlin, el valor simple en lugar de `new Number(...)` en JavaScript y una colección genérica (`List<int>`, `Dictionary<K, V>`) en .NET."
+    },
+    "C096": {
+      "title": "Expresión que no hace nada",
+      "why": "El mismo operando está a ambos lados del operador, un valor se niega dos veces, se suma cero, o una condición se convierte en el `true` y `false` que ya es. Por lo general, uno de los operandos debía ser otra cosa.",
+      "fix": "Elimine la parte redundante, o ponga en su lugar el operando que se pretendía."
+    },
+    "C101": {
+      "title": "Sobrescritura que solo llama a la clase padre",
+      "why": "El método hace exactamente lo que ya hace el heredado. Solo es más código que leer y que mantener sincronizado con la firma de la clase padre.",
+      "fix": "Elimine la sobrescritura."
+    },
+    "C102": {
+      "title": "Clase o interfaz vacía",
+      "why": "Un tipo sin miembros no dice nada sobre lo que pueden hacer sus instancias. Usado como marcador, oculta una decisión que un atributo o una anotación declararía abiertamente.",
+      "fix": "Añada los miembros que debería tener, reemplace el marcador por un atributo o una anotación, o elimínelo."
+    },
+    "C103": {
+      "title": "Cadena de comprobaciones de tipo",
+      "why": "Cada tipo nuevo obliga a encontrar y cambiar todas las cadenas como esta, y una que se olvide falla en silencio. La decisión les corresponde a los propios tipos.",
+      "fix": "Mueva el comportamiento a un método que cada tipo implemente, o use coincidencia de patrones en la que el compilador compruebe que están todos los casos."
+    },
+    "C104": {
+      "title": "Miembro sin implementar",
+      "why": "El miembro existe pero solo lanza una excepción: el código compila y el fallo aparece cuando alguien lo llama.",
+      "fix": "Impleméntelo, o quítelo del tipo hasta que haga falta."
+    },
+    "C108": {
+      "title": "Estado global mutable",
+      "why": "Cualquier código puede cambiar el valor en cualquier momento, así que las funciones que lo leen dan resultados distintos para los mismos argumentos, las pruebas interfieren entre sí y los hilos entran en condiciones de carrera.",
+      "fix": "Pase el valor como parámetro o guárdelo en un objeto con un dueño claro. Conviértalo en constante si nunca cambia."
+    },
+    "C111": {
+      "title": "Prueba omitida sin motivo",
+      "why": "Una prueba omitida no protege nada, y sin un motivo nadie sabe cuándo se puede volver a activar. Lo habitual es que quede desactivada para siempre.",
+      "fix": "Corrija o elimine la prueba, o indique el motivo y la issue que le da seguimiento."
+    },
+    "C112": {
+      "title": "Solo se ejecuta esta prueba",
+      "why": "Una prueba enfocada hace que el ejecutor omita todas las demás pruebas del archivo o de la suite, y el build pasa igual.",
+      "fix": "Quite el foco (`fit`, `fdescribe`, `.only`) antes de hacer el commit."
+    },
+    "C113": {
+      "title": "Aserción que no comprueba nada, o que dice menos de lo que podría",
+      "why": "Compara una constante, o un valor consigo mismo, así que nunca puede fallar. O envuelve una comparación en una aserción de verdadero/falso, o tiene intercambiados el valor esperado y el obtenido, así que el mensaje de un fallo es inútil o engañoso.",
+      "fix": "Haga la aserción sobre el resultado del código bajo prueba, con la aserción pensada para esa comparación y el valor esperado en su lugar."
+    },
+    "C114": {
+      "title": "Hábito de prueba que oculta fallos o vuelve inestable la prueba",
+      "why": "Una espera fija es demasiado larga en una máquina rápida y demasiado corta en una lenta. Una excepción capturada, o aceptada sea cual sea su tipo, deja que la prueba pase cuando el código está roto. Una ruta de la máquina del autor falla en cualquier otro lugar.",
+      "fix": "Espere a la condición, deje que las excepciones inesperadas hagan fallar la prueba, haga la aserción sobre la excepción específica y use directorios temporales."
+    }
+  }
+}

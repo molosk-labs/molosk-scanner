@@ -1,0 +1,149 @@
+{
+  "groups": {
+    "Resources": "Recursos",
+    "Concurrency": "Concurrencia",
+    "Performance": "Rendimiento"
+  },
+  "rules": {
+    "B050": {
+      "title": "Recurso abierto que nunca se libera",
+      "why": "La función abre un archivo, una conexión o un socket, o reserva un bloque de memoria, lo guarda en una variable local y termina sin cerrarlo ni liberarlo. Cada llamada produce una fuga más, hasta que el proceso se queda sin identificadores del sistema, conexiones o memoria.",
+      "fix": "Libérelo en todas las salidas de la función: `using` en C#, try-with-resources en Java, `use { }` en Kotlin, `with` en Python, `defer x.Close()` en Go y, en C, una única salida que llame a `fclose`, `close` o `free`."
+    },
+    "B051": {
+      "title": "Recurso que solo se libera cuando nada falla",
+      "why": "El recurso se cierra con una instrucción normal cuando el trabajo ha terminado. Si alguna llamada intermedia lanza una excepción, o si la función sale antes de tiempo, el cierre se omite y se produce una fuga del recurso.",
+      "fix": "Deje que el lenguaje lo libere en todos los caminos: `using` en C#, try-with-resources en Java, `use { }` en Kotlin, `with` en Python, `defer x.Close()` justo después de abrirlo en Go."
+    },
+    "B054": {
+      "title": "Recurso usado después de cerrarlo",
+      "why": "El código lee o escribe en un flujo, una conexión o un identificador de archivo después de cerrarlo o liberarlo. Eso falla en tiempo de ejecución con un error como `ObjectDisposedException` o, en C, toca un identificador que quizá ya pertenece a otro archivo.",
+      "fix": "Haga todas las lecturas y escrituras antes del cierre, o manténgalas dentro del bloque `using`, `with` o try-with-resources que posee el recurso."
+    },
+    "B052": {
+      "title": "Memoria usada después de liberarla",
+      "why": "El puntero se pasa a `free` o `delete` y después se lee, se escribe o se entrega a otra función. El bloque puede pertenecer ya a otro dueño, así que el programa se cae o corrompe datos en silencio, y a menudo un atacante puede convertir eso en ejecución de código.",
+      "fix": "Use la memoria antes de liberarla, ponga el puntero a `NULL` justo después del `free` y, en C++, deje que un `std::unique_ptr` o un contenedor sea el dueño de la memoria."
+    },
+    "B053": {
+      "title": "Memoria liberada dos veces, o liberada sin haber sido reservada",
+      "why": "Liberar dos veces el mismo bloque, o liberar la dirección de una variable local o de un array de la pila, corrompe el asignador de memoria. La caída del programa suele llegar mucho después y lejos de la causa.",
+      "fix": "Libere cada bloque exactamente una vez y ponga después el puntero a `NULL`; nunca pase a `free` o `delete` algo que no haya salido de `malloc` o `new`."
+    },
+    "B055": {
+      "title": "Se devuelve la dirección de una variable local",
+      "why": "La variable vive en la pila y deja de existir cuando la función retorna. Quien llama recibe un puntero a una memoria que la siguiente llamada sobrescribe.",
+      "fix": "Devuelva el valor mismo, rellene un búfer que pase quien llama, o reserve la memoria con `malloc` o `new` e indique en la documentación quién la libera."
+    },
+    "B056": {
+      "title": "Reserva en la pila que puede ser demasiado grande",
+      "why": "Un array local de 64 KB o más, o uno cuyo tamaño viene de un parámetro (un array de longitud variable, `alloca`, `stackalloc`), puede usar más pila de la que tiene el hilo. Un desbordamiento de pila no se puede tratar: el proceso muere.",
+      "fix": "Reserve los búferes grandes o de tamaño variable en el heap (`malloc`, `std::vector`, `ArrayPool`), o compare el tamaño con un límite pequeño antes de usar la pila."
+    },
+    "B094": {
+      "title": "Resultado de `realloc` guardado sobre el único puntero al bloque",
+      "why": "Cuando `realloc` falla, devuelve `NULL` y deja reservado el bloque antiguo. Guardar el resultado en el mismo puntero pierde la única referencia a ese bloque, que queda como fuga, y el siguiente uso desreferencia `NULL`.",
+      "fix": "Guarde el resultado en un puntero temporal, compruebe si es `NULL` y solo entonces asígnelo al puntero original."
+    },
+    "B095": {
+      "title": "Memoria reservada de una forma y liberada de otra",
+      "why": "La memoria de `new[]` debe liberarse con `delete[]`, la de `new` con `delete` y la de `malloc` con `free`. Mezclarlos es comportamiento indefinido: los destructores no se ejecutan o se corrompe el asignador de memoria.",
+      "fix": "Libere la memoria con la operación que corresponde a su reserva, o use `std::vector` y `std::unique_ptr`, que siempre lo hacen bien."
+    },
+    "B060": {
+      "title": "Bloqueo que no se libera en todos los caminos",
+      "why": "El bloqueo se toma con una llamada y se libera con otra llamada más abajo. Un `return` o una excepción entre las dos lo deja tomado para siempre, y todos los demás hilos que lo necesitan se detienen.",
+      "fix": "Libérelo en un bloque `finally`, con `defer mu.Unlock()` en Go o con un objeto guarda (`std::lock_guard`, instrucción `lock`, `with lock:`), para que se libere termine como termine la función."
+    },
+    "B061": {
+      "title": "Dos bloqueos tomados en órdenes opuestos",
+      "why": "Un lugar toma el bloqueo A y después el bloqueo B; otro toma B y después A. Dos hilos que ejecutan esos tramos a la vez tienen cada uno el bloqueo que el otro necesita, y ambos esperan para siempre.",
+      "fix": "Decida un orden para los bloqueos y sígalo en todas partes, o tome los dos a la vez con `std::scoped_lock` o `std::lock`."
+    },
+    "B063": {
+      "title": "Campo escrito con el bloqueo y también sin él",
+      "why": "Un método modifica el campo mientras tiene tomado un bloqueo, de modo que el campo se comparte entre hilos; otro método lo modifica sin ningún bloqueo. La segunda escritura puede ocurrir en medio de la primera, y el valor se pierde o queda incoherente.",
+      "fix": "Proteja con el mismo bloqueo cada escritura (y cada lectura que dependa de ella), o haga que el campo sea atómico."
+    },
+    "B064": {
+      "title": "Campo protegido usado sin su bloqueo",
+      "why": "La declaración indica qué bloqueo protege el campo (`@GuardedBy`, `GUARDED_BY` o un comentario `guarded by`), y este código lo lee o escribe en él sin tener tomado ese bloqueo. Puede ver un valor a medio actualizar o sobrescribir un cambio hecho por otro hilo.",
+      "fix": "Envuelva este uso con el bloqueo que nombra la declaración, o mueva el código a un método que ya lo tenga tomado."
+    },
+    "B069": {
+      "title": "Valor leído, modificado y vuelto a escribir sin protección contra un segundo escritor",
+      "why": "El código lee un valor compartido, calcula uno nuevo a partir de él y lo guarda. Dos peticiones o dos hilos que hacen eso a la vez parten del mismo valor, y una de las actualizaciones se pierde.",
+      "fix": "Para datos en una base de datos, use una actualización atómica (`SET n = n + 1`, `$inc`), una columna de versión con concurrencia optimista o una transacción que bloquee la fila; para un contador en memoria, use `Interlocked`, un tipo atómico o un bloqueo."
+    },
+    "B090": {
+      "title": "Bloqueo tomado de nuevo cuando ya está tomado",
+      "why": "Este tipo de bloqueo no puede tomarlo dos veces el mismo hilo. El segundo intento espera una liberación que solo podría hacer el propio hilo que espera, así que se queda bloqueado para siempre.",
+      "fix": "Libere el bloqueo antes de volver a tomarlo, mueva la parte interna a una función que espere que el bloqueo ya esté tomado, o use un bloqueo reentrante si el anidamiento es realmente necesario."
+    },
+    "B091": {
+      "title": "Bloqueo sobre un objeto local al que ningún otro hilo puede llegar",
+      "why": "El objeto se crea dentro de la función y nunca sale de ella, así que cada llamada bloquea un objeto propio. Dos hilos nunca pueden esperar por el mismo, y el bloque no es exclusivo en absoluto.",
+      "fix": "Bloquee sobre un objeto que los hilos compartan: un campo privado creado una sola vez para ese fin, como `private readonly object _sync = new();`, `private final Object lock = new Object();` o `self._lock = threading.Lock()` asignado en `__init__`."
+    },
+    "B092": {
+      "title": "Espera de una condición fuera de un bucle",
+      "why": "Un hilo que espera una condición puede despertarse sin que nadie le haya enviado la señal, y la condición puede volver a cambiar antes de que el hilo se ejecute. Sin un bucle que vuelva a comprobar la condición, el código continúa con la condición falsa.",
+      "fix": "Llame a la espera dentro de `while (!condition)`, o use la forma que recibe la condición (`cv.wait(lock, predicate)`, `wait_for`)."
+    },
+    "B093": {
+      "title": "Dormir con un bloqueo tomado",
+      "why": "El hilo duerme con el bloqueo tomado, así que todos los demás hilos que necesitan el bloqueo esperan también durante toda la pausa. Bajo carga, eso se convierte en paradas largas.",
+      "fix": "Libere el bloqueo antes de dormir, o espere en una variable de condición (`wait`, `Monitor.Wait`, `cond.Wait`), que libera el bloqueo mientras espera."
+    },
+    "C097": {
+      "title": "Bloqueo tomado de nuevo dentro de un bloque que ya lo tiene",
+      "why": "El bloque interno bloquea el mismo objeto que el bloque que lo rodea. El bloqueo es reentrante, así que nada se rompe, pero el bloque interno no aporta nada y sugiere que el autor no estaba seguro de qué está protegido.",
+      "fix": "Quite el bloqueo interno, o bloquee sobre un objeto distinto si el bloque interno debe proteger otra cosa."
+    },
+    "B067": {
+      "title": "Llamada bloqueante dentro de una función asíncrona",
+      "why": "La llamada detiene el hilo hasta que termina, y en código asíncrono ese hilo es el que atiende muchas otras tareas. El resultado es una aplicación lenta o congelada y, con `.Result` y `.Wait()` en C#, un interbloqueo clásico.",
+      "fix": "Use la forma asíncrona y espérela con await: `await task` en vez de `.Result` o `.Wait()`, `await Task.Delay` o `await asyncio.sleep` en vez de un sleep, un cliente HTTP asíncrono y funciones de archivo asíncronas, `delay` en vez de `Thread.sleep` en una corrutina de Kotlin."
+    },
+    "B068": {
+      "title": "Llamada asíncrona cuyo resultado se descarta",
+      "why": "La función asíncrona se llama como una instrucción, sin `await`. Se ejecuta por su cuenta: el código que sigue no la espera y, si falla, nadie ve el error. Un método `async void` tiene el mismo problema para todo el que lo llama.",
+      "fix": "Espere la llamada con await. Si debe ejecutarse en segundo plano, conserve la tarea y trate sus errores; declare el método como `async Task` en vez de `async void`."
+    },
+    "C083": {
+      "title": "Función asíncrona que nunca usa await",
+      "why": "La función está declarada como asíncrona pero no espera nada, así que se ejecuta de principio a fin como una función normal, pagando la maquinaria de una asíncrona. A menudo simplemente se olvidó el `await` en una llamada dentro de ella.",
+      "fix": "Añada el `await` que falta, o quite `async` y devuelva el valor directamente (`Task.FromResult`, `Task.CompletedTask` en C#)."
+    },
+    "C099": {
+      "title": "Await dentro de un bucle sobre elementos independientes",
+      "why": "Cada vuelta del bucle espera a que termine la anterior, aunque los elementos no dependen unos de otros. El tiempo total es la suma de todas las esperas en vez de la más larga.",
+      "fix": "Inicie las operaciones y espérelas todas juntas: `Task.WhenAll`, `Promise.all`, `asyncio.gather`, `join_all`. Limite cuántas se ejecutan a la vez cuando la lista pueda ser larga."
+    },
+    "C090": {
+      "title": "Texto construido por concatenación dentro de un bucle",
+      "why": "Los textos no se pueden modificar, así que cada `+=` copia todo lo construido hasta ese momento en un texto nuevo. Para n trozos, son n copias de un texto que no deja de crecer: el tiempo crece con el cuadrado del tamaño.",
+      "fix": "Use un constructor de texto hecho para eso: `StringBuilder` en C#, Java y Kotlin, `strings.Builder` en Go, o reúna los trozos y únalos una sola vez."
+    },
+    "C091": {
+      "title": "Consulta o llamada remota dentro de un bucle",
+      "why": "El bucle va a la base de datos o a otro servicio una vez por elemento. Una lista de mil elementos se convierte en mil viajes de ida y vuelta, y cada uno paga la red y el otro extremo.",
+      "fix": "Obtenga todo en una sola llamada antes del bucle (una consulta con `IN`, un include o un join, un endpoint por lotes) y busque los elementos en memoria; para las escrituras, use la operación masiva del controlador."
+    },
+    "C092": {
+      "title": "Objeto costoso creado de nuevo en cada vuelta de un bucle",
+      "why": "Una expresión regular compilada, un cliente HTTP, un serializador o un generador de números aleatorios se crea con los mismos argumentos constantes en cada vuelta. Crearlo cuesta mucho más que usarlo, y un cliente HTTP nuevo por vuelta además puede agotar los sockets.",
+      "fix": "Créelo una sola vez, antes del bucle o como campo estático, y reutilícelo."
+    },
+    "C093": {
+      "title": "Operación lenta sobre una colección dentro de un bucle",
+      "why": "Buscar un valor en una lista, o eliminar o insertar al principio de ella, recorre la lista entera cada vez: dentro de un bucle, el costo es el tamaño de una colección multiplicado por el tamaño de la otra. Recorrer las claves de un mapa y obtener cada valor paga una búsqueda que las entradas ya dan.",
+      "fix": "Use un conjunto o un diccionario para las búsquedas (`HashSet`, `Set`, `set()`), una cola para las eliminaciones al principio (`Queue`, `ArrayDeque`, `collections.deque`), y recorra las entradas de un mapa en vez de sus claves."
+    },
+    "C098": {
+      "title": "Bucle que duerme hasta que cambia un valor",
+      "why": "El bucle no hace más que dormir y comprobar un valor que se espera que cambie otro hilo. La mayor parte del tiempo se despierta para nada, reacciona tarde cuando llega el cambio, y es incorrecto si el valor no se lee de forma segura entre hilos.",
+      "fix": "Espere una señal en vez de sondear el valor: un `TaskCompletionSource` o `SemaphoreSlim` en C#, un `CountDownLatch` o `CompletableFuture` en Java, un `Event` o `Condition` en Python, un canal en Go."
+    }
+  }
+}

@@ -1,0 +1,215 @@
+{
+  "groups": {
+    "Containers": "Container",
+    "Kubernetes": "Kubernetes",
+    "Cloud": "Cloud",
+    "Pipelines": "Pipelines"
+  },
+  "rules": {
+    "C120": {
+      "title": "Cache des Paketmanagers bleibt im Image",
+      "why": "Die Paketlisten und die heruntergeladenen Pakete bleiben in der Image-Schicht. Das fertige Image wird dadurch größer, lässt sich langsamer laden und enthält mehr Dateien, die gescannt werden müssen, ohne dass es zur Laufzeit etwas bringt.",
+      "fix": "Räumen Sie im selben RUN auf (rm -rf /var/lib/apt/lists/*, dnf clean all), verwenden Sie apk add --no-cache und pip install --no-cache-dir oder binden Sie den Cache mit RUN --mount=type=cache ein."
+    },
+    "C121": {
+      "title": "Image ohne Zustandsprüfung",
+      "why": "Ohne HEALTHCHECK weiß die Container-Laufzeit nur, ob der Prozess läuft, aber nicht, ob der Dienst antwortet. Ein Container, der hängt, bekommt weiterhin Datenverkehr.",
+      "fix": "Fügen Sie einen HEALTHCHECK hinzu, der einen leichtgewichtigen Endpunkt des Dienstes aufruft, oder deklarieren Sie die Probes im Orchestrator."
+    },
+    "C122": {
+      "title": "Container ohne Ressourcenlimits",
+      "why": "Ein Container ohne Limits kann den gesamten Arbeitsspeicher und die gesamte CPU des Knotens belegen. Ein einziges Leck oder eine einzige Lastspitze reißt dann die anderen Workloads daneben mit.",
+      "fix": "Legen Sie in jedem Container resources.requests und resources.limits für Arbeitsspeicher und CPU fest."
+    },
+    "C123": {
+      "title": "Pakete mit ihren empfohlenen Zusatzpaketen installiert",
+      "why": "apt-get install ohne --no-install-recommends installiert auch Pakete, die nur empfohlen, aber nicht erforderlich sind. Das Image wird größer und enthält mehr Software, die aktuell gehalten werden muss.",
+      "fix": "Ergänzen Sie --no-install-recommends und führen Sie die Pakete auf, die das Image wirklich braucht."
+    },
+    "C124": {
+      "title": "ADD verwendet, wo COPY genügt",
+      "why": "ADD lädt auch URLs herunter und entpackt Archive, wodurch weniger klar ist, was die Anweisung tut. Für lokale Dateien und Ordner leistet COPY dasselbe ohne Überraschungen.",
+      "fix": "Verwenden Sie COPY für lokale Dateien. Nutzen Sie ADD nur zum Entpacken eines lokalen tar-Archivs."
+    },
+    "C125": {
+      "title": "Ordner mit cd innerhalb von RUN gewechselt",
+      "why": "Ein cd gilt nur für dieses eine RUN, und die folgenden Anweisungen beginnen wieder im vorherigen Ordner. Das Dockerfile wird schwerer nachvollziehbar und geht leicht kaputt, wenn Zeilen verschoben werden.",
+      "fix": "Verwenden Sie WORKDIR, um den Ordner für die folgenden Anweisungen zu wechseln."
+    },
+    "H100": {
+      "title": "Container läuft als root",
+      "why": "Das Image hat keine USER-Anweisung, endet mit USER root, oder der Container ist so eingestellt, dass er als Benutzer 0 läuft. Ein Prozess, der aus der Anwendung ausbricht, hat dann von Anfang an alle Berechtigungen im Container und mehr Spielraum, um den Host zu erreichen.",
+      "fix": "Legen Sie einen Benutzer ohne Privilegien an und wechseln Sie am Ende des Dockerfiles zu ihm (USER app oder eine numerische ID). In Kubernetes setzen Sie im securityContext runAsNonRoot: true und ein runAsUser ungleich 0."
+    },
+    "H101": {
+      "title": "Image ohne feste Version",
+      "why": "Das Image hat kein Tag oder verwendet latest. Der nächste Build oder Neustart kann daher ein anderes Image laden, ohne dass sich im Repository etwas geändert hat. Ein defektes oder manipuliertes Image gelangt unbemerkt hinein, und der Build von gestern lässt sich nicht reproduzieren.",
+      "fix": "Legen Sie das Image auf ein bestimmtes Versions-Tag fest oder, besser noch, auf seinen Digest (image@sha256:...)."
+    },
+    "H102": {
+      "title": "ADD lädt eine Datei aus dem Internet herunter",
+      "why": "ADD mit einer URL legt eine entfernte Datei im Image ab, ohne ihren Inhalt zu prüfen. Wer diese Adresse oder den Netzwerkpfad dorthin kontrolliert, bestimmt, was in das Image gelangt.",
+      "fix": "Laden Sie die Datei mit ADD --checksum=sha256:... herunter oder mit curl in einem RUN, das eine Prüfsumme oder eine Signatur prüft, bevor die Datei verwendet wird."
+    },
+    "H103": {
+      "title": "Download direkt an eine Shell weitergeleitet",
+      "why": "Der Schritt holt ein Skript und führt es im selben Befehl aus, ohne es anzusehen oder seine Integrität zu prüfen. Ist die Adresse oder die Verbindung kompromittiert, führt der Build oder die Pipeline fremden Code mit den eigenen Zugriffsrechten aus.",
+      "fix": "Laden Sie das Skript in eine Datei herunter, prüfen Sie seine Prüfsumme oder Signatur und führen Sie es erst dann aus. Besser ist ein versioniertes Paket oder ein Release mit fester Version."
+    },
+    "H104": {
+      "title": "Geheimnis als ARG oder ENV an das Image übergeben",
+      "why": "Build-Argumente und Umgebungsvariablen werden in den Schichten und im Verlauf des Images gespeichert. Wer das Image laden kann, liest das Geheimnis mit docker history oder docker inspect aus.",
+      "fix": "Verwenden Sie für das, was der Build braucht, ein Build-Geheimnis (RUN --mount=type=secret,id=...), und übergeben Sie Geheimnisse für die Laufzeit dem Container beim Start aus dem Geheimnisspeicher des Orchestrators."
+    },
+    "H105": {
+      "title": "Passwort oder Schlüssel in einer Konfigurationsdatei",
+      "why": "Der Wert steht im Klartext in einer Datei des Repositorys. Alle, die Zugriff auf den Code, seine Historie oder seine Kopien haben, besitzen damit die Zugangsdaten. Um sie auszutauschen, muss die Datei geändert und neu ausgerollt werden.",
+      "fix": "Beziehen Sie den Wert aus der Umgebung oder aus einem Geheimnisspeicher (ein außerhalb des Repositorys angelegtes Kubernetes-Secret, Docker secrets, ein Tresor) und tauschen Sie die eingecheckten Zugangsdaten aus."
+    },
+    "H106": {
+      "title": "Image gibt einen Port zur Fernadministration frei",
+      "why": "Das Image deklariert einen Port eines Dienstes zur Fernadministration, etwa SSH (22), Telnet (23), RDP (3389), VNC (5900) oder die Docker-API (2375). Ein Container braucht so einen Dienst selten, und jeder davon ist ein gängiges Einfallstor.",
+      "fix": "Entfernen Sie den Dienst aus dem Image und nutzen Sie die Werkzeuge der Plattform, um in einen laufenden Container zu gelangen (docker exec, kubectl exec)."
+    },
+    "H107": {
+      "title": "Der gesamte Build-Kontext wird in das Image kopiert",
+      "why": "COPY . nimmt alles mit, was im Ordner liegt, und ohne .dockerignore-Datei gehören dazu auch .git, .env-Dateien, lokale Zugangsdaten und Überreste des Builds. All das ist am Ende für jeden lesbar, der das Image lädt.",
+      "fix": "Legen Sie eine .dockerignore an, die alles ausschließt, was das Image nicht braucht, oder kopieren Sie nur die benötigten Dateien und Ordner."
+    },
+    "H110": {
+      "title": "Privilegierter Container",
+      "why": "Ein privilegierter Container hat fast alle Berechtigungen des Hosts: Er sieht dessen Geräte und kann die Kernel-Einstellungen ändern. Wer die Anwendung übernimmt, übernimmt den Rechner.",
+      "fix": "Entfernen Sie privileged: true. Braucht die Workload etwas Bestimmtes, fügen Sie nur genau diese Capability oder dieses Gerät hinzu."
+    },
+    "H111": {
+      "title": "Container teilt sich einen Namespace mit dem Host",
+      "why": "Mit dem Netzwerk-, Prozess- oder IPC-Namespace des Hosts sieht der Container dessen Netzwerkschnittstellen, dessen Prozesse oder dessen gemeinsamen Speicher. Die Isolation, die ein Container bieten soll, ist für diesen Teil aufgehoben.",
+      "fix": "Entfernen Sie hostNetwork, hostPID und hostIPC (in Compose network_mode, pid und ipc mit dem Wert host) und veröffentlichen Sie nur die Ports, die der Dienst braucht."
+    },
+    "H112": {
+      "title": "Socket der Container-Laufzeit in einen Container eingebunden",
+      "why": "Wer auf den Socket von Docker oder containerd schreiben kann, kann auf dem Host jeden beliebigen Container starten, auch einen privilegierten mit eingebundener Festplatte des Hosts. Das ist dasselbe, wie root auf dem Rechner zu vergeben.",
+      "fix": "Binden Sie den Socket nicht ein. Muss die Workload Container verwalten, schalten Sie dem Socket einen Proxy vor, der nur die benötigten Aufrufe zulässt, oder verwenden Sie ein Build-Werkzeug, das ohne root oder ohne Daemon auskommt."
+    },
+    "H113": {
+      "title": "Datenbank- oder Administrationsport auf allen Schnittstellen veröffentlicht",
+      "why": "Der Port einer Datenbank, eines Caches oder eines Administrationsdienstes wird ohne Adresse veröffentlicht und lauscht damit auf allen Netzwerkschnittstellen des Hosts. Auf einem aus dem Internet erreichbaren Rechner steht der Dienst dem Internet offen.",
+      "fix": "Veröffentlichen Sie den Port nicht, wenn ihn nur andere Container nutzen. Andernfalls binden Sie ihn an die Loopback-Adresse (127.0.0.1:5432:5432) oder an ein internes Netzwerk."
+    },
+    "H114": {
+      "title": "Gefährliche Capability zum Container hinzugefügt",
+      "why": "Capabilities wie SYS_ADMIN, NET_ADMIN, SYS_PTRACE oder ALL geben dem Container Macht über den Kernel, das Netzwerk oder andere Prozesse, die der eines privilegierten Containers nahekommt.",
+      "fix": "Entfernen Sie die Capability aus der Liste. Verwerfen Sie alle (ALL) und fügen Sie nur diejenigen wieder hinzu, die die Workload nachweislich braucht."
+    },
+    "H115": {
+      "title": "Container kann mehr Privilegien erlangen, als er beim Start hat",
+      "why": "Ohne allowPrivilegeEscalation: false kann ein Prozess im Container über setuid-Programme oder Datei-Capabilities Privilegien hinzugewinnen. Ein Angreifer, der eine Shell als gewöhnlicher Benutzer bekommt, hat damit einen Weg zu root.",
+      "fix": "Setzen Sie allowPrivilegeEscalation: false im securityContext jedes Containers."
+    },
+    "H116": {
+      "title": "Ordner des Knotens in den Pod eingebunden",
+      "why": "Ein hostPath-Volume gibt dem Pod einen Ordner des Knotens. Je nach Pfad liest der Pod Zugangsdaten des Knotens und anderer Pods oder schreibt Dateien, die der Host ausführen wird.",
+      "fix": "Verwenden Sie ein Volume, das nicht zum Knoten gehört (emptyDir, eine ConfigMap, ein Secret, ein PersistentVolumeClaim). Lässt sich hostPath nicht vermeiden, binden Sie einen möglichst eng gefassten Pfad schreibgeschützt ein."
+    },
+    "H117": {
+      "title": "Kubernetes-Rolle mit Zugriff auf alles",
+      "why": "Die Rolle verwendet * für Verben oder Ressourcen, oder die Bindung vergibt cluster-admin oder erfasst anonyme Benutzer. Ein Konto, das nur ein paar Objekte lesen musste, kann dann alles ändern oder löschen, Geheimnisse eingeschlossen.",
+      "fix": "Führen Sie die Ressourcen und Verben auf, die das Konto wirklich verwendet, und binden Sie eine Rolle des Namespace statt cluster-admin."
+    },
+    "H118": {
+      "title": "Service außerhalb des Clusters erreichbar",
+      "why": "Ein Service vom Typ LoadBalancer oder NodePort ist von außerhalb des Clusters erreichbar, oft aus dem Internet, ohne dass im Manifest eine Einschränkung der Herkunft steht.",
+      "fix": "Belassen Sie den Service als ClusterIP hinter einem Ingress oder einem Gateway, oder schränken Sie mit loadBalancerSourceRanges oder einem internen Load Balancer ein, wer ihn erreichen kann."
+    },
+    "H119": {
+      "title": "Ingress ohne TLS",
+      "why": "Der Ingress hat keinen tls-Abschnitt, daher antworten die von ihm bedienten Hosts über unverschlüsseltes HTTP. Sitzungen, Token und alles andere im Datenverkehr können unterwegs mitgelesen oder verändert werden.",
+      "fix": "Fügen Sie einen tls-Abschnitt mit den Hosts und dem Secret hinzu, das das Zertifikat enthält, und leiten Sie HTTP auf HTTPS um."
+    },
+    "H120": {
+      "title": "Firewall-Regel für das gesamte Internet offen",
+      "why": "Die Regel nimmt Verbindungen von jeder Adresse (0.0.0.0/0 oder ::/0) auf einem Port für Fernadministration oder Datenbanken an, oder auf allen Ports. Diese Ports werden ständig gescannt und angegriffen.",
+      "fix": "Beschränken Sie die Quelle auf die Adressen, die den Zugriff brauchen (ein VPN, ein Bastion-Host, eine andere Sicherheitsgruppe), und öffnen Sie nur den benötigten Port."
+    },
+    "H121": {
+      "title": "Speicher öffentlich zugänglich",
+      "why": "Der Bucket oder Container kann von jedem im Internet gelesen oder sogar beschrieben werden, oder die Einstellungen, die den öffentlichen Zugriff sperren, sind abgeschaltet. Das ist eine der häufigsten Ursachen für Datenlecks in der Cloud.",
+      "fix": "Halten Sie den Speicher privat, schalten Sie alle Sperren für den öffentlichen Zugriff ein und veröffentlichen Sie, was öffentlich sein muss, über ein CDN oder signierte URLs."
+    },
+    "H122": {
+      "title": "Daten unverschlüsselt gespeichert",
+      "why": "Der Datenträger, die Datenbank oder das Dateisystem wird mit abgeschalteter Verschlüsselung ruhender Daten angelegt, oder ohne diese Einstellung bei einer Ressource, die standardmäßig nicht verschlüsselt. Ein kopierter Snapshot oder ein ausgemusterter Datenträger legt die Daten offen.",
+      "fix": "Schalten Sie die Verschlüsselung ruhender Daten für die Ressource ein (encrypted oder storage_encrypted auf true), mit einem verwalteten Schlüssel, wenn einer verlangt wird."
+    },
+    "H123": {
+      "title": "Berechtigungsrichtlinie, die alles erlaubt",
+      "why": "Die Richtlinie erlaubt jede Aktion oder weist eine Administrator- oder Eigentümerrolle zu. Eine Identität mit dieser Richtlinie kann jede Ressource des Kontos lesen, ändern und löschen. Gelangen ihre Zugangsdaten ein einziges Mal nach außen, ist alles kompromittiert.",
+      "fix": "Gewähren Sie nur die Aktionen, die die Identität verwendet, und nur für die Ressourcen, die sie verwendet. Behalten Sie Administratorrollen wenigen Personen vor, abgesichert durch starke Authentifizierung."
+    },
+    "H124": {
+      "title": "Datenbank aus dem Internet erreichbar",
+      "why": "Die Datenbankinstanz wird mit einer öffentlichen Adresse angelegt oder nimmt Verbindungen aus jedem Netzwerk an. Zwischen dem Internet und den Daten steht nur noch ihr Passwort.",
+      "fix": "Schalten Sie den öffentlichen Zugriff ab, betreiben Sie die Datenbank in einem privaten Subnetz und greifen Sie über die Anwendung, ein VPN oder einen Bastion-Host darauf zu."
+    },
+    "H125": {
+      "title": "Action eines Drittanbieters nicht auf einen Commit festgelegt",
+      "why": "Der Workflow bindet eine Action über ein Tag oder einen Branch ein. Beides kann ihr Eigentümer jederzeit auf anderen Code zeigen lassen. Wird dieses Repository kompromittiert, läuft der neue Code in der Pipeline mit deren Geheimnissen und deren Token.",
+      "fix": "Referenzieren Sie die Action über den vollständigen Commit-SHA (uses: owner/action@<40 Zeichen>) und vermerken Sie die Version für Aktualisierungen in einem Kommentar."
+    },
+    "H126": {
+      "title": "Workflow-Token mit weitreichenden Berechtigungen",
+      "why": "Der Workflow fordert Schreibzugriff auf alles an, oder er legt keine Berechtigungen fest und erhält den Standard des Repositorys, der Lesen und Schreiben sein kann. Ein kompromittierter Schritt oder eine kompromittierte Abhängigkeit kann dann Code, Releases und Pakete verändern.",
+      "fix": "Deklarieren Sie permissions am Anfang des Workflows mit dem Minimum (contents: read) und erweitern Sie sie nur in dem Job, der mehr braucht."
+    },
+    "H127": {
+      "title": "Selbst gehosteter Runner in einem Workflow, den Pull Requests starten",
+      "why": "Ein Pull Request aus einem Fork kann ändern, was der Workflow ausführt, und auf einem selbst gehosteten Runner läuft dieser Code auf Ihrem eigenen Rechner, der Dateien, Zugangsdaten und Netzwerkzugriff zwischen den Jobs behält.",
+      "fix": "Führen Sie Pull Requests aus Forks auf gehosteten Runnern zur einmaligen Verwendung aus oder verlangen Sie eine Freigabe, bevor sie starten. Behalten Sie selbst gehostete Runner vertrauenswürdigen Branches vor."
+    },
+    "H128": {
+      "title": "Zertifikatsprüfung in einem Build- oder Pipeline-Schritt abgeschaltet",
+      "why": "Der Befehl oder die Einstellung akzeptiert jedes TLS-Zertifikat (curl -k, wget --no-check-certificate, strict-ssl false, --trusted-host und Ähnliches). Wer auf dem Netzwerkpfad sitzt, kann austauschen, was heruntergeladen und installiert wird.",
+      "fix": "Entfernen Sie die Option. Verwendet der Server eine private Zertifizierungsstelle, fügen Sie deren Zertifikat zum Vertrauensspeicher des Images oder des Runners hinzu."
+    },
+    "H129": {
+      "title": "Container behält die Standard-Capabilities",
+      "why": "Der Container verwirft die Capabilities nicht, die er standardmäßig erhält, etwa NET_RAW oder SETUID. Die meisten Anwendungen brauchen keine davon, und jede ist ein weiterer Ansatzpunkt für einen Angreifer.",
+      "fix": "Ergänzen Sie capabilities: drop: [ALL] im securityContext und fügen Sie nur wieder hinzu, was die Workload braucht."
+    },
+    "H130": {
+      "title": "Sandbox des Containers abgeschaltet",
+      "why": "Das seccomp- oder AppArmor-Profil steht auf unconfined, oder der Schutz vor dem Erlangen neuer Privilegien ist deaktiviert. Die Filter, die einen kompromittierten Container von gefährlichen Systemaufrufen fernhalten, wirken nicht mehr.",
+      "fix": "Entfernen Sie die Einstellung und behalten Sie das Standardprofil der Container-Laufzeit bei (seccompProfile: RuntimeDefault in Kubernetes)."
+    },
+    "H131": {
+      "title": "Text des Ereignisses in einen Shell-Schritt eingesetzt",
+      "why": "Ein Titel, ein Beschreibungstext oder ein Branch-Name des Ereignisses wird in das Skript geschrieben, bevor die Shell es ausführt. Text mit Anführungszeichen oder Befehlszeichen wird dann Teil des Skripts.",
+      "fix": "Legen Sie den Wert in eine Umgebungsvariable des Schritts (env: TITLE: ${{ github.event.pull_request.title }}) und verwenden Sie \"$TITLE\" im Skript."
+    },
+    "H132": {
+      "title": "Unsichere Workflow-Befehle eingeschaltet",
+      "why": "ACTIONS_ALLOW_UNSECURE_COMMANDS bringt set-env und add-path zurück, die GitHub entfernt hat, weil jeder von einem Schritt ausgegebene Text die Umgebung der folgenden Schritte ändern konnte.",
+      "fix": "Entfernen Sie die Variable und schreiben Sie stattdessen in $GITHUB_ENV und $GITHUB_PATH."
+    },
+    "H133": {
+      "title": "Transportverschlüsselung abgeschaltet oder veraltet",
+      "why": "Die Ressource nimmt Verbindungen ohne TLS an oder mit Protokollversionen, die nicht mehr sicher sind (SSL 3, TLS 1.0 und 1.1). Der Datenverkehr kann unterwegs mitgelesen oder verändert werden.",
+      "fix": "Verlangen Sie HTTPS oder TLS für die Ressource und setzen Sie die Mindestversion auf TLS 1.2 oder höher."
+    },
+    "V110": {
+      "title": "Kubernetes-Secret mit seinen Werten eingecheckt",
+      "why": "Im Manifest des Secrets stehen die Werte ausgeschrieben. Base64 ist keine Verschlüsselung: Alle, die Zugriff auf das Repository, seine Historie oder seine Kopien haben, können die Zugangsdaten lesen.",
+      "fix": "Entfernen Sie die Werte aus dem Repository und tauschen Sie sie aus. Legen Sie das Secret außerhalb des Repositorys an (External Secrets Operator, Sealed Secrets, der Geheimnisspeicher der Cloud) oder erst beim Deployment."
+    },
+    "V111": {
+      "title": "Privilegierter Workflow checkt den Code des Pull Requests aus",
+      "why": "Der Workflow startet bei pull_request_target oder workflow_run, die mit den Geheimnissen und dem Schreib-Token des Repositorys laufen, und checkt den Head des Pull Requests aus. Jeder Schritt, der diesen Code danach baut, installiert oder testet, führt den Code eines Außenstehenden mit diesen Privilegien aus.",
+      "fix": "Verwenden Sie das Ereignis pull_request, um Beiträge zu bauen und zu testen. Halten Sie den privilegierten Workflow vom beigesteuerten Code fern, oder checken Sie diesen Code ohne Zugangsdaten aus und führen Sie niemals etwas daraus aus."
+    },
+    "V112": {
+      "title": "Text des Ereignisses in ein Workflow-Skript eingeschleust",
+      "why": "Der Workflow läuft bei einem Ereignis, das Außenstehende auslösen können, und schreibt einen Titel, einen Beschreibungstext oder einen Branch-Namen in das Skript, bevor die Shell es ausführt. Jeder kann ein Issue oder einen Pull Request eröffnen, dessen Text Befehle mit den Geheimnissen und dem Token des Workflows ausführt.",
+      "fix": "Legen Sie den Wert in eine Umgebungsvariable des Schritts (env: TITLE: ${{ github.event.issue.title }}) und verwenden Sie \"$TITLE\" im Skript, damit er Daten bleibt und kein Code wird."
+    }
+  }
+}

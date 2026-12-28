@@ -1,0 +1,149 @@
+{
+  "groups": {
+    "Resources": "Recursos",
+    "Concurrency": "Concorrência",
+    "Performance": "Desempenho"
+  },
+  "rules": {
+    "B050": {
+      "title": "Recurso aberto e nunca liberado",
+      "why": "A função abre um arquivo, uma conexão ou um socket, ou aloca um bloco de memória, guarda-o em uma variável local e termina sem fechá-lo nem liberá-lo. Cada chamada vaza mais um, até o processo ficar sem identificadores do sistema, conexões ou memória.",
+      "fix": "Libere-o em todas as saídas da função: `using` em C#, try-with-resources em Java, `use { }` em Kotlin, `with` em Python, `defer x.Close()` em Go e, em C, uma saída única que chame `fclose`, `close` ou `free`."
+    },
+    "B051": {
+      "title": "Recurso liberado só quando nada falha",
+      "why": "O recurso é fechado por uma instrução comum depois que o trabalho termina. Se alguma chamada no meio do caminho lançar uma exceção, ou se a função retornar cedo, o fechamento é pulado e o recurso vaza.",
+      "fix": "Deixe a linguagem liberá-lo em todos os caminhos: `using` em C#, try-with-resources em Java, `use { }` em Kotlin, `with` em Python, `defer x.Close()` logo depois da abertura em Go."
+    },
+    "B054": {
+      "title": "Recurso usado depois de ter sido fechado",
+      "why": "O código lê ou escreve em um stream, em uma conexão ou em um identificador de arquivo depois de fechá-lo ou descartá-lo. Isso falha em tempo de execução com um erro como `ObjectDisposedException` ou, em C, mexe em um identificador que talvez já pertença a outro arquivo.",
+      "fix": "Faça todas as leituras e escritas antes do fechamento, ou mantenha-as dentro do bloco `using`, `with` ou try-with-resources que é dono do recurso."
+    },
+    "B052": {
+      "title": "Memória usada depois de ter sido liberada",
+      "why": "O ponteiro é passado para `free` ou `delete` e depois é lido, escrito ou entregue a outra função. O bloco talvez já pertença a outro dono, então o programa cai ou corrompe dados em silêncio, e muitas vezes um atacante consegue transformar isso em execução de código.",
+      "fix": "Use a memória antes de liberá-la, atribua `NULL` ao ponteiro logo depois do `free` e, em C++, deixe um `std::unique_ptr` ou um contêiner ser o dono da memória."
+    },
+    "B053": {
+      "title": "Memória liberada duas vezes, ou liberada sem ter sido alocada",
+      "why": "Liberar o mesmo bloco duas vezes, ou liberar o endereço de uma variável local ou de um array na pilha, corrompe o alocador. A queda do programa costuma vir muito depois e longe da causa.",
+      "fix": "Libere cada bloco exatamente uma vez e atribua `NULL` ao ponteiro em seguida; nunca passe para `free` ou `delete` algo que não veio de `malloc` ou `new`."
+    },
+    "B055": {
+      "title": "Endereço de uma variável local retornado",
+      "why": "A variável fica na pilha e deixa de existir quando a função retorna. Quem chamou recebe um ponteiro para uma memória que a próxima chamada sobrescreve.",
+      "fix": "Retorne o próprio valor, preencha um buffer passado por quem chama, ou aloque a memória com `malloc` ou `new` e diga na documentação quem a libera."
+    },
+    "B056": {
+      "title": "Alocação na pilha que pode ser grande demais",
+      "why": "Um array local de 64 KB ou mais, ou um cujo tamanho vem de um parâmetro (um array de tamanho variável, `alloca`, `stackalloc`), pode usar mais pilha do que a thread tem. Um estouro de pilha não pode ser tratado: o processo morre.",
+      "fix": "Aloque buffers grandes ou de tamanho variável no heap (`malloc`, `std::vector`, `ArrayPool`), ou compare o tamanho com um limite pequeno antes de usar a pilha."
+    },
+    "B094": {
+      "title": "Resultado de `realloc` guardado por cima do único ponteiro para o bloco",
+      "why": "Quando `realloc` falha, ele retorna `NULL` e deixa o bloco antigo alocado. Guardar o resultado no mesmo ponteiro perde a única referência a esse bloco, que vaza, e o próximo uso desreferencia `NULL`.",
+      "fix": "Guarde o resultado em um ponteiro temporário, teste se ele é `NULL` e só então atribua-o ao ponteiro original."
+    },
+    "B095": {
+      "title": "Memória alocada de um jeito e liberada de outro",
+      "why": "Memória de `new[]` precisa ser liberada com `delete[]`, memória de `new` com `delete`, e memória de `malloc` com `free`. Misturá-los é comportamento indefinido: destrutores deixam de ser executados ou o alocador é corrompido.",
+      "fix": "Libere a memória com a operação que corresponde à alocação dela, ou use `std::vector` e `std::unique_ptr`, que sempre acertam."
+    },
+    "B060": {
+      "title": "Trava não liberada em todos os caminhos",
+      "why": "A trava é obtida por uma chamada e liberada por outra chamada mais abaixo. Um `return` ou uma exceção entre as duas a deixa presa para sempre, e todas as outras threads que precisam dela param.",
+      "fix": "Libere-a em um bloco `finally`, com `defer mu.Unlock()` em Go ou com um objeto de guarda (`std::lock_guard`, instrução `lock`, `with lock:`), para que ela seja liberada seja qual for a forma como a função termina."
+    },
+    "B061": {
+      "title": "Duas travas obtidas em ordens opostas",
+      "why": "Um trecho obtém a trava A e depois a trava B; outro obtém B e depois A. Duas threads que executam esses trechos ao mesmo tempo ficam, cada uma, com a trava de que a outra precisa, e as duas esperam para sempre.",
+      "fix": "Defina uma ordem para as travas e siga-a em todo lugar, ou obtenha as duas de uma vez com `std::scoped_lock` ou `std::lock`."
+    },
+    "B063": {
+      "title": "Campo escrito com a trava e também sem ela",
+      "why": "Um método altera o campo enquanto segura uma trava, logo o campo é compartilhado entre threads; outro método o altera sem trava nenhuma. A segunda escrita pode acontecer no meio da primeira, e o valor se perde ou fica inconsistente.",
+      "fix": "Proteja toda escrita (e toda leitura que dependa dela) com a mesma trava, ou torne o campo atômico."
+    },
+    "B064": {
+      "title": "Campo protegido usado sem a trava dele",
+      "why": "A declaração diz qual trava protege o campo (`@GuardedBy`, `GUARDED_BY` ou um comentário `guarded by`), e este código o lê ou escreve nele sem segurar essa trava. Ele pode ver um valor atualizado pela metade ou sobrescrever uma alteração feita por outra thread.",
+      "fix": "Envolva este uso com a trava indicada na declaração, ou mova o código para um método que já a segure."
+    },
+    "B069": {
+      "title": "Valor lido, alterado e gravado de volta sem proteção contra um segundo escritor",
+      "why": "O código lê um valor compartilhado, calcula um novo a partir dele e o grava. Duas requisições ou duas threads que façam isso ao mesmo tempo partem do mesmo valor, e uma das atualizações é perdida.",
+      "fix": "Para dados em um banco de dados, use uma atualização atômica (`SET n = n + 1`, `$inc`), uma coluna de versão com concorrência otimista, ou uma transação que trave a linha; para um contador em memória, use `Interlocked`, um tipo atômico ou uma trava."
+    },
+    "B090": {
+      "title": "Trava obtida de novo quando ela já está presa",
+      "why": "Este tipo de trava não pode ser obtido duas vezes pela mesma thread. A segunda tentativa espera por uma liberação que só a própria thread que está esperando poderia fazer, então ela fica bloqueada para sempre.",
+      "fix": "Libere a trava antes de obtê-la de novo, mova a parte interna para uma função que espera que a trava já esteja presa, ou use uma trava reentrante se o aninhamento for mesmo necessário."
+    },
+    "B091": {
+      "title": "Trava em um objeto local que nenhuma outra thread alcança",
+      "why": "O objeto é criado dentro da função e nunca sai dela, então cada chamada trava um objeto só seu. Duas threads nunca esperam pelo mesmo objeto, e o bloco não tem exclusividade nenhuma.",
+      "fix": "Use como trava um objeto que as threads compartilham: um campo privado criado uma única vez para isso, como `private readonly object _sync = new();`, `private final Object lock = new Object();` ou `self._lock = threading.Lock()` atribuído no `__init__`."
+    },
+    "B092": {
+      "title": "Espera por uma condição fora de um laço",
+      "why": "Uma thread que espera por uma condição pode acordar sem que ninguém a tenha sinalizado, e a condição pode mudar de novo antes de a thread rodar. Sem um laço que teste a condição de novo, o código segue adiante com a condição falsa.",
+      "fix": "Chame a espera dentro de `while (!condition)`, ou use a forma que recebe a condição (`cv.wait(lock, predicate)`, `wait_for`)."
+    },
+    "B093": {
+      "title": "Dormir enquanto segura uma trava",
+      "why": "A thread dorme com a trava presa, então todas as outras threads que precisam da trava também esperam durante todo o tempo de sono. Sob carga, isso vira longas paradas.",
+      "fix": "Libere a trava antes de dormir, ou espere em uma variável de condição (`wait`, `Monitor.Wait`, `cond.Wait`), que libera a trava enquanto espera."
+    },
+    "C097": {
+      "title": "Trava obtida de novo dentro de um bloco que já a segura",
+      "why": "O bloco interno trava o mesmo objeto que o bloco em volta dele. A trava é reentrante, então nada quebra, mas o bloco interno não acrescenta nada e sugere que o autor não tinha certeza do que está protegido.",
+      "fix": "Remova a trava interna, ou use outro objeto como trava se o bloco interno deve proteger outra coisa."
+    },
+    "B067": {
+      "title": "Chamada bloqueante dentro de uma função assíncrona",
+      "why": "A chamada deixa a thread parada até terminar, e em código assíncrono essa thread é a que atende muitas outras tarefas. O resultado é uma aplicação lenta ou congelada e, com `.Result` e `.Wait()` em C#, um deadlock clássico.",
+      "fix": "Use a forma assíncrona e aguarde-a com await: `await task` em vez de `.Result` ou `.Wait()`, `await Task.Delay` ou `await asyncio.sleep` em vez de um sleep, um cliente HTTP assíncrono e funções de arquivo assíncronas, `delay` em vez de `Thread.sleep` em uma corrotina de Kotlin."
+    },
+    "B068": {
+      "title": "Chamada assíncrona cujo resultado é descartado",
+      "why": "A função assíncrona é chamada como uma instrução, sem `await`. Ela roda por conta própria: o código que vem depois não espera por ela e, se ela falhar, ninguém vê o erro. Um método `async void` tem o mesmo problema para todo código que o chama.",
+      "fix": "Aguarde a chamada com await. Se ela deve rodar em segundo plano, guarde a tarefa e trate os erros dela; declare o método como `async Task` em vez de `async void`."
+    },
+    "C083": {
+      "title": "Função assíncrona que nunca usa await",
+      "why": "A função é declarada como assíncrona mas não espera por nada, então roda do início ao fim como uma função comum, pagando pelo mecanismo de uma assíncrona. Muitas vezes o `await` foi simplesmente esquecido em uma chamada dentro dela.",
+      "fix": "Acrescente o `await` que falta, ou remova o `async` e retorne o valor diretamente (`Task.FromResult`, `Task.CompletedTask` em C#)."
+    },
+    "C099": {
+      "title": "Await dentro de um laço sobre itens independentes",
+      "why": "Cada volta do laço espera a anterior terminar, embora os itens não dependam uns dos outros. O tempo total é a soma de todas as esperas em vez da mais longa.",
+      "fix": "Inicie as operações e espere por todas juntas: `Task.WhenAll`, `Promise.all`, `asyncio.gather`, `join_all`. Limite quantas rodam ao mesmo tempo quando a lista puder ser longa."
+    },
+    "C090": {
+      "title": "Texto montado por concatenação dentro de um laço",
+      "why": "Textos não podem ser alterados, então cada `+=` copia tudo o que foi montado até ali para um texto novo. Para n pedaços, são n cópias de um texto que não para de crescer: o tempo cresce com o quadrado do tamanho.",
+      "fix": "Use um construtor de texto feito para isso: `StringBuilder` em C#, Java e Kotlin, `strings.Builder` em Go, ou reúna os pedaços e junte-os uma única vez."
+    },
+    "C091": {
+      "title": "Consulta ou chamada remota dentro de um laço",
+      "why": "O laço vai ao banco de dados ou a outro serviço uma vez por item. Uma lista de mil itens vira mil idas e voltas, cada uma pagando pela rede e pelo outro lado.",
+      "fix": "Busque tudo em uma única chamada antes do laço (uma consulta com `IN`, um include ou join, um endpoint em lote) e procure os itens em memória; para escritas, use a operação em massa do driver."
+    },
+    "C092": {
+      "title": "Objeto caro criado de novo a cada volta de um laço",
+      "why": "Uma expressão regular compilada, um cliente HTTP, um serializador ou um gerador de números aleatórios é criado com os mesmos argumentos constantes a cada volta. Criá-lo custa muito mais do que usá-lo, e um cliente HTTP novo por volta também pode esgotar os sockets.",
+      "fix": "Crie-o uma única vez, antes do laço ou como um campo estático, e reutilize-o."
+    },
+    "C093": {
+      "title": "Operação lenta de coleção dentro de um laço",
+      "why": "Procurar um valor em uma lista, ou remover ou inserir no início dela, percorre a lista inteira a cada vez: dentro de um laço, o custo é o tamanho de uma coleção vezes o tamanho da outra. Percorrer as chaves de um mapa e buscar cada valor paga por uma busca que as entradas já entregam.",
+      "fix": "Use um conjunto ou um dicionário para as buscas (`HashSet`, `Set`, `set()`), uma fila para as remoções no início (`Queue`, `ArrayDeque`, `collections.deque`), e percorra as entradas de um mapa em vez das chaves dele."
+    },
+    "C098": {
+      "title": "Laço que dorme até um valor mudar",
+      "why": "O laço não faz nada além de dormir e testar um valor que outra thread deveria alterar. Ele acorda à toa na maior parte do tempo, reage com atraso quando a mudança chega, e está errado se o valor não for lido de forma segura entre threads.",
+      "fix": "Espere por um sinal em vez de ficar consultando o valor: um `TaskCompletionSource` ou `SemaphoreSlim` em C#, um `CountDownLatch` ou `CompletableFuture` em Java, um `Event` ou `Condition` em Python, um canal em Go."
+    }
+  }
+}

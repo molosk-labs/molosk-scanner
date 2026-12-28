@@ -1,0 +1,114 @@
+{
+  "groups": {
+    "Null values": "Null values",
+    "Arguments": "Arguments",
+    "Dead code": "Dead code"
+  },
+  "rules": {
+    "B020": {
+      "title": "Value used where it is known to be null",
+      "why": "The code itself says the value is null at this point: inside the branch that tested it for null, in the same condition that found it null, or right after null was assigned to it. Using it there always fails with a null error.",
+      "fix": "Use the value in the branch where it is not null, give it a value first, or fix the condition (`&&` where `||` was meant, or the other way around)."
+    },
+    "B021": {
+      "title": "Null check after the value was already used",
+      "why": "The value is used a few lines above, with nothing in between that could change it, and only then compared with null. Either the check is too late and the line above can fail, or the value is never null and the check is dead code.",
+      "fix": "Move the check above the first use, or remove it if the value cannot be null."
+    },
+    "B022": {
+      "title": "Allocated memory or opened file used without a null check",
+      "why": "`malloc`, `calloc`, `realloc`, `strdup` and `fopen` return `NULL` when they fail. Using the result without testing it crashes the program the first time memory runs out or the file is missing.",
+      "fix": "Test the result right after the call and handle the failure before using it."
+    },
+    "B023": {
+      "title": "Result that may be null used right away",
+      "why": "The call returns null (or nothing) when it does not find what was asked: a missing element, a pattern that does not match, a variable that is not set. Reading a member of the result in the same expression fails in exactly that case.",
+      "fix": "Keep the result in a variable and test it before use, use the safe-navigation operator, or call the variant that takes a default value."
+    },
+    "B034": {
+      "title": "Variable read before it is given a value",
+      "why": "A local variable of C and C++ starts with whatever was in memory. Reading it before the first assignment gives a different result on each run, build and machine, and is undefined behavior.",
+      "fix": "Give the variable a value where it is declared, or declare it where its first value is known."
+    },
+    "B035": {
+      "title": "Index past the end of the array",
+      "why": "The index is the size of the array, or the loop runs up to the size inclusive: the position that is read or written comes after the last item. Depending on the language this throws, returns garbage or corrupts memory.",
+      "fix": "The last valid index is the size minus one: use `<` instead of `<=` in the loop, or subtract one from the size."
+    },
+    "B036": {
+      "title": "Multiplication overflows before it is stored in a wider type",
+      "why": "The numbers are `int` literals, so the multiplication is done with 32 bits and overflows. Only the wrong result is converted to the 64-bit variable.",
+      "fix": "Make one of the operands 64-bit (an `L` suffix, or a cast) so that the whole calculation is done with 64 bits."
+    },
+    "B038": {
+      "title": "Arguments passed in a different order than the parameters",
+      "why": "The call passes variables with the names of the parameters of the function, but in another order. Values of compatible types compile without a warning and end up in the wrong place.",
+      "fix": "Put the arguments in the order of the parameters, or use named arguments. If the swap is intended, rename the variables so that the call does not look like a mistake."
+    },
+    "B039": {
+      "title": "Value replaced before it is used",
+      "why": "The same variable, key or parameter is assigned again right away, without the first value being read. The first assignment has no effect: usually one of the two lines was meant to write somewhere else, or the result of a call is being lost.",
+      "fix": "Remove the assignment that has no effect, or fix the name or the key of the one that was meant to go somewhere else."
+    },
+    "B080": {
+      "title": "Comparison with zero that can only have one result",
+      "why": "A size, a length and an unsigned number are never negative, and neither is an absolute value where the language guarantees it: testing them for less than zero is always false, and for zero or more is always true. The condition does not check what its author intended, and a loop written this way never ends.",
+      "fix": "Compare with the value that was meant (often `== 0` or `> 0`), or use a signed type when the value needs to go below zero."
+    },
+    "B081": {
+      "title": "Floating-point value compared for equality",
+      "why": "Binary floating point cannot hold fractions such as 0.1 exactly, so a computed value is almost never equal to the literal: the comparison fails for results that print the same.",
+      "fix": "Compare the difference with a small tolerance, or use a decimal or integer type when the values must be exact."
+    },
+    "B082": {
+      "title": "Boxed numbers compared with `==`",
+      "why": "With `==` two `Integer`, `Long` or `BigDecimal` objects are compared by identity, not by value. For `Integer` and `Long` it works for the small numbers the runtime keeps in a cache and fails for all the others; for `BigDecimal` it fails unless both are the same object.",
+      "fix": "Use `equals()` (or `Objects.equals` when one of them may be null) for the boxed types and `compareTo` for `BigDecimal`, whose `equals()` also compares the scale, or compare the primitive values."
+    },
+    "B083": {
+      "title": "Variable used after it was deleted",
+      "why": "The name or the property was deleted on a previous line of the same block and nothing gave it a value again: reading it fails.",
+      "fix": "Remove the `delete`, move it after the last use, or assign a new value before using the name again."
+    },
+    "C041": {
+      "title": "Value assigned and never read",
+      "why": "The variable receives a value that nothing reads afterwards. The assignment is noise at best; often it is what is left of a calculation whose result was meant to be used.",
+      "fix": "Remove the assignment, or use the value where it was meant to be used."
+    },
+    "C042": {
+      "title": "Unused local variable",
+      "why": "The variable is declared and never mentioned again. It makes the function longer to read and may hide a mistake, such as another variable used in its place.",
+      "fix": "Remove the variable. If the call that gives it a value is needed, keep only the call."
+    },
+    "C043": {
+      "title": "Unused private function",
+      "why": "Nothing outside this file can call the function and nothing inside it does. Dead code still has to be read, compiled and kept working through every change.",
+      "fix": "Remove the function. Version control keeps it if it is ever needed again."
+    },
+    "C044": {
+      "title": "Unused parameter",
+      "why": "The function does not use the parameter, and every caller has to pass a value that is ignored. It misleads whoever reads the call and often means that part of the function was never written.",
+      "fix": "Remove the parameter and update the calls, or use it."
+    },
+    "C045": {
+      "title": "Unused import",
+      "why": "The imported name is never used in the file. It adds a dependency that is not real, can make the bundle larger, and misleads about what the file needs.",
+      "fix": "Remove the import."
+    },
+    "C046": {
+      "title": "Unused private field",
+      "why": "The field is private and nothing in the file reads or writes it. It takes memory in every object and suggests a state that does not exist.",
+      "fix": "Remove the field, and the constructor parameter that fills it."
+    },
+    "C048": {
+      "title": "Money kept in floating point",
+      "why": "`float` and `double` cannot hold most decimal fractions exactly: sums of prices and amounts drift by cents, and the error grows with each operation.",
+      "fix": "Use a decimal type (`BigDecimal`, `decimal`, `Decimal`) or keep the amount as a whole number of cents."
+    },
+    "C053": {
+      "title": "Magic number",
+      "why": "A bare number in a condition or in a call does not say what it means, and when the same value is written in several places they have to be found and changed together.",
+      "fix": "Give the number a name: a constant, an enum value or a configuration setting."
+    }
+  }
+}

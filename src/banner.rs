@@ -175,6 +175,15 @@ pub struct Data {
     pub vulns: u64,
     /// Vulnerabilities by severity: CRITICAL, HIGH, MODERATE, LOW.
     pub vuln_severities: [u64; 4],
+    /// Why the quality gate failed. Empty: it passed, or none is set.
+    pub gate_reasons: Vec<String>,
+    pub gate_failed: bool,
+    /// With a baseline: findings that are new, already known and no longer found.
+    pub baseline: Option<(u64, u64, u64)>,
+    /// Line coverage in percent, when a coverage report was read.
+    pub coverage: Option<f64>,
+    /// Branch coverage in percent, when the report counts branches.
+    pub branch_coverage: Option<f64>,
 }
 
 pub const RATING_IDS: [&str; 4] = ["suspicion", "security", "reliability", "maintainability"];
@@ -218,6 +227,16 @@ impl Data {
         for (i, sev) in VULN_SEVS.iter().enumerate() {
             d.vuln_severities[i] = n(&report["vulnerabilities"]["bySeverity"][*sev]);
         }
+        d.gate_failed = report["gate"]["failed"].as_bool().unwrap_or(false);
+        // the report may have been written by anything: the reasons are shown as plain text
+        d.gate_reasons = report["gate"]["reasons"].as_array().into_iter().flatten().filter_map(Value::as_str).take(20).map(|r| crate::util::md_text(&r.chars().take(300).collect::<String>())).filter(|r| !r.is_empty()).collect();
+        let base = &report["baseline"];
+        if base.is_object() {
+            d.baseline = Some((n(&base["newFindings"]), n(&base["known"]), n(&base["fixed"])));
+        }
+        let rate = |key: &str| report["coverage"][key].as_f64().filter(|r| (0.0..=100.0).contains(r));
+        d.coverage = rate("lineRate");
+        d.branch_coverage = rate("branchRate");
         Ok(d)
     }
 
@@ -871,6 +890,23 @@ pub fn summary_markdown(d: &Data) -> String {
         out.push('\n');
     } else {
         let _ = writeln!(out, "**{}:** {}\n", t!("banner.libs.title"), t!("banner.libs.skipped"));
+    }
+    if let Some(rate) = d.coverage {
+        let text = match d.branch_coverage {
+            Some(branches) => t!("banner.md.coverage_branches", lines = i18n::decimal(rate), branches = i18n::decimal(branches)),
+            None => t!("banner.md.coverage", lines = i18n::decimal(rate)),
+        };
+        let _ = writeln!(out, "**{}:** {text}\n", t!("banner.md.coverage_label"));
+    }
+    if let Some((new, known, fixed)) = d.baseline {
+        let _ = writeln!(out, "**{}:** {}\n", t!("banner.md.baseline_label"), t!("banner.md.baseline", new = i18n::thousands(new), known = i18n::thousands(known), fixed = i18n::thousands(fixed)));
+    }
+    if d.gate_failed {
+        let _ = writeln!(out, "**🔴 {}**\n", t!("banner.md.gate_failed"));
+        for reason in &d.gate_reasons {
+            let _ = writeln!(out, "- {reason}");
+        }
+        out.push('\n');
     }
     let _ = writeln!(out, "<sub>{} · {}</sub>", t!("banner.md.foot"), stamp(d));
     out

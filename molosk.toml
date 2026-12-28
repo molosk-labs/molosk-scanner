@@ -8,6 +8,7 @@ project = "molosk-scanner"
 exclude = [
     # rule catalog: the expressions match the very patterns they describe
     "src/rules_data.rs",
+    "src/rules_extra/**",
     # sample projects with problems on purpose
     "tests/fixtures/**",
     # rule tests: each one deliberately contains the pattern its rule looks for

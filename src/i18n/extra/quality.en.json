@@ -1,0 +1,241 @@
+{
+  "groups": {
+    "Custom": "Project rules",
+    "Arithmetic": "Arithmetic and conversions",
+    "Concurrency": "Concurrency",
+    "Database": "Database",
+    "Design": "Design",
+    "Deprecated": "Deprecated APIs",
+    "Dead code": "Dead code",
+    "Resources": "Resources",
+    "Performance": "Performance",
+    "Tests": "Tests"
+  },
+  "rules": {
+    "B024": {
+      "title": "Division or remainder by a literal zero",
+      "why": "Dividing a whole number by zero stops the program with an error, and is undefined behavior in C and C++. In JavaScript the result is Infinity or NaN, which then spreads through every calculation that uses it.",
+      "fix": "Use the divisor that was meant, or handle the zero case before dividing."
+    },
+    "B030": {
+      "title": "Comparison that does not compare what it seems to",
+      "why": "The same value is on both sides, two strings are compared by where they are stored instead of by their text, the operator was typed in the wrong order (`=+` for `+=`), or `&` is applied after the comparison written beside it. The result is always the same, or depends on something other than the values.",
+      "fix": "Compare the two values that were meant, use the method that compares the contents (`equals`, `strcmp`), and put parentheses around the bitwise operation."
+    },
+    "B037": {
+      "title": "Conversion that loses the value before it is used",
+      "why": "The division is done with whole numbers and only its result becomes a decimal, a decimal literal is given to a type that keeps every digit of its binary approximation, or a number between 0 and 1 is cut down to 0.",
+      "fix": "Convert one operand before dividing, build exact decimals from a string, and multiply the random number before cutting it."
+    },
+    "B040": {
+      "title": "`[Flags]` enum without explicit values",
+      "why": "Members without values are numbered 0, 1, 2, 3, so combining two of them gives the value of a third, and the first one can never be tested.",
+      "fix": "Give each member a power of two (1, 2, 4, 8) and keep 0 for `None`."
+    },
+    "B041": {
+      "title": "`return` inside `finally`",
+      "why": "A `return` in `finally` replaces whatever the `try` block was returning and silently discards an exception that was on its way out.",
+      "fix": "Move the `return` after the `try` statement and keep only cleanup in `finally`."
+    },
+    "B062": {
+      "title": "Double-checked locking that is not safe",
+      "why": "The first check reads the field without the lock, so another thread can see it assigned while the object is still being built, and use it half-initialized.",
+      "fix": "Declare the field `volatile` (Java, Kotlin), or use the initialization the language provides: a holder class, `by lazy`, `sync.Once`."
+    },
+    "B065": {
+      "title": "Lock taken on an object that protects nothing",
+      "why": "A new object is locked by nobody else, so the block is not exclusive at all. A string literal or a boxed value is shared with unrelated code, which then blocks or deadlocks with this one. A lock guard without a name is released on the same line.",
+      "fix": "Lock on a private field created once for this purpose and never exposed, and give the guard a name so that it lives until the end of the block."
+    },
+    "B066": {
+      "title": "Thread used in a way that does not do what it says",
+      "why": "`run()` executes the code in the current thread instead of starting a new one. `stop`, `suspend`, `resume` and `Abort` interrupt a thread at any point and leave locks held and data half-written. `wait()` under an `if` continues after a spurious wake-up with the condition still false.",
+      "fix": "Call `start()`, ask the thread to end with a flag or an interruption, and call `wait()` inside a loop that checks the condition again."
+    },
+    "B070": {
+      "title": "`UPDATE` or `DELETE` without `WHERE`",
+      "why": "The statement changes or removes every row of the table. When that is not the intention, the mistake is only noticed after the data is gone.",
+      "fix": "Add the `WHERE` clause. To empty a table on purpose, use `TRUNCATE` or silence this finding with the reason."
+    },
+    "B071": {
+      "title": "Equality overridden without the hash code, or the other way round",
+      "why": "Two objects that are equal must have the same hash code. When only one of the two methods is overridden, hash sets and dictionaries lose objects or keep duplicates.",
+      "fix": "Override both methods, computed from the same fields."
+    },
+    "B072": {
+      "title": "Serialization implemented incorrectly",
+      "why": "The runtime looks for members with an exact shape: the `[Serializable]` attribute and the constructor that takes `SerializationInfo` in .NET, private `writeObject` and `readObject` and a `static final long serialVersionUID` in Java. Members with another shape are ignored without any warning.",
+      "fix": "Give the members the exact signature the platform expects."
+    },
+    "C054": {
+      "title": "Deprecated API in use",
+      "why": "The API was replaced because of a defect, a security problem or a better design, and newer versions of the language or library remove it. The code then stops building or running on an upgrade.",
+      "fix": "Use the replacement that the documentation of the API points to."
+    },
+    "C056": {
+      "title": "Public field that anyone can change",
+      "why": "Every part of the program can write to the field, so the class cannot keep its own data consistent, and a later change to how the value is stored breaks all of them.",
+      "fix": "Make the field private and expose a property or methods, or make it read-only."
+    },
+    "C057": {
+      "title": "Generic exception thrown",
+      "why": "Whoever calls this code can only handle the error by catching every exception, including the ones that are bugs. The type says nothing about what went wrong.",
+      "fix": "Throw a specific exception type: one from the standard library that fits, or one of the application's own."
+    },
+    "C058": {
+      "title": "`parseInt` without a radix",
+      "why": "Without the second argument the base is guessed from the text: a leading `0x` is read as hexadecimal, and old engines read a leading zero as octal.",
+      "fix": "Pass the base: `parseInt(text, 10)`."
+    },
+    "C059": {
+      "title": "Serializable class without `serialVersionUID`",
+      "why": "Without it the version is computed from the shape of the class, so any change to the class makes the data written before unreadable.",
+      "fix": "Declare `private static final long serialVersionUID`."
+    },
+    "C060": {
+      "title": "`catch` that only rethrows",
+      "why": "The block catches the exception and throws it again unchanged, which does the same as having no `catch` at all.",
+      "fix": "Remove the `catch`, or do something with the exception: add context, log it, release a resource."
+    },
+    "C061": {
+      "title": "Exception rethrown without its origin",
+      "why": "`throw ex;` restarts the stack trace at this line, and a new exception built from the message alone drops the type and the stack of the first one. Whoever reads the log no longer sees where the error came from.",
+      "fix": "Rethrow with `throw;`, or pass the caught exception as the inner exception (the cause) of the new one."
+    },
+    "C062": {
+      "title": "Commented-out code",
+      "why": "Nobody knows whether it still works or why it was kept, and it gets in the way of reading the code that does run. Version control already keeps the old version.",
+      "fix": "Delete it."
+    },
+    "C063": {
+      "title": "Nested conditional expression",
+      "why": "A conditional inside another has to be read several times to find which condition leads to which value, and a misplaced `:` changes the result without any error.",
+      "fix": "Use `if`/`else`, a lookup table or a small function with early returns."
+    },
+    "C064": {
+      "title": "Comparison with a boolean literal",
+      "why": "Comparing a boolean with `true` or `false` adds nothing to the condition and makes it longer to read. In C, where any non-zero value is true, `x == true` is also false for every value other than 1.",
+      "fix": "Use the value itself, or its negation, as the condition."
+    },
+    "C065": {
+      "title": "`if` that returns `true` or `false`",
+      "why": "The condition already is the value being returned. The `if` adds lines and a chance to swap the two results.",
+      "fix": "Return the condition itself, negated if needed."
+    },
+    "C069": {
+      "title": "`goto` statement",
+      "why": "Jumps make the order of execution hard to follow and easily skip an initialization or a cleanup.",
+      "fix": "Use a loop, a function with an early return, or structured error handling."
+    },
+    "C070": {
+      "title": "Lock on `this` or on a type",
+      "why": "Any code that holds a reference to the object or to the type can take the same lock, and then block or deadlock this code without knowing it.",
+      "fix": "Lock on a private read-only object kept only for that."
+    },
+    "C071": {
+      "title": "Octal literal",
+      "why": "A number written with a leading zero is read in base 8: `010` is eight, not ten. Most readers do not expect it, and the zero is often there only to align a column.",
+      "fix": "Write the number in decimal, or use the explicit `0o` prefix where the language has one."
+    },
+    "C073": {
+      "title": "Wildcard import",
+      "why": "It is not visible which names come from where, and a new version of the package can add a name that collides with one already in use.",
+      "fix": "Import the names that are used."
+    },
+    "C074": {
+      "title": "Built-in name replaced",
+      "why": "After the assignment the built-in is no longer reachable under its name in this scope, and code further down that calls it fails or does something else.",
+      "fix": "Choose another name for the variable."
+    },
+    "C075": {
+      "title": "Test that depends on the current date",
+      "why": "The result changes with the day, the time zone and the moment the test runs: it passes today and fails at midnight, at the end of the month or on another machine.",
+      "fix": "Pass the date in, or use a clock that the test controls."
+    },
+    "C077": {
+      "title": "Comparison with `None` using `==`",
+      "why": "`==` calls the `__eq__` of the object, which may answer anything. `None` is a single object, and the test for it is identity.",
+      "fix": "Use `is None` or `is not None`."
+    },
+    "C080": {
+      "title": "Listener, receiver or timer that is never released",
+      "why": "The subscription keeps the component alive after it leaves the screen, and its handler goes on running. Each time the component is created again, one more is left behind.",
+      "fix": "Remove the listener, cancel the timer or dispose of the controller when the component is destroyed."
+    },
+    "C081": {
+      "title": "Class that owns a resource but cannot release it",
+      "why": "The field holds a file, a connection or a system handle created by this class, and the class offers no way to release it. It stays open until the garbage collector gets to it, if ever.",
+      "fix": "Implement `IDisposable` (`AutoCloseable` in Java) and release the field there."
+    },
+    "C082": {
+      "title": "Object built on every call that should be reused",
+      "why": "Each new HTTP client opens its own connections and leaves them to time out, which exhausts the sockets of the machine under load. Serializer options built on every call throw away the cache that makes serialization fast.",
+      "fix": "Create it once and share it: a static field, a client factory or dependency injection."
+    },
+    "C094": {
+      "title": "Collection pipeline that does more work than needed",
+      "why": "The whole collection is filtered, sorted or copied to get one element or to learn whether there is any. One call that stops at the first match does the same.",
+      "fix": "Use the direct operation: pass the condition to `First` or `Any`, use `find` or `some`, `min` or `max`, `flatMap`."
+    },
+    "C095": {
+      "title": "Conversion or copy that changes nothing",
+      "why": "The value already has the type it is converted to, or is copied only to be copied again. It costs time and memory, and suggests that the type of the value is not known.",
+      "fix": "Remove the redundant call."
+    },
+    "C116": {
+      "title": "Number wrapped in an object where a plain value would do",
+      "why": "The value is put in an object (boxed) for no gain: a wrapper built with `new`, a value boxed only to be read back, a counter or a running total declared with the wrapper type, or a collection that keeps every number as an object. Each one costs an allocation, and in a loop a new object on every turn. Wrappers are also compared by identity, so `==` can be false for equal numbers.",
+      "fix": "Use the plain type (`int`, `long`, `double`) for counters and totals, the parsing function (`Integer.parseInt`) instead of `valueOf(...).intValue()`, `IntArray` in Kotlin, the plain value instead of `new Number(...)` in JavaScript, and a generic collection (`List<int>`, `Dictionary<K, V>`) in .NET."
+    },
+    "C096": {
+      "title": "Expression that does nothing",
+      "why": "The same operand is on both sides of the operator, a value is negated twice, zero is added, or a condition is turned into the `true` and `false` it already is. Usually one of the operands was meant to be something else.",
+      "fix": "Remove the redundant part, or put the operand that was meant in its place."
+    },
+    "C101": {
+      "title": "Override that only calls the parent",
+      "why": "The method does exactly what the inherited one already does. It is only more code to read and to keep in step with the signature of the parent.",
+      "fix": "Remove the override."
+    },
+    "C102": {
+      "title": "Empty class or interface",
+      "why": "A type without members says nothing about what its instances can do. Used as a marker, it hides a decision that an attribute or annotation would state openly.",
+      "fix": "Add the members it should have, replace the marker with an attribute or annotation, or remove it."
+    },
+    "C103": {
+      "title": "Chain of type checks",
+      "why": "Each new type means finding and changing every chain like this one, and a forgotten one fails silently. The decision belongs to the types themselves.",
+      "fix": "Move the behavior into a method that each type implements, or use pattern matching that the compiler checks for completeness."
+    },
+    "C104": {
+      "title": "Member that is not implemented",
+      "why": "The member exists but only throws: the code compiles and the failure shows up when someone calls it.",
+      "fix": "Implement it, or remove it from the type until it is needed."
+    },
+    "C108": {
+      "title": "Mutable global state",
+      "why": "Any code can change the value at any time, so functions that read it give different results for the same arguments, tests interfere with each other and threads race.",
+      "fix": "Pass the value as a parameter or keep it in an object with a clear owner. Make it a constant if it never changes."
+    },
+    "C111": {
+      "title": "Test skipped without a reason",
+      "why": "A skipped test protects nothing, and without a reason nobody knows when it can be turned on again. It usually stays off for good.",
+      "fix": "Fix or delete the test, or state the reason and the issue that tracks it."
+    },
+    "C112": {
+      "title": "Only this test is run",
+      "why": "A focused test makes the runner skip every other test of the file or of the suite, and the build still passes.",
+      "fix": "Remove the focus (`fit`, `fdescribe`, `.only`) before committing."
+    },
+    "C113": {
+      "title": "Assertion that checks nothing, or says less than it could",
+      "why": "It compares a constant, or a value with itself, so it can never fail. Or it wraps a comparison in a true/false assertion, or has expected and actual swapped, so the message of a failure is useless or misleading.",
+      "fix": "Assert on the result of the code under test, with the assertion made for that comparison and the expected value in its place."
+    },
+    "C114": {
+      "title": "Test habit that hides failures or makes the test flaky",
+      "why": "A fixed wait is too long on a fast machine and too short on a slow one. A caught exception, or one accepted whatever its type, lets the test pass when the code is broken. A path on the machine of the author fails everywhere else.",
+      "fix": "Wait for the condition, let unexpected exceptions fail the test, assert on the specific exception and use temporary directories."
+    }
+  }
+}

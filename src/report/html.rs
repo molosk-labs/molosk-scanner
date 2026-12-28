@@ -7,7 +7,7 @@ use crate::excerpt::MASK;
 use crate::i18n::{self, decimal as dec, t, thousands as fmt_n};
 use crate::manifest::eco_label;
 use crate::osv;
-use crate::report::Report;
+use crate::report::{Report, RuleInfo};
 use crate::rules::{self, sev_label, TYPE_ORDER};
 use crate::util::html_escape as e;
 
@@ -51,13 +51,29 @@ var t=b.getAttribute('data-t');document.querySelectorAll('.filters button').forE
 document.querySelectorAll('#findings>.find').forEach(function(r){r.style.display=(t==='all'||r.getAttribute('data-t')===t)?'':'none'})})});
 "#;
 
+/// License and malicious-package lines listed in the report.
+const MAX_ISSUES: usize = 25;
+
+/// The test coverage of the project, when a report of it was read.
+fn coverage(o: &mut String, r: &Report) {
+    let Some(c) = &r.coverage else { return };
+    let Some(lines) = c.line_rate else { return };
+    let branches = c.branch_rate.map(|rate| t!("text.coverage_branches", rate = dec(rate))).unwrap_or_default();
+    let text = t!("text.coverage", lines = dec(lines), covered = fmt_n(c.lines_covered), total = fmt_n(c.lines_total), branches = branches, source = c.sources.join(", "));
+    let _ = write!(o, "<p class=\"small\">{}", e(&text));
+    let low: Vec<String> = c.least_covered.iter().take(5).map(|f| format!("{} ({}/{})", f.file, f.lines_covered, f.lines_total)).collect();
+    if !low.is_empty() {
+        let _ = write!(o, "<br>{}", e(&t!("text.coverage_low", list = low.join(", "))));
+    }
+    let _ = write!(o, "</p>");
+}
+
 /// Places shown right away in each card; the others open with a click.
 const PLACES: usize = 3;
 
 /// One rule: what it is, why it matters, how to fix it and every place where it was found.
-fn finding_card(o: &mut String, list: &[&Finding]) {
+fn finding_card(o: &mut String, list: &[&Finding], info: Option<&RuleInfo>) {
     let f = list[0];
-    let def = rules::RULES.iter().find(|d| d.id == f.rule);
     let _ = write!(
         o,
         "<article class=\"card find f-{sev}\" data-t=\"{kind}\"><header><span class=\"sev s-{sev}\">{}</span><h3>{}</h3><span class=\"small\"><span class=\"mono\">{}</span> · {} · {} · {}×</span></header>",
@@ -70,15 +86,23 @@ fn finding_card(o: &mut String, list: &[&Finding]) {
         sev = f.severity,
         kind = f.kind,
     );
-    if let Some(d) = def {
+    if let Some(info) = info {
         let _ = write!(
             o,
             "<div class=\"explain\"><div><b>{}</b>{}</div><div class=\"fix\"><b>{}</b>{}</div></div>",
             e(t!("html.why")),
-            e(rules::why(d)),
+            e(rules::why(info.def)),
             e(t!("html.fix")),
-            e(rules::fix(d))
+            e(info.fix)
         );
+        // the standards the rule maps to
+        if !info.tags.is_empty() {
+            let _ = write!(o, "<div class=\"small\">");
+            for tag in &info.tags {
+                let _ = write!(o, "<span class=\"tag\">{}</span>", e(tag));
+            }
+            let _ = write!(o, "</div>");
+        }
     }
     for f in list.iter().take(PLACES) {
         finding_place(o, f);
@@ -99,7 +123,7 @@ fn finding_place(o: &mut String, f: &Finding) {
         let _ = write!(o, ":{}", f.line);
     }
     let _ = write!(o, "</span>");
-    for (on, tag) in [(f.install, "tag.install"), (f.test, "tag.test")] {
+    for (on, tag) in [(f.install, "tag.install"), (f.test, "tag.test"), (f.is_new == Some(true), "tag.new")] {
         if on {
             let _ = write!(o, "<span class=\"tag\">{}</span>", e(t!(tag)));
         }
@@ -206,6 +230,21 @@ pub fn render(r: &Report) -> String {
             let files = format!("<span class=\"mono\">{}</span>", e(&r.install_files.join(", ")));
             let _ = write!(o, "<p class=\"small\">{}</p>", t!("report.install_files", list = files));
         }
+        coverage(&mut o, r);
+        // what is new, and what the project changed in the analysis
+        if let Some(b) = &r.baseline {
+            let _ = write!(o, "<p class=\"small\">{}</p>", e(&t!("text.baseline", file = b.file, new = b.new_findings, known = b.known, fixed = b.fixed)));
+        }
+        if let Some(c) = &r.customization {
+            let _ = write!(o, "<p class=\"small\">{}", e(&t!("text.customization", disabled = c.disabled.len(), enabled = c.enabled.len(), custom = c.custom.len())));
+            if c.suppressed_by_comment + c.suppressed_by_config > 0 {
+                let _ = write!(o, "<br>{}", e(&t!("text.suppressed", comment = c.suppressed_by_comment, config = c.suppressed_by_config)));
+            }
+            let _ = write!(o, "</p>");
+            if !c.expired.is_empty() {
+                let _ = write!(o, "<p class=\"warn\">{}</p>", e(&t!("text.expired", list = c.expired.join(", "))));
+            }
+        }
 
         // findings
         let _ = write!(o, "<h2>{}</h2>", e(&t!("html.findings", n = r.findings.len())));
@@ -229,13 +268,17 @@ pub fn render(r: &Report) -> String {
                 }
             }
             for (_, list) in &by_rule {
-                finding_card(&mut o, list);
+                finding_card(&mut o, list, r.rule(list[0].rule));
             }
             let _ = write!(o, "</div>");
             if r.findings.iter().any(|f| f.code.as_ref().is_some_and(|c| c.lines.iter().any(|l| l.contains(MASK)))) {
                 let _ = write!(o, "<p class=\"small\">{}</p>", e(&t!("html.masked", mask = MASK)));
             }
         }
+    }
+
+    if !r.code_analyzed {
+        coverage(&mut o, r);
     }
 
     // dependencies
@@ -248,6 +291,20 @@ pub fn render(r: &Report) -> String {
             let _ = write!(o, "<p class=\"small\">{}</p>", e(&text));
         } else if let Some(reason) = &v.reason {
             let _ = write!(o, "<p class=\"warn\">{}</p>", e(&t!("report.vulns_not_checked", reason = reason)));
+        }
+        let malicious: Vec<String> = r.dependencies.iter().filter(|d| d.malicious).take(MAX_ISSUES).map(|d| format!("{} {}", d.name, d.version.as_deref().unwrap_or("?"))).collect();
+        if !malicious.is_empty() {
+            let _ = write!(o, "<p class=\"bad\"><strong>{}</strong></p>", e(&t!("text.malicious", list = malicious.join(", "))));
+        }
+        if let Some(l) = &r.licenses {
+            let _ = write!(o, "<p class=\"small\">{}", e(&t!("text.licenses", known = l.known, unknown = l.unknown)));
+            for i in l.denied.iter().take(MAX_ISSUES) {
+                let _ = write!(o, "<br><span class=\"bad\">{}</span>", e(&t!("text.license_denied", name = i.name, version = i.version.as_deref().unwrap_or("?"), license = i.license)));
+            }
+            for i in l.not_allowed.iter().take(MAX_ISSUES) {
+                let _ = write!(o, "<br><span class=\"warn\">{}</span>", e(&t!("text.license_not_allowed", name = i.name, version = i.version.as_deref().unwrap_or("?"), license = i.license)));
+            }
+            let _ = write!(o, "</p>");
         }
         if !r.manifests.is_empty() {
             let _ = write!(o, "<p class=\"small\">{} ", e(t!("html.files_read")));

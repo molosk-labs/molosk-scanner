@@ -53,6 +53,30 @@ jobs:
 
 The banner commit carries `[skip ci]` and is made with the run's own token, which does not trigger another pipeline, so there is no loop. For SARIF in code scanning, add `--format sarif --output molosk.sarif`, the `security-events: write` permission, and the `github/codeql-action/upload-sarif@v3` step.
 
+### Pull requests: only what is new
+
+A project with old findings can still refuse new ones. Scan the target branch first, then compare:
+
+```yaml
+      - name: Baseline of the target branch
+        if: github.event_name == 'pull_request'
+        run: |
+          git fetch --depth=1 origin "${{ github.base_ref }}"
+          git worktree add ../molosk-base "origin/${{ github.base_ref }}"
+          molosk scan ../molosk-base --offline --format json --output "$RUNNER_TEMP/base.json" || true
+      - name: Scan the pull request
+        if: github.event_name == 'pull_request'
+        run: molosk scan . --baseline "$RUNNER_TEMP/base.json" --new-code-only --fail-on major --summary molosk-summary.md
+```
+
+Each finding is marked as new or already known, the summary says how many were fixed, and with `--new-code-only` the gate looks only at the new ones. A finding is the same when the rule, the file, and the text of the line are the same, so code that only moved is not new. The same works on any pipeline: the baseline is a JSON report, wherever it comes from.
+
+### Policy in the repository
+
+What blocks the pipeline can live in `molosk.toml`, reviewed like any other change, instead of in the command line of each pipeline: the [quality gate](configuration.md#quality-gate) (severity, ratings, vulnerable dependencies, coverage, duplication, debt, number of findings), the [licenses](configuration.md#licenses) the project refuses, the [rules](configuration.md#choosing-the-rules) that run, and the [dependencies it forbids](configuration.md#dependencies-between-the-parts-of-the-project) between its parts. The report lists what the project turned off and every finding it left out, with the reason given, so that exceptions can be audited.
+
+To have coverage in the report and in the gate, run the tests with coverage before the scan: the scanner reads the report they leave (see [Test coverage](configuration.md#test-coverage)). To keep a software bill of materials with each build, add `--sbom sbom.cdx.json`.
+
 ## Azure DevOps
 
 ```yaml

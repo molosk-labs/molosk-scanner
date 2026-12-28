@@ -1,0 +1,215 @@
+{
+  "groups": {
+    "Containers": "Containers",
+    "Kubernetes": "Kubernetes",
+    "Cloud": "Cloud resources",
+    "Pipelines": "Pipelines"
+  },
+  "rules": {
+    "C120": {
+      "title": "Package manager cache left in the image",
+      "why": "The package lists and downloaded packages stay in the layer and make the final image larger, slower to pull and with more files to scan, for no benefit at run time.",
+      "fix": "Clean up in the same RUN (rm -rf /var/lib/apt/lists/*, dnf clean all), use apk add --no-cache and pip install --no-cache-dir, or mount the cache with RUN --mount=type=cache."
+    },
+    "C121": {
+      "title": "Image without a health check",
+      "why": "Without HEALTHCHECK the runtime only knows whether the process is running, not whether the service answers. A container that hangs keeps receiving traffic.",
+      "fix": "Add a HEALTHCHECK that calls a light endpoint of the service, or declare the probes in the orchestrator."
+    },
+    "C122": {
+      "title": "Container without resource limits",
+      "why": "A container without limits can use all the memory and CPU of the node. One leak or one traffic peak then takes down the other workloads next to it.",
+      "fix": "Set resources.requests and resources.limits for memory and CPU in each container."
+    },
+    "C123": {
+      "title": "Packages installed with their recommended extras",
+      "why": "apt-get install without --no-install-recommends also installs packages that are only recommended, not required. The image gets larger and carries more software to keep up to date.",
+      "fix": "Add --no-install-recommends and list the packages the image really needs."
+    },
+    "C124": {
+      "title": "ADD used where COPY is enough",
+      "why": "ADD also downloads URLs and unpacks archives, which makes it less clear what the instruction does. For local files and folders COPY does the same with no surprises.",
+      "fix": "Use COPY for local files. Keep ADD for unpacking a local tar archive."
+    },
+    "C125": {
+      "title": "Folder changed with cd inside RUN",
+      "why": "A cd lasts only for that RUN, and the following instructions start again from the previous folder. The Dockerfile becomes harder to follow and easy to break when lines are moved.",
+      "fix": "Use WORKDIR to change the folder for the instructions that follow."
+    },
+    "H100": {
+      "title": "Container runs as root",
+      "why": "The image has no USER instruction, ends with USER root, or the container is set to run as user 0. A process that escapes the application then starts with every permission inside the container, and with more room to reach the host.",
+      "fix": "Create an unprivileged user and switch to it at the end of the Dockerfile (USER app, or a numeric id). In Kubernetes set runAsNonRoot: true and a runAsUser other than 0 in the securityContext."
+    },
+    "H101": {
+      "title": "Image without a fixed version",
+      "why": "The image has no tag or uses latest, so the next build or restart may pull a different image without any change in the repository. A broken or tampered image comes in unnoticed, and yesterday's build cannot be reproduced.",
+      "fix": "Pin the image to a specific version tag, or better, to its digest (image@sha256:...)."
+    },
+    "H102": {
+      "title": "ADD downloads a file from the internet",
+      "why": "ADD with a URL puts a remote file in the image with no check of its content. Whoever controls that address, or the network path to it, decides what goes into the image.",
+      "fix": "Download with ADD --checksum=sha256:..., or with curl in a RUN that verifies a checksum or a signature before using the file."
+    },
+    "H103": {
+      "title": "Download piped straight into a shell",
+      "why": "The step fetches a script and runs it in the same command, without looking at it or checking its integrity. If the address or the connection is compromised, the build or the pipeline runs someone else's code with the access it has.",
+      "fix": "Download the script to a file, verify its checksum or signature, and only then run it. Prefer a versioned package or a pinned release."
+    },
+    "H104": {
+      "title": "Secret passed to the image as ARG or ENV",
+      "why": "Build arguments and environment variables are stored in the layers and in the history of the image. Anyone who can pull the image reads the secret with docker history or docker inspect.",
+      "fix": "Use a build secret (RUN --mount=type=secret,id=...) for what the build needs, and give run-time secrets to the container when it starts, from the orchestrator's secret store."
+    },
+    "H105": {
+      "title": "Password or key written in a configuration file",
+      "why": "The value sits in clear text in a file of the repository, so everyone with access to the code, its history or its copies has the credential. Rotating it means changing and redeploying the file.",
+      "fix": "Take the value from the environment or from a secret store (Kubernetes Secret created outside the repository, Docker secrets, a vault) and rotate the credential that was committed."
+    },
+    "H106": {
+      "title": "Remote administration port exposed by the image",
+      "why": "The image declares a port of a remote administration service, such as SSH (22), Telnet (23), RDP (3389), VNC (5900) or the Docker API (2375). A container rarely needs one, and each is a common way in.",
+      "fix": "Remove the service from the image and use the tools of the platform to get into a running container (docker exec, kubectl exec)."
+    },
+    "H107": {
+      "title": "The whole build context is copied into the image",
+      "why": "COPY . takes everything in the folder, and without a .dockerignore file that includes .git, .env files, local credentials and build leftovers. They end up readable by anyone who pulls the image.",
+      "fix": "Add a .dockerignore that leaves out what the image does not need, or copy only the required files and folders."
+    },
+    "H110": {
+      "title": "Privileged container",
+      "why": "A privileged container has almost every permission of the host: it sees its devices and can change the kernel settings. Whoever takes over the application takes over the machine.",
+      "fix": "Remove privileged: true. If the workload needs something specific, add only that capability or device."
+    },
+    "H111": {
+      "title": "Container shares a namespace of the host",
+      "why": "With the network, process or IPC namespace of the host, the container sees the host's network interfaces, its processes or its shared memory. The isolation that a container is meant to give is gone for that part.",
+      "fix": "Remove hostNetwork, hostPID and hostIPC (network_mode, pid and ipc set to host in Compose) and publish only the ports the service needs."
+    },
+    "H112": {
+      "title": "Container runtime socket mounted in a container",
+      "why": "Whoever can write to the Docker or containerd socket can start any container on the host, including a privileged one with the host's disk mounted. It is the same as giving root on the machine.",
+      "fix": "Do not mount the socket. If the workload has to manage containers, put a proxy in front of the socket that allows only the calls it needs, or use a rootless or daemonless builder."
+    },
+    "H113": {
+      "title": "Database or administration port published on every interface",
+      "why": "The port of a database, cache or administration service is published without an address, so it listens on every network interface of the host. On a machine reachable from the internet the service is open to it.",
+      "fix": "Do not publish the port when only other containers use it. Otherwise bind it to the loopback address (127.0.0.1:5432:5432) or to an internal network."
+    },
+    "H114": {
+      "title": "Dangerous capability added to the container",
+      "why": "Capabilities such as SYS_ADMIN, NET_ADMIN, SYS_PTRACE or ALL give the container powers over the kernel, the network or other processes, close to those of a privileged container.",
+      "fix": "Remove the capability from the list. Drop ALL and add back only the ones the workload was shown to need."
+    },
+    "H115": {
+      "title": "Container may gain more privileges than it starts with",
+      "why": "Without allowPrivilegeEscalation: false, a process in the container can gain privileges through setuid programs or file capabilities. An attacker who gets a shell as an ordinary user has a path to root.",
+      "fix": "Set allowPrivilegeEscalation: false in the securityContext of each container."
+    },
+    "H116": {
+      "title": "Folder of the node mounted in the pod",
+      "why": "A hostPath volume gives the pod a folder of the node. Depending on the path, the pod reads credentials of the node and of other pods, or writes files that the host will run.",
+      "fix": "Use a volume that does not belong to the node (emptyDir, a ConfigMap, a Secret, a PersistentVolumeClaim). If hostPath cannot be avoided, mount the narrowest path, read-only."
+    },
+    "H117": {
+      "title": "Kubernetes role with access to everything",
+      "why": "The role uses * for verbs or resources, or the binding gives cluster-admin or reaches anonymous users. An account that only needed to read a few objects can then change or delete anything, secrets included.",
+      "fix": "List the resources and the verbs the account really uses, and bind a role of the namespace instead of cluster-admin."
+    },
+    "H118": {
+      "title": "Service exposed outside the cluster",
+      "why": "A Service of type LoadBalancer or NodePort is reachable from outside the cluster, often from the internet, with no restriction of origin written in the manifest.",
+      "fix": "Keep the Service as ClusterIP behind an Ingress or a gateway, or restrict who can reach it with loadBalancerSourceRanges or an internal load balancer."
+    },
+    "H119": {
+      "title": "Ingress without TLS",
+      "why": "The Ingress has no tls section, so the hosts it serves answer over plain HTTP. Sessions, tokens and everything else in the traffic can be read or changed on the way.",
+      "fix": "Add a tls section with the hosts and the Secret that holds the certificate, and redirect HTTP to HTTPS."
+    },
+    "H120": {
+      "title": "Firewall rule open to the whole internet",
+      "why": "The rule accepts connections from any address (0.0.0.0/0 or ::/0) on a remote administration or database port, or on every port. These ports are scanned and attacked all the time.",
+      "fix": "Restrict the source to the addresses that need the access (a VPN, a bastion, another security group) and open only the required port."
+    },
+    "H121": {
+      "title": "Storage open to the public",
+      "why": "The bucket or container is readable, or even writable, by anyone on the internet, or the settings that block public access are turned off. This is one of the most common causes of data leaks in the cloud.",
+      "fix": "Keep the storage private, turn on every public access block, and publish what has to be public through a CDN or signed URLs."
+    },
+    "H122": {
+      "title": "Data stored without encryption",
+      "why": "The disk, database or file system is created with encryption at rest turned off, or without the setting on a resource where the default is no encryption. A copied snapshot or a discarded disk exposes the data.",
+      "fix": "Turn on encryption at rest for the resource (encrypted or storage_encrypted set to true), with a managed key when one is required."
+    },
+    "H123": {
+      "title": "Permission policy that allows everything",
+      "why": "The policy allows every action, or attaches an administrator or owner role. An identity with it can read, change and delete any resource of the account, so one leaked credential compromises everything.",
+      "fix": "Grant only the actions the identity uses, on the resources it uses, and keep administrator roles for a few people behind strong authentication."
+    },
+    "H124": {
+      "title": "Database reachable from the internet",
+      "why": "The database instance is created with a public address or accepts connections from any network. Only its password stands between the internet and the data.",
+      "fix": "Turn off public access, keep the database in a private subnet and reach it through the application, a VPN or a bastion."
+    },
+    "H125": {
+      "title": "Third-party action not pinned to a commit",
+      "why": "The workflow uses an action by a tag or a branch, which its owner can move to other code at any time. If that repository is compromised, the new code runs in the pipeline with its secrets and its token.",
+      "fix": "Reference the action by the full commit SHA (uses: owner/action@<40 characters>) and keep the version in a comment for updates."
+    },
+    "H126": {
+      "title": "Workflow token with broad permissions",
+      "why": "The workflow asks for write access to everything, or sets no permissions and gets the default of the repository, which may be read and write. A compromised step or dependency can then change code, releases and packages.",
+      "fix": "Declare permissions at the top of the workflow with the minimum (contents: read) and raise it only in the job that needs more."
+    },
+    "H127": {
+      "title": "Self-hosted runner in a workflow that pull requests start",
+      "why": "A pull request from a fork can change what the workflow runs, and on a self-hosted runner that code executes on your own machine, which keeps files, credentials and network access between jobs.",
+      "fix": "Run pull requests of forks on hosted, single-use runners, or require approval before they start. Keep self-hosted runners for trusted branches."
+    },
+    "H128": {
+      "title": "Certificate check turned off in a build or pipeline step",
+      "why": "The command or setting accepts any TLS certificate (curl -k, wget --no-check-certificate, strict-ssl false, --trusted-host and the like). Whoever sits on the network path can swap what is downloaded and installed.",
+      "fix": "Remove the option. If the server uses a private certificate authority, add its certificate to the trust store of the image or of the runner."
+    },
+    "H129": {
+      "title": "Container keeps the default capabilities",
+      "why": "The container does not drop the capabilities it gets by default, such as NET_RAW or SETUID. Most applications need none of them, and each is one more thing an attacker can use.",
+      "fix": "Add capabilities: drop: [ALL] to the securityContext and add back only what the workload needs."
+    },
+    "H130": {
+      "title": "Sandbox of the container turned off",
+      "why": "The seccomp or AppArmor profile is set to unconfined, or the protection against gaining new privileges is disabled. The filters that keep a compromised container away from dangerous system calls stop working.",
+      "fix": "Remove the setting and keep the default profile of the runtime (seccompProfile: RuntimeDefault in Kubernetes)."
+    },
+    "H131": {
+      "title": "Event text placed in a shell step",
+      "why": "A title, a body or a branch name of the event is written into the script before the shell runs it. Text with quotes or command characters then becomes part of the script.",
+      "fix": "Put the value in an environment variable of the step (env: TITLE: ${{ github.event.pull_request.title }}) and use \"$TITLE\" in the script."
+    },
+    "H132": {
+      "title": "Insecure workflow commands turned on",
+      "why": "ACTIONS_ALLOW_UNSECURE_COMMANDS brings back set-env and add-path, which GitHub removed because any text printed by a step could change the environment of the following steps.",
+      "fix": "Remove the variable and write to $GITHUB_ENV and $GITHUB_PATH instead."
+    },
+    "H133": {
+      "title": "Encryption in transit turned off or outdated",
+      "why": "The resource accepts connections without TLS, or with protocol versions that are no longer safe (SSL 3, TLS 1.0 and 1.1). Traffic can be read or changed on the way.",
+      "fix": "Require HTTPS or TLS on the resource and set the minimum version to TLS 1.2 or higher."
+    },
+    "V110": {
+      "title": "Kubernetes Secret committed with its values",
+      "why": "The manifest of the Secret has the values written in it. Base64 is not encryption: everyone with access to the repository, its history or its copies reads the credentials.",
+      "fix": "Remove the values from the repository and rotate them. Create the Secret outside it (external secrets operator, sealed secrets, the secret store of the cloud) or at deploy time."
+    },
+    "V111": {
+      "title": "Privileged workflow checks out the code of the pull request",
+      "why": "The workflow starts on pull_request_target or workflow_run, which run with the secrets and the write token of the repository, and checks out the head of the pull request. Any step that then builds, installs or tests that code runs an outsider's code with those privileges.",
+      "fix": "Use the pull_request event for building and testing contributions. Keep the privileged workflow away from the contributed code, or check it out without credentials and never run anything from it."
+    },
+    "V112": {
+      "title": "Event text injected into a workflow script",
+      "why": "The workflow runs on an event that outsiders can fire and writes a title, body or branch name into the script before the shell runs it. Anyone can open an issue or a pull request whose text runs commands with the secrets and the token of the workflow.",
+      "fix": "Put the value in an environment variable of the step (env: TITLE: ${{ github.event.issue.title }}) and use \"$TITLE\" in the script, so that it is data and not code."
+    }
+  }
+}

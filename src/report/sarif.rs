@@ -51,19 +51,26 @@ fn uri(path: &str) -> String {
 }
 
 pub fn render(r: &Report) -> Value {
-    let used: Vec<&'static rules::RuleDef> = rules::RULES.iter().filter(|d| r.findings.iter().any(|f| f.rule == d.id)).collect();
-    let mut rule_defs: Vec<Value> = used
+    // the rules of the findings: built in, or written by the project in molosk.toml
+    let mut rule_defs: Vec<Value> = r
+        .rule_info
         .iter()
-        .map(|d| {
+        .map(|info| {
+            let d = info.def;
             let security = matches!(d.kind, "suspeita" | "vuln" | "hotspot");
+            // the standards the rule maps to (`external/cwe/cwe-89` is how GitHub reads a CWE)
+            let mut tags: Vec<String> = if security { vec!["security".into()] } else { Vec::new() };
+            tags.extend([type_label(d.kind).to_string(), group_label(d.group).to_string()]);
+            for tag in &info.tags {
+                tags.push(if tag.starts_with("cwe-") { format!("external/cwe/{tag}") } else { tag.to_string() });
+            }
             let mut props = json!({
-                "tags": [type_label(d.kind), group_label(d.group)],
+                "tags": tags,
                 "molosk/type": d.kind,
                 "molosk/severity": d.sev,
                 "problem.severity": match level(d.sev) { "error" => "error", "warning" => "warning", _ => "recommendation" },
             });
             if security {
-                props["tags"] = json!(["security", type_label(d.kind), group_label(d.group)]);
                 props["security-severity"] = json!(security_severity(d.sev));
             }
             json!({
@@ -71,13 +78,13 @@ pub fn render(r: &Report) -> Value {
                 "name": d.id,
                 "shortDescription": { "text": rules::title(d) },
                 "fullDescription": { "text": rules::why(d) },
-                "help": { "text": t!("sarif.help", why = rules::why(d), fix = rules::fix(d), kind = type_label(d.kind), severity = sev_label(d.sev)) },
+                "help": { "text": t!("sarif.help", why = rules::why(d), fix = info.fix, kind = type_label(d.kind), severity = sev_label(d.sev)) },
                 "defaultConfiguration": { "level": level(d.sev) },
                 "properties": props,
             })
         })
         .collect();
-    let mut index_of: std::collections::HashMap<&str, usize> = used.iter().enumerate().map(|(i, d)| (d.id, i)).collect();
+    let mut index_of: std::collections::HashMap<&str, usize> = r.rule_info.iter().enumerate().map(|(i, info)| (info.def.id, i)).collect();
 
     let mut results: Vec<Value> = r
         .findings
@@ -87,9 +94,8 @@ pub fn render(r: &Report) -> Value {
             if let Some(d) = &f.detail {
                 text.push_str(&format!(" ({d})"));
             }
-            json!({
+            let mut result = json!({
                 "ruleId": f.rule,
-                "ruleIndex": index_of.get(f.rule).copied().unwrap_or(0),
                 "level": level(f.severity),
                 "message": { "text": text },
                 "locations": [{
@@ -100,7 +106,15 @@ pub fn render(r: &Report) -> Value {
                 }],
                 "partialFingerprints": { "molosk/v1": format!("{}:{}:{}", f.rule, f.file, f.line) },
                 "properties": { "molosk/type": f.kind, "molosk/severity": f.severity }
-            })
+            });
+            if let Some(i) = index_of.get(f.rule) {
+                result["ruleIndex"] = json!(i);
+            }
+            // with a baseline: what is new and what was already there
+            if let Some(new) = f.is_new {
+                result["baselineState"] = json!(if new { "new" } else { "unchanged" });
+            }
+            result
         })
         .collect();
 

@@ -1,0 +1,149 @@
+{
+  "groups": {
+    "Resources": "Ressourcen",
+    "Concurrency": "Nebenläufigkeit",
+    "Performance": "Performance"
+  },
+  "rules": {
+    "B050": {
+      "title": "Ressource geöffnet und nie freigegeben",
+      "why": "Die Funktion öffnet eine Datei, eine Verbindung oder einen Socket oder allokiert einen Speicherblock, behält das Ergebnis in einer lokalen Variablen und endet, ohne es zu schließen oder freizugeben. Jeder Aufruf hinterlässt ein weiteres Leck, bis dem Prozess die Handles, die Verbindungen oder der Speicher ausgehen.",
+      "fix": "Geben Sie sie auf jedem Weg aus der Funktion frei: `using` in C#, try-with-resources in Java, `use { }` in Kotlin, `with` in Python, `defer x.Close()` in Go und in C ein einziger Ausgang, der `fclose`, `close` oder `free` aufruft."
+    },
+    "B051": {
+      "title": "Ressource wird nur freigegeben, wenn nichts fehlschlägt",
+      "why": "Die Ressource wird durch eine gewöhnliche Anweisung geschlossen, nachdem die Arbeit erledigt ist. Wirft ein Aufruf dazwischen eine Ausnahme oder kehrt die Funktion vorzeitig zurück, wird das Schließen übersprungen, und die Ressource bleibt als Leck zurück.",
+      "fix": "Lassen Sie die Sprache sie auf jedem Pfad freigeben: `using` in C#, try-with-resources in Java, `use { }` in Kotlin, `with` in Python, `defer x.Close()` direkt nach dem Öffnen in Go."
+    },
+    "B054": {
+      "title": "Ressource verwendet, nachdem sie geschlossen wurde",
+      "why": "Der Code liest aus einem Stream, einer Verbindung oder einem Datei-Handle oder schreibt hinein, nachdem diese bereits geschlossen oder freigegeben wurden. Das schlägt zur Laufzeit mit einem Fehler wie `ObjectDisposedException` fehl oder greift in C auf ein Handle zu, das bereits zu einer anderen Datei gehören kann.",
+      "fix": "Führen Sie alle Lese- und Schreibzugriffe vor dem Schließen aus, oder halten Sie sie innerhalb des `using`-, `with`- oder try-with-resources-Blocks, dem die Ressource gehört."
+    },
+    "B052": {
+      "title": "Speicher verwendet, nachdem er freigegeben wurde",
+      "why": "Der Zeiger wird an `free` oder `delete` übergeben und danach gelesen, beschrieben oder an eine andere Funktion weitergereicht. Der Block kann bereits jemand anderem gehören, das Programm stürzt also ab oder beschädigt stillschweigend Daten, und ein Angreifer kann daraus oft die Ausführung von Code machen.",
+      "fix": "Verwenden Sie den Speicher, bevor Sie ihn freigeben, setzen Sie den Zeiger direkt nach dem `free` auf `NULL`, und lassen Sie in C++ einen `std::unique_ptr` oder einen Container den Speicher besitzen."
+    },
+    "B053": {
+      "title": "Speicher zweimal freigegeben oder freigegeben, ohne allokiert worden zu sein",
+      "why": "Denselben Block zweimal freizugeben oder die Adresse einer lokalen Variablen oder eines Arrays auf dem Stack freizugeben, beschädigt den Allokator. Der Absturz kommt meist viel später und weit entfernt von der Ursache.",
+      "fix": "Geben Sie jeden Block genau einmal frei und setzen Sie den Zeiger danach auf `NULL`; übergeben Sie `free` oder `delete` nie etwas, das nicht von `malloc` oder `new` stammt."
+    },
+    "B055": {
+      "title": "Adresse einer lokalen Variablen zurückgegeben",
+      "why": "Die Variable liegt auf dem Stack und existiert nicht mehr, sobald die Funktion zurückkehrt. Der Aufrufer erhält einen Zeiger auf Speicher, den der nächste Aufruf überschreibt.",
+      "fix": "Geben Sie den Wert selbst zurück, füllen Sie einen Puffer, den der Aufrufer übergibt, oder allokieren Sie den Speicher mit `malloc` oder `new` und halten Sie in der Dokumentation fest, wer ihn freigibt."
+    },
+    "B056": {
+      "title": "Stack-Allokation, die zu groß werden kann",
+      "why": "Ein lokales Array von 64 KB oder mehr oder eines, dessen Größe aus einem Parameter stammt (ein Array variabler Länge, `alloca`, `stackalloc`), kann mehr Stack belegen, als der Thread hat. Ein Stacküberlauf lässt sich nicht behandeln: Der Prozess stirbt.",
+      "fix": "Allokieren Sie große Puffer oder Puffer variabler Größe auf dem Heap (`malloc`, `std::vector`, `ArrayPool`), oder prüfen Sie die Größe gegen eine kleine Obergrenze, bevor Sie den Stack verwenden."
+    },
+    "B094": {
+      "title": "Ergebnis von `realloc` über den einzigen Zeiger auf den Block geschrieben",
+      "why": "Schlägt `realloc` fehl, gibt es `NULL` zurück und lässt den alten Block allokiert. Wird das Ergebnis im selben Zeiger gespeichert, geht die einzige Referenz auf diesen Block verloren, der damit zum Leck wird, und die nächste Verwendung dereferenziert `NULL`.",
+      "fix": "Speichern Sie das Ergebnis in einem temporären Zeiger, prüfen Sie ihn auf `NULL` und weisen Sie ihn erst dann dem ursprünglichen Zeiger zu."
+    },
+    "B095": {
+      "title": "Speicher auf eine Art allokiert und auf eine andere freigegeben",
+      "why": "Speicher aus `new[]` muss mit `delete[]` freigegeben werden, Speicher aus `new` mit `delete` und Speicher aus `malloc` mit `free`. Sie zu mischen ist undefiniertes Verhalten: Destruktoren werden übersprungen, oder der Allokator wird beschädigt.",
+      "fix": "Geben Sie den Speicher mit der Operation frei, die zu seiner Allokation passt, oder verwenden Sie `std::vector` und `std::unique_ptr`, die es immer richtig machen."
+    },
+    "B060": {
+      "title": "Sperre nicht auf jedem Pfad freigegeben",
+      "why": "Die Sperre wird durch einen Aufruf angefordert und durch einen anderen Aufruf weiter unten freigegeben. Ein `return` oder eine Ausnahme zwischen den beiden lässt sie für immer gehalten, und jeder andere Thread, der sie braucht, bleibt stehen.",
+      "fix": "Geben Sie sie in einem `finally`-Block frei, mit `defer mu.Unlock()` in Go oder mit einem Guard-Objekt (`std::lock_guard`, `lock`-Anweisung, `with lock:`), damit sie freigegeben wird, wie auch immer die Funktion endet."
+    },
+    "B061": {
+      "title": "Zwei Sperren in entgegengesetzter Reihenfolge angefordert",
+      "why": "Eine Stelle fordert Sperre A und dann Sperre B an; eine andere fordert B und dann A an. Zwei Threads, die diese Stellen gleichzeitig ausführen, halten jeweils die Sperre, die der andere braucht, und beide warten für immer.",
+      "fix": "Legen Sie eine Reihenfolge für die Sperren fest und halten Sie sie überall ein, oder fordern Sie beide auf einmal mit `std::scoped_lock` oder `std::lock` an."
+    },
+    "B063": {
+      "title": "Feld sowohl mit als auch ohne Sperre geschrieben",
+      "why": "Eine Methode ändert das Feld, während sie eine Sperre hält, das Feld wird also zwischen Threads geteilt; eine andere Methode ändert es ganz ohne Sperre. Der zweite Schreibzugriff kann mitten im ersten stattfinden, und der Wert geht verloren oder bleibt inkonsistent zurück.",
+      "fix": "Schützen Sie jeden Schreibzugriff (und jeden Lesezugriff, der davon abhängt) mit derselben Sperre, oder machen Sie das Feld atomar."
+    },
+    "B064": {
+      "title": "Geschütztes Feld ohne seine Sperre verwendet",
+      "why": "Die Deklaration sagt, welche Sperre das Feld schützt (`@GuardedBy`, `GUARDED_BY` oder ein Kommentar `guarded by`), und dieser Code liest oder schreibt es, ohne diese Sperre zu halten. Er kann einen halb aktualisierten Wert sehen oder eine Änderung überschreiben, die ein anderer Thread vorgenommen hat.",
+      "fix": "Halten Sie bei dieser Verwendung die in der Deklaration genannte Sperre, oder verschieben Sie den Code in eine Methode, die sie bereits hält."
+    },
+    "B069": {
+      "title": "Wert gelesen, geändert und zurückgeschrieben, ohne Schutz vor einem zweiten Schreiber",
+      "why": "Der Code liest einen geteilten Wert, berechnet daraus einen neuen und speichert ihn. Zwei Anfragen oder zwei Threads, die das gleichzeitig tun, gehen beide vom selben Wert aus, und eine der Aktualisierungen geht verloren.",
+      "fix": "Verwenden Sie für Daten in einer Datenbank eine atomare Aktualisierung (`SET n = n + 1`, `$inc`), eine Versionsspalte mit optimistischer Nebenläufigkeitskontrolle oder eine Transaktion, die die Zeile sperrt; verwenden Sie für einen Zähler im Speicher `Interlocked`, einen atomaren Typ oder eine Sperre."
+    },
+    "B090": {
+      "title": "Sperre erneut angefordert, während sie bereits gehalten wird",
+      "why": "Diese Art von Sperre kann vom selben Thread nicht zweimal angefordert werden. Der zweite Versuch wartet auf eine Freigabe, die nur der wartende Thread selbst vornehmen könnte, und blockiert deshalb für immer.",
+      "fix": "Geben Sie die Sperre frei, bevor Sie sie erneut anfordern, verschieben Sie den inneren Teil in eine Funktion, die erwartet, dass die Sperre gehalten wird, oder verwenden Sie eine reentrante Sperre, wenn die Verschachtelung wirklich nötig ist."
+    },
+    "B091": {
+      "title": "Sperre auf einem lokalen Objekt, das kein anderer Thread erreichen kann",
+      "why": "Das Objekt wird innerhalb der Funktion erzeugt und verlässt sie nie, jeder Aufruf sperrt also ein eigenes Objekt. Zwei Threads können nie auf dasselbe warten, und der Block ist überhaupt nicht exklusiv.",
+      "fix": "Sperren Sie auf einem Objekt, das die Threads teilen: einem privaten Feld, das einmal für diesen Zweck angelegt wird, etwa `private readonly object _sync = new();`, `private final Object lock = new Object();` oder `self._lock = threading.Lock()`, gesetzt in `__init__`."
+    },
+    "B092": {
+      "title": "Warten auf eine Bedingung außerhalb einer Schleife",
+      "why": "Ein Thread, der auf eine Bedingung wartet, kann aufwachen, ohne dass ihm jemand ein Signal gegeben hat, und die Bedingung kann sich wieder ändern, bevor der Thread läuft. Ohne eine Schleife, die die Bedingung erneut prüft, läuft der Code weiter, obwohl die Bedingung falsch ist.",
+      "fix": "Rufen Sie das Warten innerhalb von `while (!condition)` auf, oder verwenden Sie die Form, die die Bedingung entgegennimmt (`cv.wait(lock, predicate)`, `wait_for`)."
+    },
+    "B093": {
+      "title": "Schlafen mit gehaltener Sperre",
+      "why": "Der Thread schläft mit gehaltener Sperre, jeder andere Thread, der die Sperre braucht, wartet also ebenfalls die gesamte Schlafzeit ab. Unter Last werden daraus lange Hänger.",
+      "fix": "Geben Sie die Sperre vor dem Schlafen frei, oder warten Sie auf eine Bedingungsvariable (`wait`, `Monitor.Wait`, `cond.Wait`), die die Sperre freigibt, solange sie wartet."
+    },
+    "C097": {
+      "title": "Sperre erneut angefordert in einem Block, der sie bereits hält",
+      "why": "Der innere Block sperrt dasselbe Objekt wie der Block um ihn herum. Die Sperre ist reentrant, es geht also nichts kaputt, aber der innere Block bringt nichts und legt nahe, dass der Autor nicht sicher war, was geschützt ist.",
+      "fix": "Entfernen Sie die innere Sperre, oder sperren Sie auf einem anderen Objekt, wenn der innere Block etwas anderes schützen soll."
+    },
+    "B067": {
+      "title": "Blockierender Aufruf in einer asynchronen Funktion",
+      "why": "Der Aufruf hält den Thread an, bis er fertig ist, und in asynchronem Code ist dieser Thread derjenige, der viele andere Aufgaben bedient. Das Ergebnis ist eine langsame oder eingefrorene Anwendung und, mit `.Result` und `.Wait()` in C#, ein klassischer Deadlock.",
+      "fix": "Verwenden Sie die asynchrone Form und warten Sie mit await darauf: `await task` statt `.Result` oder `.Wait()`, `await Task.Delay` oder `await asyncio.sleep` statt eines Sleep-Aufrufs, einen asynchronen HTTP-Client und asynchrone Dateifunktionen, `delay` statt `Thread.sleep` in einer Kotlin-Coroutine."
+    },
+    "B068": {
+      "title": "Asynchroner Aufruf, dessen Ergebnis verworfen wird",
+      "why": "Die asynchrone Funktion wird als Anweisung aufgerufen, ohne `await`. Sie läuft für sich allein: Der folgende Code wartet nicht auf sie, und wenn sie fehlschlägt, sieht niemand den Fehler. Eine `async void`-Methode hat dasselbe Problem für jeden Aufrufer.",
+      "fix": "Warten Sie mit await auf den Aufruf. Soll er im Hintergrund laufen, behalten Sie den Task und behandeln Sie seine Fehler; deklarieren Sie die Methode als `async Task` statt `async void`."
+    },
+    "C083": {
+      "title": "Asynchrone Funktion, die nie await verwendet",
+      "why": "Die Funktion ist als asynchron deklariert, wartet aber auf nichts. Sie läuft also von Anfang bis Ende wie eine gewöhnliche Funktion und zahlt dabei für die Maschinerie einer asynchronen. Oft wurde das `await` bei einem Aufruf darin schlicht vergessen.",
+      "fix": "Ergänzen Sie das fehlende `await`, oder entfernen Sie `async` und geben Sie den Wert direkt zurück (`Task.FromResult`, `Task.CompletedTask` in C#)."
+    },
+    "C099": {
+      "title": "Await in einer Schleife über unabhängige Elemente",
+      "why": "Jeder Schleifendurchlauf wartet, bis der vorherige fertig ist, obwohl die Elemente nicht voneinander abhängen. Die Gesamtzeit ist die Summe aller Wartezeiten statt der längsten.",
+      "fix": "Starten Sie die Operationen und warten Sie auf alle gemeinsam: `Task.WhenAll`, `Promise.all`, `asyncio.gather`, `join_all`. Begrenzen Sie, wie viele gleichzeitig laufen, wenn die Liste lang sein kann."
+    },
+    "C090": {
+      "title": "Zeichenkette in einer Schleife durch Verkettung aufgebaut",
+      "why": "Zeichenketten lassen sich nicht ändern, jedes `+=` kopiert also alles bisher Aufgebaute in eine neue Zeichenkette. Bei n Teilen sind das n Kopien einer Zeichenkette, die immer weiter wächst: Die Zeit wächst mit dem Quadrat der Größe.",
+      "fix": "Verwenden Sie einen dafür gemachten Builder: `StringBuilder` in C#, Java und Kotlin, `strings.Builder` in Go, oder sammeln Sie die Teile und fügen Sie sie einmal zusammen."
+    },
+    "C091": {
+      "title": "Abfrage oder entfernter Aufruf in einer Schleife",
+      "why": "Die Schleife geht für jedes Element einmal zur Datenbank oder zu einem anderen Dienst. Aus einer Liste mit tausend Elementen werden tausend Roundtrips, und jeder zahlt für das Netzwerk und für die Gegenseite.",
+      "fix": "Holen Sie alles in einem Aufruf vor der Schleife (eine Abfrage mit `IN`, ein Include oder Join, ein Batch-Endpunkt) und schlagen Sie die Elemente im Speicher nach; verwenden Sie für Schreibzugriffe die Bulk-Operation des Treibers."
+    },
+    "C092": {
+      "title": "Teures Objekt bei jedem Schleifendurchlauf neu gebaut",
+      "why": "Ein kompilierter regulärer Ausdruck, ein HTTP-Client, ein Serialisierer oder ein Zufallsgenerator wird bei jedem Durchlauf mit denselben konstanten Argumenten erzeugt. Ihn zu bauen kostet weit mehr, als ihn zu verwenden, und ein neuer HTTP-Client pro Durchlauf kann außerdem die Sockets aufbrauchen.",
+      "fix": "Erzeugen Sie es einmal, vor der Schleife oder als statisches Feld, und verwenden Sie es wieder."
+    },
+    "C093": {
+      "title": "Langsame Collection-Operation in einer Schleife",
+      "why": "Einen Wert in einer Liste zu suchen oder an ihrem Anfang zu entfernen oder einzufügen, durchläuft jedes Mal die ganze Liste: In einer Schleife sind die Kosten die Größe der einen Collection mal die Größe der anderen. Über die Schlüssel einer Map zu iterieren und jeden Wert zu holen, zahlt für ein Nachschlagen, das die Einträge bereits liefern.",
+      "fix": "Verwenden Sie für das Nachschlagen eine Menge oder ein Dictionary (`HashSet`, `Set`, `set()`), für das Entfernen am Anfang eine Queue (`Queue`, `ArrayDeque`, `collections.deque`), und iterieren Sie über die Einträge einer Map statt über ihre Schlüssel."
+    },
+    "C098": {
+      "title": "Schleife, die schläft, bis sich ein Wert ändert",
+      "why": "Die Schleife tut nichts, außer zu schlafen und einen Wert zu prüfen, den ein anderer Thread ändern soll. Sie wacht die meiste Zeit umsonst auf, reagiert spät, wenn die Änderung kommt, und ist falsch, wenn der Wert nicht threadsicher gelesen wird.",
+      "fix": "Warten Sie auf ein Signal, statt zu pollen: `TaskCompletionSource` oder `SemaphoreSlim` in C#, `CountDownLatch` oder `CompletableFuture` in Java, `Event` oder `Condition` in Python, ein Channel in Go."
+    }
+  }
+}
