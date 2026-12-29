@@ -939,7 +939,7 @@ fn scan_in_english_and_spanish() {
     let (code, en, _) = scan("en", &[]);
     assert_eq!(code, 0);
     for needle in [
-        "the watchdog for your libraries",
+        "the watchdog for your code",
         "Project:  suspicious-node",
         "RATINGS (A is the best, E the worst)",
         "Maintainability",
@@ -965,7 +965,7 @@ fn scan_in_english_and_spanish() {
     let (code, es, _) = scan("es", &[]);
     assert_eq!(code, 0);
     for needle in [
-        "el perro guardián de sus bibliotecas",
+        "el perro guardián de su código",
         "Proyecto: suspicious-node",
         "NOTAS (A es la mejor, E la peor)",
         "Mantenibilidad",
@@ -1135,7 +1135,7 @@ fn rules_help_and_messages_in_each_language() {
     // help
     let (code, out, _) = run(molosk(&cfg).args(["--lang", "en", "--help"]));
     assert_eq!(code, 0);
-    assert!(out.contains("Usage:") && out.contains("Commands:") && out.contains("Options:") && out.contains("the watchdog for your libraries") && out.contains("List the rule catalog") && out.contains("--lang <LANGUAGE>"), "{out}");
+    assert!(out.contains("Usage:") && out.contains("Commands:") && out.contains("Options:") && out.contains("the watchdog for your code") && out.contains("List the rule catalog") && out.contains("--lang <LANGUAGE>"), "{out}");
     let (code, out, _) = run(molosk(&cfg).args(["scan", "--help", "--lang", "es"]));
     assert_eq!(code, 0);
     assert!(out.contains("Uso:") && out.contains("Opciones:") && out.contains("Argumentos:") && out.contains("Carpeta a analizar") && out.contains("--output <ARCHIVO>") && out.contains("--fail-on <GRAVEDAD>") && out.contains("Idioma de la salida"), "{out}");
