@@ -1,7 +1,7 @@
 <div align="center">
   <img src="docs/assets/logo.svg" alt="Molosk Scanner logo" width="112" />
   <h1>Molosk Scanner</h1>
-  <p><strong>The watchdog for your libraries</strong></p>
+  <p><strong>The watchdog for your code, from commit to deploy</strong></p>
   <p>Find suspicious code, forgotten secrets, bugs, and vulnerable dependencies from the command line.<br/>The analysis runs on your machine, and no code leaves it unless you ask.</p>
 
   <p>

@@ -68,7 +68,7 @@ mod exit {
 #[command(
     name = "molosk",
     version,
-    about = "Molosk Scanner: the watchdog for your libraries.\nScans code and dependencies on your machine. Never uploads source code.\nWithout --offline, dependency names and versions are looked up on OSV (api.osv.dev)."
+    about = "Molosk Scanner: the watchdog for your code, from commit to deploy.\nScans code and dependencies on your machine. Never uploads source code.\nWithout --offline, dependency names and versions are looked up on OSV (api.osv.dev)."
 )]
 struct Cli {
     /// Output language: en (default), pt-BR, es, de, fr or zh-CN (or MOLOSK_LANG, molosk.toml)

@@ -149,7 +149,7 @@ private = [
 
 pub static MESSAGES: &[(&str, &str)] = &[
     // ----- command line -----
-    ("cli.molosk.about", "Molosk Scanner: el perro guardián de sus bibliotecas.\nAnaliza código y dependencias en su máquina. Nunca envía código fuente.\nSin --offline, los nombres y versiones de las dependencias se consultan en OSV (api.osv.dev)."),
+    ("cli.molosk.about", "Molosk Scanner: el perro guardián de su código, del commit al deploy.\nAnaliza código y dependencias en su máquina. Nunca envía código fuente.\nSin --offline, los nombres y versiones de las dependencias se consultan en OSV (api.osv.dev)."),
     ("cli.molosk.lang", "Idioma de la salida: en (por defecto), pt-BR, es, de, fr o zh-CN (o MOLOSK_LANG, molosk.toml)"),
     ("cli.molosk.lang.value", "IDIOMA"),
     ("cli.usage", "Uso"),
@@ -426,7 +426,7 @@ pub static MESSAGES: &[(&str, &str)] = &[
     ("vuln.fixed_in", "corregida en {version}"),
     ("vuln.no_fix", "sin corrección informada"),
     // ----- text report -----
-    ("text.header", "Molosk Scanner {version} · el perro guardián de sus bibliotecas"),
+    ("text.header", "Molosk Scanner {version} · el perro guardián de su código"),
     ("text.project", "Proyecto: "),
     ("text.folder", "Carpeta:  "),
     ("text.git", "Git:      "),
@@ -599,7 +599,7 @@ pub static MESSAGES: &[(&str, &str)] = &[
     ("banner.short.reliability", "Fiabil."),
     ("banner.short.maintainability", "Manten."),
     ("banner.hero.eyebrow", "Vigilado por Molosk"),
-    ("banner.hero.line", "Código y bibliotecas analizados por Molosk Scanner, el perro guardián de sus bibliotecas."),
+    ("banner.hero.line", "Código y bibliotecas analizados por Molosk Scanner, el perro guardián de su código."),
     ("banner.hero.vuln.one", "{n} vulnerabilidad conocida"),
     ("banner.hero.vuln.other", "{n} vulnerabilidades conocidas"),
     ("banner.hero.lib.one", "{n} biblioteca"),

@@ -1,7 +1,7 @@
 <div align="center">
   <img src="docs/assets/logo.svg" alt="Logotipo de Molosk Scanner" width="112" />
   <h1>Molosk Scanner</h1>
-  <p><strong>El perro guardián de sus bibliotecas</strong></p>
+  <p><strong>El perro guardián de su código, del commit al deploy</strong></p>
   <p>Encuentre código sospechoso, secretos olvidados, bugs y dependencias vulnerables desde la línea de comandos.<br/>El análisis se ejecuta en su máquina, y ningún código sale de ella si usted no lo pide.</p>
 
   <p>
