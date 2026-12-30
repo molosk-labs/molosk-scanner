@@ -151,7 +151,7 @@ The RustCrypto provider for `rustls` has not been independently audited yet. The
 
 ## The download address
 
-`MOLOSK_DOWNLOAD_URL` (default `https://app.molosk.com/download`) is a folder with `manifest.json` and the archives, published by the `molosk-web` project. Manifest format (`molosk.download/1`):
+`MOLOSK_DOWNLOAD_URL` (default `https://app.molosk.com/download`) is a folder with `manifest.json` and the archives, published by the dashboard. Manifest format (`molosk.download/1`):
 
 ```json
 {
