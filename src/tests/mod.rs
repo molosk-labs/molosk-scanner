@@ -803,7 +803,7 @@ fn text_html_and_json_reports_render() {
     assert!(report::text::render_rules(&report::text::Style { color: false }, &rules::compiled().iter().collect::<Vec<_>>()).contains("S001"));
 }
 
-/// Mirrors the API's ingest validation (molosk-api, IngestValidator): forbidden
+/// Mirrors the ingest validation of the dashboard: forbidden
 /// field names at any depth, formats and limits.
 #[test]
 fn payload_passes_api_ingest_validation() {
