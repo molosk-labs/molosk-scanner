@@ -212,7 +212,8 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: dist
-          pattern: molosk-*
+          # only the binaries: the Docker build record is also an artifact, named after the owner (molosk-labs~…)
+          pattern: molosk-{x86_64,aarch64}-*
           merge-multiple: true
       - uses: actions/download-artifact@v4
         with: { name: release-notes }
