@@ -5,8 +5,8 @@
 # cross-compilation: the build stage runs on the builder's own architecture and
 # produces the binary for the target architecture, with no emulation.
 #
-#   docker buildx build --platform linux/amd64,linux/arm64 -t <registry>/molosk-scanner:X.Y.Z .
-#   docker run --rm -v "$PWD:/src" <registry>/molosk-scanner:X.Y.Z scan .
+#   docker buildx build --platform linux/amd64,linux/arm64 -t ghcr.io/molosk-labs/molosk-scanner:X.Y.Z .
+#   docker run --rm -v "$PWD:/src" ghcr.io/molosk-labs/molosk-scanner:X.Y.Z scan .
 
 # 1) build
 FROM --platform=$BUILDPLATFORM docker.io/library/rust:1-alpine AS build
