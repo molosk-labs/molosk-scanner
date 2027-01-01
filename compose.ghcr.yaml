@@ -4,7 +4,7 @@
 #   docker compose -f compose.yaml -f compose.ghcr.yaml run --rm scanner
 #
 # MOLOSK_IMAGE      image repository (default: ghcr.io/molosk-labs/molosk-scanner)
-# MOLOSK_IMAGE_TAG  released version, e.g. 0.4.0 (default: latest)
+# MOLOSK_IMAGE_TAG  released version, 0.7.1 or later (default: latest)
 services:
   scanner:
     image: ${MOLOSK_IMAGE:-ghcr.io/molosk-labs/molosk-scanner}:${MOLOSK_IMAGE_TAG:-latest}

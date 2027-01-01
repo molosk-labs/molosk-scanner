@@ -40,7 +40,7 @@ Both scripts ([`install.sh`](../install.sh) and [`install.ps1`](../install.ps1))
 
 - Docker Desktop or Docker Engine with Docker Compose
 - Git
-- Nothing else: the image is public at `ghcr.io/molosk-labs/molosk-scanner`, no sign-in required.
+- Nothing else: the image is public at `ghcr.io/molosk-labs/molosk-scanner`, no sign-in required. It starts at version 0.7.1.
 
 No ports are opened: the scanner is a one-shot command, not a service.
 
@@ -75,7 +75,7 @@ This pulls the prebuilt image, published for `linux/amd64` and `linux/arm64`, an
 To pin a released version, set `MOLOSK_IMAGE_TAG` before running Compose. `MOLOSK_IMAGE` changes the image repository:
 
 ```powershell
-$env:MOLOSK_IMAGE_TAG = '0.4.0'
+$env:MOLOSK_IMAGE_TAG = '0.7.1'
 docker compose -f compose.yaml -f compose.ghcr.yaml pull
 docker compose -f compose.yaml -f compose.ghcr.yaml run --rm scanner
 ```
@@ -112,7 +112,7 @@ The container runs as a non-root user, with a read-only root filesystem, no adde
 ### Without Compose
 
 ```bash
-docker run --rm -v "$PWD:/src" ghcr.io/molosk-labs/molosk-scanner:0.4.0 scan . --project my-app
+docker run --rm -v "$PWD:/src" ghcr.io/molosk-labs/molosk-scanner:0.7.1 scan . --project my-app
 ```
 
 - To let the scanner write into the mounted folder on Linux, add `--user "$(id -u):$(id -g)"`.
@@ -156,12 +156,12 @@ The RustCrypto provider for `rustls` has not been independently audited yet. The
 ```json
 {
   "schema": "molosk.download/1",
-  "version": "0.4.0",
+  "version": "0.7.1",
   "files": {
-    "linux-x86_64": { "file": "molosk-v0.4.0-x86_64-unknown-linux-musl.tar.gz", "sha256": "…", "size": 3141592 },
-    "windows-x86_64": { "file": "molosk-v0.4.0-x86_64-pc-windows-gnu.zip", "sha256": "…", "size": 2718281 }
+    "linux-x86_64": { "file": "molosk-v0.7.1-x86_64-unknown-linux-musl.tar.gz", "sha256": "…", "size": 3141592 },
+    "windows-x86_64": { "file": "molosk-v0.7.1-x86_64-pc-windows-gnu.zip", "sha256": "…", "size": 2718281 }
   },
-  "docker": { "image": "ghcr.io/molosk-labs/molosk-scanner", "tag": "0.4.0", "published": true }
+  "docker": { "image": "ghcr.io/molosk-labs/molosk-scanner", "tag": "0.7.1", "published": true }
 }
 ```
 
